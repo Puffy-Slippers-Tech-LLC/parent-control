@@ -371,11 +371,10 @@ class _GoalSession:
             elif entry['kind'] == 'message' and entry['session'] == self.session_view['session']:
                 messages.append(entry['text'])
         if messages:
-            text = '\n\n'.join(messages)
-            self.protocol.steer(text)
+            self.protocol.send_chat(messages)
             if self.waiting:
                 self.publish('running')
-            _optional_observation(self.renderer.message, text, 'You')
+            _optional_observation(self.renderer.message, '\n\n'.join(messages), 'You')
 
     def feed(self, data):
         from launcher_chat import model_notice, usage_limit_notice

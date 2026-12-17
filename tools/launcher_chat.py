@@ -381,13 +381,11 @@ class AppSession:
         self.finish_turn()
         if (self.messages and self.protocol.ready and not self.interrupt_requested
                 and not self.protocol.turn_requests_pending):
-            text = '\n\n'.join(self.messages)
-            self.messages.clear()
-            self.renderer.message(text, 'You')
-            if self.protocol.active_turn:
-                self.protocol.steer(text)
-            else:
-                self.start_turn(text)
+            messages, self.messages = self.messages, []
+            self.renderer.message('\n\n'.join(messages), 'You')
+            if not self.protocol.active_turn:
+                self.begin_turn()
+            self.protocol.send_chat(messages)
         # Publish at most ten times per second, even with a continuously ready
         # output pipe. Completed text still replaces the preview immediately.
         self.preview()

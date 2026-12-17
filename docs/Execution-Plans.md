@@ -219,16 +219,20 @@ When `agent` is `claude`, there is no native goal API for headless sessions. The
 [Claude adapter](../tools/agent_claude.py) instead pins the same objective in the
 appended system prompt of every coordinator and in every helper role prompt, and
 maps goal-activation wording to it. This is an instruction, not native goal
-state: it gives no automatic continuation. The adapter forwards live Watch chat
-as developer input. Claude answers through the launcher's reply tool before
-resuming the task, and Watch shows that answer as Claude wrote it.
-Each message carries a reminder to do so; if Claude still ends the turn without
-answering, the launcher repeats the reminder once. Claude can read a message
-when its current tool calls finish. Until Claude answers, any command or helper
-it waits for, including one started after reading the message, moves
+state: it gives no automatic continuation. The adapter forwards each Watch
+message separately, even when several arrive together. Claude answers through
+the launcher's reply tool using that message's number. Watch shows the reply
+as Claude wrote it. Native slash commands keep their original arguments.
+If an answer is missing after 30 seconds or when the turn ends, whichever
+comes first, the launcher sends one reminder with the outstanding numbers.
+The reminder leaves each reply pending and does not repeat the instructions.
+When the turn finishes, Watch reports any unanswered messages once. The
+launcher clears them so they cannot affect later turns or the task result.
+Claude can read a message when its current tool calls finish. While a reply
+is pending, any command or helper Claude waits for, including one started
+after reading the reminder, moves
 [to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running.
-The message therefore waits only for a response Claude is already writing or a
-command in its first seconds. A message that arrives too late for the turn, or a
+A message that arrives too late for the turn, or a
 finished background command or helper, starts a follow-up turn. Each fresh `claude -p` session ends
 when Claude is idle without a pending question, unread developer input or a
 running background command or helper, once the launcher has a result to hand to

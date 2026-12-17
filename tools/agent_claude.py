@@ -15,6 +15,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 import uuid
 
@@ -61,9 +62,9 @@ BACKGROUND_TIMEOUT_MS = 24 * 60 * 60 * 1000
 # server: notes written between tool calls may not reach Watch.
 REPLY_SERVER = 'developer'
 REPLY_TOOL = f'mcp__{REPLY_SERVER}__reply'
-# Repeated with each message: long sessions act on one without answering it.
-REPLY_REMINDER = (f"Answer the developer's message with the {REPLY_TOOL} tool before any other "
-                  'tool call, then continue the assignment.')
+REPLY_REMINDER_SECONDS = 30
+REPLY_REMINDER = (f'Answer each Watch message once with {REPLY_TOOL} and its message_id '
+                  'before any other tool call, then continue the assignment.')
 CHAT_GUIDANCE = (
     f'The developer can send a message during the work. {REPLY_REMINDER} The developer reads '
     'your reply exactly as written, while notes you write between tool calls may not reach '
@@ -144,10 +145,11 @@ def reply_server():
                        'serverInfo': {'name': REPLY_SERVER, 'version': '1'}},
         'tools/list': {'tools': [{
             'name': 'reply',
-            'description': 'Send the developer a message. The developer sees its text exactly as written.',
-            'inputSchema': {'type': 'object', 'required': ['message'], 'properties': {
-                'message': {'type': 'string', 'description': 'Your reply to the developer.'}}}}]},
-        'tools/call': {'content': [{'type': 'text', 'text': 'Delivered.'}]},
+            'description': 'Answer one Watch message. The developer sees your reply exactly as written.',
+            'inputSchema': {'type': 'object', 'required': ['message_id', 'message'], 'properties': {
+                'message_id': {'type': 'integer', 'description': 'The message_id supplied by Watch.'},
+                'message': {'type': 'string', 'minLength': 1, 'description': 'Your reply to the developer.'}}}}]},
+        'tools/call': {'content': [{'type': 'text', 'text': 'Reply submitted.'}]},
         'ping': {}}
     for line in sys.stdin:
         try:
@@ -535,10 +537,6 @@ class ClaudeStream:
         if kind == 'text' and packet['type'] == 'assistant' and block.get('text'):
             yield SessionEvent('text', {'id': f"{packet.get('uuid')}:{index}", 'text': block['text'],
                                         'complete': True})
-        elif kind == 'tool_use' and block.get('name') == REPLY_TOOL:
-            # Claude's answer to a developer message is its own text, not tool activity.
-            if text := str((block.get('input') or {}).get('message') or ''):
-                yield SessionEvent('text', {'id': block.get('id'), 'text': text, 'complete': True})
         elif kind == 'tool_use' and block.get('name') != 'StructuredOutput':
             item = tool_item(block)
             if item['type'] != 'todo_list':
@@ -583,8 +581,8 @@ class ClaudeProtocol(ClaudeStream):
     answers through the reply tool, shown as its text, the command or helper it
     waits for moves to the background, so input waits only for the response
     Claude is writing or a command in its first seconds; the moved task's
-    completion also starts a turn. A turn that read input but ends without an
-    answer is followed by one reminder.
+    completion also starts a turn. Each message gets at most one follow-up
+    reminder, even if the turn stays busy.
     A result is therefore final only once the CLI is idle with every steered
     message read and no background task left. A usage limit waits for the same
     boundary and leaves the conversation open. An interrupt stops background
@@ -606,9 +604,10 @@ class ClaudeProtocol(ClaudeStream):
         self.turn_requests_pending = False
         self.interrupted = False
         self.unread = {}  # Steered message UUID to text (None for a reminder), until Claude reads it.
-        self.unanswered = False  # Claude read a message and has not replied yet.
+        self.message_ids = itertools.count(1)
+        self.unanswered = {}  # Watch message number to reminder deadline, or None once reminded.
         self.withdrawals = {}
-        self.withdrawn = []
+        self.withdrawn = {}
         self.background = {}  # Running background task ID to its displayed item, if any.
         self.idle = True
         self.candidate = None
@@ -639,28 +638,54 @@ class ClaudeProtocol(ClaudeStream):
         self.control_request('initialize')
 
     def poll(self):
-        return None
+        if self.active_turn and self.unanswered:
+            self.remind()
 
-    def start_turn(self, text):
+    def begin_turn(self):
         if self.active_turn or self.turn_requests_pending:
             raise ValueError('Claude previous turn has not drained')
         self.interrupted = False
         self.idle = False
         self.candidate = None
-        self.unanswered = False
+
+    def start_turn(self, text):
+        self.begin_turn()
         self.user(text)
 
-    def steer(self, text):
-        # A native slash command takes the rest of the message as its arguments.
-        message = text if text.lstrip().startswith('/') else f'{text}\n\n{REPLY_REMINDER}'
-        self.unread[self.user(message, developer=True)] = text
-        for identity in self.tools:
-            self.move(identity)
+    def send_chat(self, messages):
+        if not self.active_turn:
+            self.begin_turn()
+        deadline = time.monotonic() + REPLY_REMINDER_SECONDS
+        for text in messages:
+            # A native slash command takes the rest of the message as its arguments.
+            message = text
+            if not text.lstrip().startswith('/'):
+                number = next(self.message_ids)
+                message = f'{text}\n\nWatch message_id={number}. {REPLY_REMINDER}'
+                self.unanswered[number] = deadline
+            self.unread[self.user(message, developer=True)] = text
+        self.move(*self.tools)
 
-    def move(self, identity):
+    def remind(self, *, turn_ended=False):
+        if (self.interrupted or self.question is not None
+                or (self.candidate is not None and self.candidate.kind == 'failure')):
+            return
+        now = time.monotonic()
+        due = [number for number, deadline in self.unanswered.items()
+               if deadline is not None and (turn_ended or now >= deadline)]
+        if due:
+            # Never replay the developer's instruction. An answer can cross this reminder.
+            message = f'Check Watch message IDs {due}. {REPLY_REMINDER}'
+            self.unread[self.user(message)] = None
+            for number in due:
+                self.unanswered[number] = None
+            self.move(*self.tools)
+
+    def move(self, *identities):
         # A running command or helper continues in the background, so Claude reads
         # the message without waiting for it. Other calls stay as they are.
-        self.control_request('background_tasks', tool_use_id=identity)
+        for identity in identities:
+            self.control_request('background_tasks', tool_use_id=identity)
 
     def list_models(self):
         pass  # The session's catalog is fixed and was published at initialization.
@@ -692,7 +717,10 @@ class ClaudeProtocol(ClaudeStream):
     def interrupt(self):
         self.interrupted = True
         self.turn_requests_pending = True
+        self.unanswered.clear()
         # An unread message would start another turn before owned cleanup.
+        # Preserve send order even if cancellation acknowledgements cross.
+        self.withdrawn = dict.fromkeys(self.unread)
         for identity in self.unread:
             request = self.control_request('cancel_async_message', message_uuid=identity)
             self.withdrawals[request] = identity
@@ -708,8 +736,7 @@ class ClaudeProtocol(ClaudeStream):
             yield from self.control(packet.get('response') or {})
         elif packet.get('type') == 'command_lifecycle':
             if packet.get('state') in ('started', 'completed'):
-                if self.unread.pop(packet.get('command_uuid'), None):
-                    self.unanswered = True
+                self.unread.pop(packet.get('command_uuid'), None)
         elif packet.get('type') == 'system':
             yield from self.system(packet)
         else:
@@ -724,7 +751,13 @@ class ClaudeProtocol(ClaudeStream):
                     return
                 block = dict(block, text=text)
         elif block.get('type') == 'tool_use' and block.get('name') == REPLY_TOOL:
-            self.unanswered = False
+            value = block.get('input') or {}
+            number, text = value.get('message_id'), value.get('message')
+            if (type(number) is int and number in self.unanswered
+                    and isinstance(text, str) and text.strip()):
+                del self.unanswered[number]
+                yield SessionEvent('text', {'id': block.get('id'), 'text': text, 'complete': True})
+            return
         result = packet.get('tool_use_result')
         # A moved command names its task; a moved helper is the task.
         task = (result.get('backgroundTaskId') or result.get('agentId')
@@ -779,8 +812,7 @@ class ClaudeProtocol(ClaudeStream):
         elif request in self.withdrawals:
             identity = self.withdrawals.pop(request)
             if (response.get('response') or {}).get('cancelled') is True and identity in self.unread:
-                if text := self.unread.pop(identity):
-                    self.withdrawn.append(text)
+                self.withdrawn[identity] = self.unread.pop(identity)
                 yield from self.settle_idle()
         elif request.startswith(('stop_task-', 'background_tasks-')):
             pass  # An error means the task had already finished.
@@ -817,20 +849,25 @@ class ClaudeProtocol(ClaudeStream):
             if not self.candidate.data['usage_limit']:
                 self.active_turn = False
                 yield from self.settle(self.candidate)
-        elif self.unanswered and not self.unread and self.question is None:
-            # Claude acted on the message without replying. Its next turn renews this result.
-            self.unanswered = False
-            self.unread[self.user(REPLY_REMINDER)] = None
+        elif self.unanswered and not self.unread:
+            self.remind(turn_ended=True)
 
     def settle(self, event):
         if event is not None:
             yield event
             if event.kind == 'failure':
                 return
+        if self.unanswered:
+            count = len(self.unanswered)
+            self.unanswered.clear()
+            label = 'message' if count == 1 else 'messages'
+            yield SessionEvent('notice', {'text': f'Claude ended this turn with {count} unanswered Watch {label}.'})
         yield SessionEvent('turn_completed', {'interrupted': self.interrupted})
-        if self.withdrawn:
-            yield SessionEvent('retry_input', {'text': '\n\n'.join(self.withdrawn)})
-            self.withdrawn.clear()
+        # AppSession prepends each retry to the mailbox after cleanup.
+        for text in reversed(self.withdrawn.values()):
+            if text:
+                yield SessionEvent('retry_input', {'text': text})
+        self.withdrawn.clear()
 
     def finalize_result(self, text):
         try:

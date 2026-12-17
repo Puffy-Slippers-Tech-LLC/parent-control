@@ -268,12 +268,17 @@ def configure_console():
     root.setLevel(logging.INFO)
 
 
-def operation_scope(callback):
+def operation_scope(callback, *, reuse=None):
     @wraps(callback)
     def scoped(*args, **kwargs):
-        with operation():
+        with operation(reuse=reuse):
             return callback(*args, **kwargs)
     return scoped
+
+
+def bind_operation(callback):
+    """Continue an operation without transferring other context variables."""
+    return operation_scope(callback, reuse=_operation.get() or None)
 
 
 def log_version():
@@ -419,6 +424,10 @@ def _gio_error_category(error):
     remote = Gio.DBusError.get_remote_error(error)
     broker = "com.puffyslippers.OhNoParentControl1.Error."
     known_remote = {
+        "org.freedesktop.login1.NoSuchSession": "no-session",
+        "org.freedesktop.DBus.Error.UnknownObject": "unknown-object",
+        "org.freedesktop.DBus.Error.UnknownInterface": "unknown-interface",
+        "org.freedesktop.DBus.Error.UnknownMethod": "unknown-method",
         broker + "AccessDenied": "access-denied", broker + "InvalidRequest": "invalid-request",
         broker + "Busy": "busy",
         broker + "BackendFailure": "backend-failure", broker + "RollbackFailure": "rollback-failure",

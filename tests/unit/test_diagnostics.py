@@ -1243,18 +1243,38 @@ def _sign_in_line(message, **overrides):
                        '_EXE': '/usr/bin/python3.14', '_TRANSPORT': 'syslog', **overrides})
 
 
-def _collect_sign_in(monkeypatch, caplog, rows):
+def _collect_sign_in(monkeypatch, caplog, rows, *, retries_unavailable=False):
+    import json
     import logging
+    import re
     from types import SimpleNamespace
     from oh_no_parent_control import dependency_diagnostics as dependency
     from common.oh_no_parent_control_ui.diagnostic_events import decode
     caplog.set_level(logging.INFO)
     accounts = {'private-child': 1001, 'private-parent': 1003}
     monkeypatch.setattr(dependency.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_uid=accounts[name]))
-    monkeypatch.setattr(dependency, '_query', lambda *_args, **_kwargs: '\n'.join(rows))
+    def query(command, deadline, **kwargs):
+        pattern = next(arg.removeprefix('--grep=') for arg in command if arg.startswith('--grep='))
+        limit = int(next(arg.removeprefix('--lines=') for arg in command if arg.startswith('--lines=')))
+        if retries_unavailable and not pattern.startswith('^(?!'):
+            raise TimeoutError()
+        matches = []
+        for row in rows:
+            try:
+                message = json.loads(row)['MESSAGE']
+            except (ValueError, TypeError, KeyError):
+                # Inject malformed journal replies at the first read.
+                if pattern.startswith('^(?!'):
+                    matches.append(row)
+            else:
+                if re.search(pattern, message):
+                    matches.append(row)
+        return '\n'.join(matches[:limit])
+
+    monkeypatch.setattr(dependency, '_query', query)
     dependency.collect_sign_in_diagnostics({1001: 'child', 1003: 'parent'})
     *events, observation = [decode(record.onpc_payload) for record in caplog.records]
-    assert observation['event'] == 'sign-in.observation' and 'private' not in caplog.text
+    assert observation['event'] == 'sign-in.collection' and 'private' not in caplog.text
     return [row['fields'] for row in events], observation['fields']
 
 
@@ -1311,6 +1331,28 @@ def test_sign_in_history_is_chronological_and_discards_unreviewed_lines(monkeypa
     assert [(row['outcome'], row['error_type']) for row in events] == [
         ('denied-check-error', 'other'), ('wrong-credential', 'none'), ('accepted', 'none')]
     assert observation == dict(outcome='partial', count=3, rejected_count=10)
+
+
+@pytest.mark.parametrize("retries_unavailable", (False, True))
+def test_locker_retries_cannot_displace_sign_in_and_unlock_results(monkeypatch, caplog, retries_unavailable):
+    history = [WRONG_PASSWORD,
+               'onpc.session-limit authentication outcome=denied-no-time service=sddm target=[Child user]',
+               'onpc.session-limit entry outcome=accepted service=sddm target=[Child user]',
+               'onpc.plasma-locker service=kde outcome=denied-no-time status=6']
+    history.extend(['onpc.plasma-locker check service=kde error=RuntimeError category=other line=22',
+                    'onpc.plasma-locker service=kde outcome=refused status=4'] * 75)
+    history.append('onpc.plasma-locker service=kde outcome=accepted status=0')
+    rows = [_sign_in_line(message, __REALTIME_TIMESTAMP=str(1792266283591440 + i * 1000000))
+            for i, message in enumerate(history)]
+    events, observation = _collect_sign_in(monkeypatch, caplog, rows[::-1],
+                                           retries_unavailable=retries_unavailable)
+    assert [(row['service'], row['outcome']) for row in events[:4]] == [
+        ('sddm', 'wrong-credential'), ('sddm', 'denied-no-time'),
+        ('sddm', 'accepted'), ('kde', 'denied-no-time')]
+    assert events[-1]['outcome'] == 'accepted' and events[-1]['step'] == 'unlock'
+    if not retries_unavailable:
+        assert [row['outcome'] for row in events[-3:-1]] == ['denied-check-error', 'refused']
+    assert observation == dict(outcome='partial', count=5 if retries_unavailable else 100, rejected_count=0)
 
 
 def test_helper_check_failure_names_the_failing_line_without_its_message():

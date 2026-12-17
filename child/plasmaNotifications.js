@@ -102,7 +102,9 @@ export class PlasmaNotifications {
     confirm(id) {
         const banner = this._banner;
         if (!banner) return;
-        banner.visible = id === banner.id && !this._suppressed(banner);
+        const suppressed = this._suppressed(banner);
+        banner.visible = id === banner.id && !suppressed;
+        this._observePopup(banner, suppressed ? 'suppressed' : banner.visible ? 'shown' : 'waiting');
         if (!banner.visible || banner.presented) return;
         banner.presented = true;
         this._stopTimer(banner);
@@ -117,7 +119,15 @@ export class PlasmaNotifications {
     }
 
     dismiss(id) {
-        if (this._banner?.id === id) this._dismiss(this._banner);
+        if (this._banner?.id === id) this._dismiss(this._banner, 'dismissed');
+    }
+
+    _observePopup(banner, state) {
+        // View runs every second. Record transitions only, and omit previews.
+        if (!banner.reminder || banner.observedState === state) return;
+        banner.observedState = state;
+        logInfo('child.plasma-reminder', {threshold: reminderSeconds(banner.reminder), state,
+            fullscreen: this._fullscreen, critical: banner.urgency === 'critical'});
     }
 
     observeCurrent(visible = this.current?.visible ?? false) {
@@ -135,7 +145,7 @@ export class PlasmaNotifications {
             total: autoClose ? REMINDER_POPUP_SECONDS : Math.ceil(seconds),
             remainingUntil: GLib.get_monotonic_time() + seconds * 1_000_000,
             isFullscreen: () => this._fullscreen,
-            dismiss: () => this._dismiss(banner),
+            dismiss: () => this._dismiss(banner, 'dismissed'),
             preferences: () => {
                 if (this._banner !== banner || !banner.visible) return;
                 this._dismiss(banner);
@@ -178,7 +188,7 @@ export class PlasmaNotifications {
         if (this._suppressed(banner)) this._stopTimer(banner);
         else if (!banner.timer) this._startTimer(banner, PRESENTATION_SECONDS, () => {
             const error = new Error('Reminder popup unavailable');
-            this._dismiss(banner, error);
+            this._dismiss(banner, 'unavailable', error);
             this.onError?.(error, 'reminder-render');
         });
     }
@@ -196,8 +206,9 @@ export class PlasmaNotifications {
         banner.timer = 0;
     }
 
-    _dismiss(banner, error = null) {
+    _dismiss(banner, state = 'closed', error = null) {
         if (this._banner !== banner) return;
+        this._observePopup(banner, state);
         this._banner = null;
         banner.visible = false;
         this._stopTimer(banner);

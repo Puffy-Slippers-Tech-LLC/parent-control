@@ -60,6 +60,7 @@ MAX_SAFE_DEADLINE_USEC = (1 << 53) - 1
 CLOCK_SAMPLE_TOLERANCE_USEC = 1000
 CLOCK_SAMPLE_ATTEMPTS = 3
 TRANSACTION_WAIT_SECONDS = 30
+TIME_STATUS_RETRY_TRANSACTIONS = frozenset({"plasma-policy", "snap-policy"})
 SESSION_LOCK_TIMEOUT_SECONDS = 5
 SESSION_LOCK_POLL_SECONDS = 0.05
 EXPIRY_LOCK_WINDOW_SECONDS = 15
@@ -90,6 +91,11 @@ class AccessDenied(BrokerError):
 class Busy(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.Busy"
 
+    def __init__(self, *args, reason="other", transaction="other"):
+        super().__init__(*args)
+        self.reason = reason
+        self.transaction = transaction
+
 
 class DesktopInUse(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.DesktopInUse"
@@ -107,6 +113,10 @@ class SoftAppsDeadlineRunning(SoftAppsGrantRunning):
 
 class Stale(BrokerError):
     dbus_name = "com.puffyslippers.OhNoParentControl1.Error.Stale"
+
+
+class _EntryDesktopClosed(Stale):
+    """The background entry check no longer sees the same open desktop."""
 
 
 class _NoPausableTime(Stale):
@@ -448,6 +458,7 @@ class Sessions(Protocol):
     def get(self, path: str, *, timeout_seconds: float) -> SessionState: ...
     def find(self, path: str, *, timeout_seconds: float) -> SessionState | None: ...
     def for_user(self, uid: int | None, *, timeout_seconds: float) -> tuple[SessionState, ...]: ...
+    def policy_sessions(self, *, timeout_seconds: float) -> tuple[SessionState, ...]: ...
     def locker_session(self, uid: int, pid: int, *, timeout_seconds: float) -> SessionState: ...
     def lock(self, session_id: str, *, timeout_seconds: float) -> None: ...
     def set_idle_hint(self, path: str, idle: bool, *, timeout_seconds: float) -> None: ...
@@ -458,10 +469,14 @@ class Sessions(Protocol):
     def send_session_action(self, session: SessionState, method: str) -> None: ...
 
 
+RunningAppPolicies = dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
+
+
 class RunningApps(Protocol):
     def verified_targets(self, targets: tuple[str, ...]) -> tuple[str, ...]: ...
     def has_running(self, target_uid: int, targets: tuple[str, ...],
                     patterns: tuple[str, ...]) -> bool: ...
+    def list_running(self, target_uid: int, policies: RunningAppPolicies) -> tuple[str, ...]: ...
     def preflight(self, target_uid: int, targets: tuple[str, ...],
                   patterns: tuple[str, ...]) -> None: ...
     def terminate(self, target_uid: int, targets: tuple[str, ...],
@@ -640,9 +655,15 @@ class Broker:
         self._grant_publications = 0
         self._request_lock_diagnostic = None
         self._active_pause: _ActivePause | None = None
-        self._transaction_revision = 0
+        # Keep both revisions together so a status read can distinguish a
+        # policy refresh from an overlap that also included another transaction.
+        self._last_transaction = (0, 0, "other")
         self._grant_diagnostics = GrantDiagnostics()
         self._exhausted_daily_usage: dict[int, tuple[int, int] | None] = {}
+
+    @property
+    def _transaction_revision(self):
+        return self._last_transaction[0]
 
     def _acquire_request_lock(self, diagnostic_kind="other", *, timeout=0):
         if not self._request_lock.acquire(timeout=timeout):
@@ -655,7 +676,11 @@ class Broker:
             except Exception:
                 pass
             return False
-        self._transaction_revision += 1
+        revision, other_revision, _ = self._last_transaction
+        revision += 1
+        if diagnostic_kind not in TIME_STATUS_RETRY_TRANSACTIONS:
+            other_revision = revision
+        self._last_transaction = revision, other_revision, diagnostic_kind
         try:
             self._request_lock_diagnostic = (diagnostic_kind, time.monotonic())
         except Exception:
@@ -1326,15 +1351,16 @@ class Broker:
             else:
                 self._check_grant_account(self._load_config(), target)
 
+        failure = None
+
         def check_entry(expected_filter, *, check_attempt=None):
-            failure = None
+            nonlocal failure
             try:
                 self._check_entry_app_policy(target.uid, preferences, expected_filter)
             except _EntryAppFailure as error:
-                failure = error
+                failure = failure or error
             check_account()
             self._check_entry_timer(target.uid, live, check_attempt=check_attempt, record=record)
-            return failure
 
         termination_started = False
         try:
@@ -1363,14 +1389,12 @@ class Broker:
                     close_targets = self._closure_targets(desired_filter[1], failure)
                     with _entry_app_operation("blocked applications could not be stopped"):
                         self._preflight_blocked_apps(target.uid, close_targets, termination_patterns)
-                    verification_failure = check_entry(expected_filter, check_attempt=check_handoff)
-                    failure = failure or verification_failure
+                    check_entry(expected_filter, check_attempt=check_handoff)
                     termination_started = True
                     with _entry_app_operation("blocked applications could not be stopped"):
                         terminated = self._stop_blocked_apps(target.uid, close_targets, termination_patterns)
                     LOG.info("core.005", count=terminated)
-                verification_failure = check_entry(expected_filter)
-                failure = failure or verification_failure
+                check_entry(expected_filter)
                 if not allow_soft:
                     self._mark_entry_soft_app_end(target.uid, record, live, now)
                 if failure is not None:
@@ -1381,6 +1405,12 @@ class Broker:
                 self._entry_checks[target.uid] = live, self._entry_retry_session(target.uid)
             LOG.info("core.006")
             return not allow_soft
+        except _EntryDesktopClosed:
+            # A closed desktop cancels closure and any retry write. Preserve
+            # a genuine policy failure already observed before the handoff.
+            if failure is not None:
+                self._diagnose_entry_app_failure(failure, record, live, retry, pass_entry)
+            raise
         except Exception as error:
             public_error = error if isinstance(error, BrokerError) else BackendFailure(
                 "session application policy could not be prepared")
@@ -1410,14 +1440,17 @@ class Broker:
         if tracked is not None and tracked[0] == live and tracked[1] <= now:
             self._soft_app_ends[uid] = (*tracked[:2], True)
 
-    def _report_entry_app_failure(self, error, record, live, *, policy: EntryAppPolicy = "strict",
-                                  continuing=False, entry: _ObservedEntry | None = None) -> None:
-        reported = entry is not None and entry.reported_failure == (record, live)
-        if continuing or reported:
+    @staticmethod
+    def _diagnose_entry_app_failure(error, record, live, continuing, entry):
+        if continuing or (entry is not None and entry.reported_failure == (record, live)):
             error.expected = True
         else:
             emit_backend_failure(error, original=error.__cause__)
             record_exception(error)
+
+    def _report_entry_app_failure(self, error, record, live, *, policy: EntryAppPolicy = "strict",
+                                  continuing=False, entry: _ObservedEntry | None = None) -> None:
+        self._diagnose_entry_app_failure(error, record, live, continuing, entry)
         session = entry.session if entry is not None else None
         if record is not None and (not continuing or record.entry_app_retry_policy != policy or
                                    (session is not None and record.entry_app_retry_session !=
@@ -1670,7 +1703,7 @@ class Broker:
                 current = self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
                 if not any(_same_session(selected, session) and session.active and not session.locked and
                            _live_desktop_pairing(session) is not None for session in current):
-                    raise Stale("desktop closed during session application reconciliation")
+                    raise _EntryDesktopClosed("desktop closed during session application reconciliation")
 
             live = self._read_live_grant(uid)
             if record.entry_app_retry is not None:
@@ -1685,6 +1718,9 @@ class Broker:
                 target, pass_record=record, expected_grant=live, check_handoff=check_open,
                 pass_entry=entered if entry_session is not None and _same_session(entry_session, selected) else None,
             )
+        except _EntryDesktopClosed:
+            LOG.info("core.session-entry-desktop-closed")
+            return False
         except (AccessDenied, InvalidRequest, _EntryAppFailure) as error:
             if (isinstance(error, InvalidRequest) and error.__cause__ is not None and
                     not isinstance(error.__cause__, AccountMissing)):
@@ -1845,6 +1881,8 @@ class Broker:
 
     def _logind_policy_sessions(self, uid=None) -> tuple[SessionState, ...]:
         try:
+            if uid is None:
+                return self._sessions.policy_sessions(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             return self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
             raise BackendFailure("desktop sessions could not be verified for logind policy") from error
@@ -1922,7 +1960,7 @@ class Broker:
 
     def reconcile_snap_policy(self, *, strict: bool = False) -> None:
         """Refresh Snap revisions against current accounts, preferences and grant state."""
-        if not self._has_snap_policy or not self._acquire_request_lock():
+        if not self._has_snap_policy or not self._acquire_request_lock("snap-policy"):
             return
         try:
             config = self._load_config()
@@ -2452,18 +2490,51 @@ class Broker:
         if caller_uid != target.uid and not self._can_manage_or_kiosk(config, caller_uid):
             raise AccessDenied("caller cannot inspect time for this account")
         if additional_seconds and self._grant_store is not None:
-            status = self.get_grant_status(caller_uid, target_uid, additional_seconds,
-                                           schedule_recovery=schedule_recovery)
+            status = self._get_grant_status(caller_uid, target_uid, additional_seconds,
+                                            schedule_recovery=schedule_recovery)
             return TimeStatus(status.daily_remaining_seconds, status.running_remaining_seconds,
                               additional_seconds, status.estimate_seconds)
         return self._time_status(target.uid, additional_seconds)
 
     def _check_time_status_transaction(self, revision: int) -> None:
-        if self._request_lock.locked() or self._transaction_revision != revision:
-            raise Busy("another request is already in progress")
+        if self._request_lock.locked():
+            raise self._time_status_lock_busy()
+        current_revision, other_revision, kind = self._last_transaction
+        if current_revision != revision:
+            kind_is_known = current_revision == revision + 1 or other_revision <= revision
+            raise Busy("another request is already in progress", reason="transaction-revision",
+                       transaction=kind if kind_is_known else "other")
+
+    def _time_status_lock_busy(self) -> Busy:
+        owner = self._request_lock_diagnostic  # Advisory, since the lock holder can change.
+        return Busy("another request is already in progress", reason="transaction-in-progress",
+                    transaction=owner[0] if owner is not None else "other")
+
+    def _read_time_status(self, query, read):
+        try:
+            try:
+                return read()
+            except Busy as error:
+                if (error.reason != "transaction-revision" or
+                        error.transaction not in TIME_STATUS_RETRY_TRANSACTIONS or self._request_lock.locked()):
+                    raise
+                # Completed policy passes can overlap the read. Take one fresh
+                # snapshot with the same guards, without waiting on the lock.
+                return read()
+        except Busy as error:
+            LOG.info("core.time-status-busy", query=query, reason=error.reason, transaction=error.transaction)
+            raise
 
     def get_grant_status(
             self, caller_uid: int, target_uid: int, requested_seconds: int = 0, *,
+            schedule_recovery: Callable[[int], None],
+    ) -> GrantStatus:
+        return self._read_time_status("grant-status", lambda: self._get_grant_status(
+            caller_uid, target_uid, requested_seconds, schedule_recovery=schedule_recovery,
+        ))
+
+    def _get_grant_status(
+            self, caller_uid: int, target_uid: int, requested_seconds: int, *,
             schedule_recovery: Callable[[int], None],
     ) -> GrantStatus:
         config = self._load_config()
@@ -2542,15 +2613,15 @@ class Broker:
                     expected_revision=record.revision,
                 )
                 if current_target.username != target.username:
-                    raise Busy("selected account changed during the status read")
+                    raise Busy("selected account changed during the status read", reason="account-changed")
                 if current_record != record:
-                    raise Busy("grant record changed during the status read")
+                    raise Busy("grant record changed during the status read", reason="grant-record-changed")
             _, current_live, transaction_revision = self._sample_grant_for_status(
                 record, transaction_revision, schedule_recovery,
             )
             if current_live != live:
                 schedule_recovery(target_uid)
-                raise Busy("the native grant changed during the status read")
+                raise Busy("the native grant changed during the status read", reason="native-grant-changed")
             self._check_time_status_transaction(transaction_revision)
         return GrantStatus(
             record.revision, evaluated_at, daily, grant_remaining, total, running,
@@ -2632,7 +2703,7 @@ class Broker:
         # A timer replacing an app retry must be sampled and settled together.
         # A later read could see the old timer tuple again.
         if not self._acquire_request_lock("grant-recovery"):
-            raise Busy("another request is already in progress")
+            raise self._time_status_lock_busy()
         recovery_requested = False
 
         def request_recovery(_uid):
@@ -2641,13 +2712,13 @@ class Broker:
 
         try:
             if self._transaction_revision != transaction_revision + 1:
-                raise Busy("another request is already in progress")
+                raise Busy("another request is already in progress", reason="transaction-revision")
             _, current = self._read_grant_record_for_status(
                 self._load_config(), record.uid, schedule_recovery=request_recovery,
                 expected_revision=record.revision, transaction_locked=True,
             )
             if current != record:
-                raise Busy("grant record changed during the status read")
+                raise Busy("grant record changed during the status read", reason="grant-record-changed")
             with self._accounts.bind_grant_mutations(record.uid, record.username):
                 live = self._read_live_grant(record.uid)
                 if expiring is not None and live == expiring and self._now().timestamp() >= sum(live):
@@ -2664,8 +2735,8 @@ class Broker:
                 if expiring is not None:
                     if live != expiring:
                         request_recovery(record.uid)
-                        raise Busy("the native grant changed during the status read")
-                    raise Busy("the grant is no longer expired")
+                        raise Busy("the native grant changed during the status read", reason="native-grant-changed")
+                    raise Busy("the grant is no longer expired", reason="grant-no-longer-expired")
                 return settled, live, self._transaction_revision
         except GrantAccountChanged:
             self._reject_invalid_grant(record)
@@ -2730,23 +2801,23 @@ class Broker:
             raise AccessDenied("administrator access is required")
         target = self._target(config, target_uid)
         preferences = self._load_request_preferences(target.uid)
-        running = []
+        policies = {}
         for app_id, entry in preferences["apps"].items():
             if entry["state"] != "conditional":
                 continue
             policy = {"apps": {app_id: entry}}
             targets = blocked_targets(policy, False)
             patterns = blocked_patterns(policy, False)
-            if not (targets or patterns):
-                continue
-            if self._running_apps is None:
-                raise BackendFailure("running application status is unavailable")
-            try:
-                if self._running_apps.has_running(target.uid, targets, patterns):
-                    running.append(app_id)
-            except Exception as error:
-                raise BackendFailure("running application status is unavailable") from error
-        return tuple(sorted(running))
+            if targets or patterns:
+                policies[app_id] = targets, patterns
+        if not policies:
+            return ()
+        if self._running_apps is None:
+            raise BackendFailure("running application status is unavailable")
+        try:
+            return self._running_apps.list_running(target.uid, policies)
+        except Exception as error:
+            raise BackendFailure("running application status is unavailable") from error
 
     def _time_status(self, target_uid: int, additional_seconds: int) -> TimeStatus:
         daily, running, _deadline = self._read_time_balance(target_uid)
@@ -3806,7 +3877,7 @@ class Broker:
     ) -> tuple[UserAccount, GrantRecord]:
         """Read and validate a status record after caller authorization."""
         if not transaction_locked and self._request_lock.locked():
-            raise Busy("another request is already in progress")
+            raise self._time_status_lock_busy()
         if type(target_uid) is not int or not 0 <= target_uid <= UINT32_MAX:
             raise InvalidRequest("target UID is invalid")
         if self._grant_store is None:
@@ -3822,9 +3893,10 @@ class Broker:
         observation = None
         with self._grant_fence_lock:
             revision = stored_record.revision if stored_record is not None else 0
-            if (publications != self._grant_publications or
-                    (expected_revision is not None and revision != expected_revision)):
-                raise Busy("another request is already in progress")
+            if publications != self._grant_publications:
+                raise Busy("another request is already in progress", reason="grant-publication")
+            if expected_revision is not None and revision != expected_revision:
+                raise Busy("another request is already in progress", reason="grant-record-changed")
             if stored_record is not None:
                 observation = _GrantObservation(stored_record.revision, stored_record.revision)
                 self._grant_observations.setdefault(target_uid, set()).add(observation)
@@ -3848,7 +3920,7 @@ class Broker:
                 invalidate()
                 raise RecoveryPending("a previous account's saved time is awaiting invalidation")
             if not transaction_locked and self._request_lock.locked():
-                raise Busy("another request is already in progress")
+                raise self._time_status_lock_busy()
             if record.intent is not None:
                 reason = "pause-intent" if isinstance(record.intent, PauseIntent) else "redemption-intent"
             elif record.bridge_repair is not None:
@@ -4785,8 +4857,12 @@ class Broker:
         The child panel and reminders count it down as the time until lock. It is
         the end time behind the running grant's soft_app_seconds in GetGrantStatus.
         The read takes no transaction lock, so it never refuses a parent's save; a
-        transaction during the read answers Busy.
+        real transaction during the read answers Busy. A completed policy
+        pass can be retried with a fresh snapshot.
         """
+        return self._read_time_status("soft-app-lock", lambda: self._get_own_soft_app_lock_end(caller_uid))
+
+    def _get_own_soft_app_lock_end(self, caller_uid: int) -> int:
         revision = self._transaction_revision
         self._check_time_status_transaction(revision)
         target = self._target(self._load_config(), caller_uid)

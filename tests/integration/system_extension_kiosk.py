@@ -109,8 +109,7 @@ def verify(record):
                     unique[key] = row
                 return list(unique.values())
 
-            # The asynchronous RequestAccess worker owns service.013 and its
-            # activation. service.006 belongs to the separate ingress operation.
+            # Dispatch, asynchronous activation and completion share one operation.
             def completed():
                 return [row for row in rows() if row['event'] == 'service.013']
 
@@ -129,6 +128,7 @@ def verify(record):
             guest.require(sum(row['event'] == 'service.006'
                               and row['fields']['method'] == 'RequestAccess'
                               for row in rows()) == 1
+                          and one('service.006')['fields']['method'] == 'RequestAccess'
                           and one('core.026')['fields'] == {
                               'request': request, 'duration_seconds': seconds,
                               'allow_soft': False, 'kind': 'kiosk'}

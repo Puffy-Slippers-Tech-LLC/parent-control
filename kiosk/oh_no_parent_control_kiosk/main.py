@@ -13,6 +13,7 @@ from common.oh_no_parent_control_ui.translation_widgets import (
 
 import argparse
 import cairo
+from concurrent.futures import ThreadPoolExecutor
 import logging
 from common.oh_no_parent_control_ui.diagnostic_events import get_logger, error_code, operation_scope
 from common.oh_no_parent_control_ui.diagnostic_events import record_payload, ConsoleHandler, log_version
@@ -271,20 +272,28 @@ class GatewayBackground(Gtk.Widget):
         super().__init__(hexpand=True, vexpand=True)
         self._started_at = GLib.get_monotonic_time() / 1_000_000
         self._static = static
-        started = time.monotonic_ns()
-        self._texture = self._load_texture()
-        _log_timing('background', started)
+        self._texture = None
         self._last_scene_layout = None
         self._random = random.SystemRandom()
         self._lightning_bolts = []
         self._next_lightning_burst_at = 0.0
         self._lightning_enabled = False
         self._lightning_audio = None
-        if not self._static:
-            self._load_effects()
+        if not static:
             self._snowflakes = SnowflakeField()
 
-    def _load_effects(self):
+    @staticmethod
+    def load_background():
+        started = time.monotonic_ns()
+        texture = GatewayBackground._load_texture()
+        _log_timing('background', started)
+        return texture
+
+    def set_texture(self, texture):
+        self._texture = texture
+        self.queue_draw()
+        if self._static:
+            return
         started = time.monotonic_ns()
         self._lava = LavaBands(self._texture, cached=True)
         _log_timing('lava', started)
@@ -304,13 +313,6 @@ class GatewayBackground(Gtk.Widget):
         except GLib.Error as error:
             LOG.warning("kiosk.001", asset=name, error_type=error_code(error))
             return None
-
-    def reload_texture(self):
-        """Refresh the preview artwork without rebuilding the window."""
-        self._texture = self._load_texture()
-        if not self._static:
-            self._load_effects()
-        self.queue_draw()
 
     def set_lightning_audio(self, play_thunder):
         """Connect bolt starts to the window-owned, muteable audio effect."""
@@ -1079,6 +1081,7 @@ class RequestWindow(Adw.ApplicationWindow):
             self._session_logout.prepare()
             self._session_activity = SessionActivity()
         self._startup_frame = None
+        self._startup_modal_seen = False
         self._startup_presented_ns = 0
         self._startup_clock = None
         self._startup_clock_handler = 0
@@ -1105,7 +1108,13 @@ class RequestWindow(Adw.ApplicationWindow):
             (None if preview else Gio.bus_get_sync(Gio.BusType.SYSTEM, None))
         )
         self._grant_client = RequestGrantClient(self._system_bus)
-        self._build()
+        # Gdk.Texture.new_from_file is thread-safe. Decode the packaged image
+        # while GTK constructs the controls, then join before the window can map.
+        with ThreadPoolExecutor(max_workers=1) as loader:
+            background = loader.submit(GatewayBackground.load_background)
+            self._build()
+            _log_timing('form-built')
+            self._background.set_texture(background.result())
         self._thunder = None
         if REQUEST_MEDIA_ENABLED:
             # Disabled media must not load GStreamer, synthesize the sound
@@ -1182,6 +1191,7 @@ class RequestWindow(Adw.ApplicationWindow):
 
     def _measure_startup_frame(self, *_args):
         if self._startup_clock is None:
+            _log_timing('form-mapped')
             self._startup_clock = self.get_frame_clock()
             if self._startup_clock is not None:
                 self._startup_clock_handler = self._startup_clock.connect_after(
@@ -1206,9 +1216,14 @@ class RequestWindow(Adw.ApplicationWindow):
                 self._startup_clock_handler = 0
             return
         content = self._request_content
-        if (self._startup.get_child_revealed()
-                and self._language_ready and self._language_dialog is None
-                and not self._whats_new._modal_blocked()
+        if not self._startup.get_child_revealed():
+            return
+        if self._language_dialog is not None or self._whats_new._modal_blocked():
+            if not self._startup_modal_seen:
+                self._startup_modal_seen = True
+                _log_timing('form-modal')
+            return
+        if (self._language_ready
                 and self._stack.get_visible_child_name() == 'request'
                 and content._accounts_loaded and content._approvers_loaded
                 and content._screen_time_limit_enabled is not None
@@ -1469,6 +1484,8 @@ class RequestWindow(Adw.ApplicationWindow):
             self._artwork_frame_id = GLib.timeout_add(GATEWAY_EFFECT_FRAME_MS, self._animate_artwork)
 
     def _animate_artwork(self):
+        if not self._startup.get_child_revealed():
+            return GLib.SOURCE_CONTINUE
         self._background.queue_draw()
         self._request_content.animate(GLib.get_monotonic_time())
         return GLib.SOURCE_CONTINUE
@@ -1479,6 +1496,7 @@ class RequestWindow(Adw.ApplicationWindow):
         if (self._startup_language_pending or self._estimate_debounce_id
                 or self._estimate_in_flight or not self._request_content.opening_status_ready()):
             return GLib.SOURCE_CONTINUE
+        _log_timing('form-ready')
         self._startup.set_reveal_child(True)
         if not self._language_ready:
             self._open_language_dialog()
@@ -2879,7 +2897,7 @@ class Application(Adw.Application):
             names & {"kiosk-background-still.png", "kiosk-background-scenery-clear.png"}
             and window is not None
         ):
-            window._background.reload_texture()
+            window._background.set_texture(GatewayBackground.load_background())
             LOG.info("kiosk.032")
         if any(path.suffix == ".py" for path in changed_paths):
             LOG.info("kiosk.033")

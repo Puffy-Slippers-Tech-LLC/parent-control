@@ -244,6 +244,38 @@ class LogindSessionsTests(unittest.TestCase):
                     (LOGIN_PATH, "ListSessions"), (self.SESSION, "GetAll"),
                 ])
 
+    def test_policy_restarts_the_whole_listing_once_when_a_session_ends(self):
+        child = ("c7", 1001, "child", "seat0", self.SESSION)
+        other = ("c8", 1002, "other", "seat0", self.OTHER_SESSION)
+        initial = GLib.Variant("(a(susso))", ([child, other],))
+        fresh = GLib.Variant("(a(susso))", ([child],))
+        for name in ("org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.login1.NoSuchSession"):
+            with self.subTest(name=name):
+                self.call.reset_mock()
+                self.call.side_effect = [initial, self._snapshot(), self._remote_error(name),
+                                         fresh, self._snapshot(Active=GLib.Variant("b", False))]
+                session, = self.sessions.policy_sessions(timeout_seconds=1)
+                self.assertFalse(session.active)
+                self.assertEqual([call.args[3] for call in self.call.call_args_list],
+                                 ["ListSessions", "GetAll", "GetAll", "ListSessions", "GetAll"])
+                self.call.side_effect = [fresh, self._remote_error(name), fresh, self._remote_error(name)]
+                with self.assertRaises(GLib.Error):
+                    self.sessions.policy_sessions(timeout_seconds=1)
+                self.call.side_effect = [fresh, self._remote_error(name)]
+                with self.assertRaises(GLib.Error):
+                    self.sessions.for_user(None, timeout_seconds=1)
+
+    def test_policy_retry_shares_the_deadline_and_only_handles_a_vanished_session(self):
+        listing = GLib.Variant("(a(susso))", ([("c7", 1001, "child", "seat0", self.SESSION)],))
+        self.call.side_effect = [listing, self._remote_error("org.freedesktop.DBus.Error.AccessDenied")]
+        with self.assertRaises(GLib.Error):
+            self.sessions.policy_sessions(timeout_seconds=1)
+        with mock.patch("oh_no_parent_control.adapters.time") as clock:
+            clock.monotonic.side_effect = (100.0, 100.0, 100.5, 100.5, 101.0)
+            self.call.side_effect = [listing, self._remote_error("org.freedesktop.DBus.Error.UnknownObject")]
+            with self.assertRaises(TimeoutError):
+                self.sessions.policy_sessions(timeout_seconds=1)
+
     def test_caller_resolution_does_not_refresh_the_call_budget(self):
         with mock.patch("oh_no_parent_control.adapters.time") as clock:
             clock.monotonic.side_effect = (100.0, 100.0, 100.5, 100.5, 101.0)

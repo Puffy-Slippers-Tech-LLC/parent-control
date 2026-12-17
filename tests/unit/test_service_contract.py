@@ -9,7 +9,7 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from common.oh_no_parent_control_ui.diagnostic_bundle import validate_bundle
-from common.oh_no_parent_control_ui.diagnostic_events import encode, event
+from common.oh_no_parent_control_ui.diagnostic_events import decode, encode, event
 from oh_no_parent_control.logs import DailyLogWriter
 from oh_no_parent_control.core import AccessDenied, BackendFailure, SessionReadFailure
 
@@ -1112,32 +1112,77 @@ def signatures(xml):
     }
 
 
-class ServiceContractTests(unittest.TestCase):
-    def test_running_soft_app_list_dispatch_uses_authenticated_caller(self):
-        service = Service.__new__(Service)
-        service.credentials = mock.Mock()
-        service.credentials.uid.return_value = 1003
-        service.broker = mock.Mock()
-        service.broker.list_running_soft_blocked_apps.return_value = ("soft.desktop",)
-        from oh_no_parent_control.service import GLib
-        invocation = mock.Mock()
-        service._method_call(None, ':1.42', None, None, 'ListRunningSoftBlockedApps',
-                             GLib.Variant('(u)', (1001,)), invocation)
-        service.broker.list_running_soft_blocked_apps.assert_called_once_with(1003, 1001)
-        self.assertEqual(invocation.return_value.call_args.args[0].unpack(), (["soft.desktop"],))
+@pytest.mark.parametrize(("method", "broker_method", "result", "reply"), [
+    ("ListRunningSoftBlockedApps", "list_running_soft_blocked_apps", ("soft.desktop",), (["soft.desktop"],)),
+    ("HasRunningSoftBlockedApps", "has_running_soft_blocked_apps", True, (True,)),
+])
+def test_running_app_dispatch_uses_authenticated_caller_and_shared_operation(
+        method, broker_method, result, reply, caplog):
+    from oh_no_parent_control.service import GLib
+    service = Service.__new__(Service)
+    service.credentials = mock.Mock()
+    service.credentials.uid.return_value = 1003
+    service.broker = mock.Mock()
+    service._running_app_slots = threading.BoundedSemaphore()
+    query = getattr(service.broker, broker_method)
+    query.return_value = result
+    invocation = mock.Mock()
+    caplog.set_level("INFO", logger="onpc.service")
 
-    def test_running_soft_apps_dispatch_uses_authenticated_caller(self):
-        service = Service.__new__(Service)
-        service.credentials = mock.Mock()
-        service.credentials.uid.return_value = 1003
-        service.broker = mock.Mock()
-        service.broker.has_running_soft_blocked_apps.return_value = True
-        from oh_no_parent_control.service import GLib
-        invocation = mock.Mock()
-        service._method_call(None, ':1.42', None, None, 'HasRunningSoftBlockedApps',
-                             GLib.Variant('(u)', (1001,)), invocation)
-        service.broker.has_running_soft_blocked_apps.assert_called_once_with(1003, 1001)
-        self.assertEqual(invocation.return_value.call_args.args[0].unpack(), (True,))
+    with (mock.patch("oh_no_parent_control.service.threading.Thread") as thread,
+          mock.patch.object(GLib, "idle_add") as idle):
+        service._method_call(None, ':1.42', None, None, method, GLib.Variant('(u)', (1001,)), invocation)
+        query.assert_not_called()
+        worker = thread.call_args.kwargs
+        worker["target"](*worker["args"])
+        invocation.return_value.assert_not_called()
+        callback, *args = idle.call_args.args
+        callback(*args)
+
+    query.assert_called_once_with(1003, 1001)
+    assert invocation.return_value.call_args.args[0].unpack() == reply
+    events = [decode(record.onpc_payload) for record in caplog.records]
+    assert [value["event"] for value in events] == ["service.006", "service.008"]
+    assert all(value["fields"] == {"method": method} for value in events)
+    assert events[0]["operation"] == events[1]["operation"] > 0
+
+
+@pytest.mark.parametrize(("result", "error", "outcome"), [
+    (True, None, "observed"),
+    (False, None, "unconfirmed"),
+    (False, ValueError("private observation detail"), "unavailable"),
+])
+def test_sddm_return_worker_logs_bounded_outcome_under_dispatch_operation(result, error, outcome, caplog):
+    from oh_no_parent_control.service import GLib
+    service = Service.__new__(Service)
+    service.credentials = mock.Mock()
+    service.credentials.uid.return_value = 0
+    service._sddm_return = mock.Mock()
+    service._sddm_return.observe.return_value = result
+    service._sddm_return.observe.side_effect = error
+    invocation = mock.Mock()
+    caplog.set_level("INFO", logger="onpc.service")
+
+    with (mock.patch("oh_no_parent_control.service.threading.Thread") as thread,
+          mock.patch.object(GLib, "idle_add") as idle):
+        service._method_call(None, ':1.42', None, None, "ObserveSddmReturn",
+                             GLib.Variant('(u)', (58175,)), invocation)
+        worker = thread.call_args.kwargs
+        worker["target"](*worker["args"])
+        callback, *args = idle.call_args.args
+        callback(*args)
+
+    service._sddm_return.observe.assert_called_once_with(58175)
+    assert invocation.return_value.call_args.args[0].unpack() == (result,)
+    dispatch, completion = (decode(record.onpc_payload) for record in caplog.records)
+    assert dispatch["event"] == "service.006"
+    assert completion["event"] == "service.sddm-return"
+    assert completion["fields"] == {"method": "ObserveSddmReturn", "outcome": outcome}
+    assert dispatch["operation"] == completion["operation"] > 0
+    assert "58175" not in caplog.text and "private observation detail" not in caplog.text
+
+
+class ServiceContractTests(unittest.TestCase):
 
     def test_child_language_dispatch_passes_authenticated_caller_and_target(self):
         service = Service.__new__(Service)

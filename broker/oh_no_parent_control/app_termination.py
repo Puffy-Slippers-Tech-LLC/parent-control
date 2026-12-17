@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 import errno
 import fnmatch
+from functools import cache, cached_property
 from common.oh_no_parent_control_ui.diagnostic_events import (
     get_logger, error_code, record_exception, exception_cause, os_error_code,
 )
@@ -19,7 +21,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .core import GrantAccountChanged
+from .core import GrantAccountChanged, RunningAppPolicies
 from .snap_identity import SnapApp, SnapError, is_snap_image, is_snap_target, resolve_snap
 
 
@@ -52,6 +54,72 @@ class _ProcessMatch:
     pid: int
     descriptor: int
     snap_label: str = ""
+
+
+@dataclass
+class _NativeProcess:
+    entry: Path
+    descriptor: int
+    target_uid: int
+    parent_pid: int
+    started: int
+    executable: str
+    profile: str
+    mode: str
+
+    @cached_property
+    def cgroup(self) -> str:
+        return (self.entry / "cgroup").read_text(encoding="utf-8")
+
+    @cached_property
+    def executable_object(self) -> tuple[int, int]:
+        info = (self.entry / "exe").stat()
+        return info.st_dev, info.st_ino
+
+    @cached_property
+    def appimage_runtime(self) -> tuple[str, str] | None:
+        with (self.entry / "environ").open("rb") as stream:
+            environment = stream.read(MAX_PROCESS_ENVIRONMENT_BYTES + 1)
+        if len(environment) > MAX_PROCESS_ENVIRONMENT_BYTES:
+            raise AppTerminationError("application runtime identity exceeds size limit")
+        values = {}
+        for field in environment.split(b"\0"):
+            key, separator, value = field.partition(b"=")
+            if separator and key in {b"APPIMAGE", b"APPDIR"}:
+                if key in values:
+                    return None
+                values[key] = os.fsdecode(value)
+        source = values.get(b"APPIMAGE", "")
+        mount = values.get(b"APPDIR", "")
+        if (not os.path.isabs(source) or not source.endswith(".AppImage") or
+                not os.path.isabs(mount) or mount == "/" or
+                os.path.normpath(mount) != mount or
+                not self.executable.startswith(mount + "/")):
+            return None
+        return source, mount
+
+    @cached_property
+    def appimage_mount_owned(self) -> bool:
+        if self.appimage_runtime is None:
+            return False
+        _, mount = self.appimage_runtime
+        # mountinfo escapes whitespace and backslashes as octal sequences.
+        # Use this process's namespace; the broker has a private /tmp.
+        with (self.entry / "mountinfo").open("r", encoding="utf-8", errors="surrogateescape") as stream:
+            for line in stream:
+                fields = line.split()
+                if "-" not in fields or len(fields) < 10:
+                    continue
+                separator = fields.index("-")
+                if separator < 6 or len(fields) <= separator + 3:
+                    continue
+                mountpoint = re.sub(
+                    r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), fields[4],
+                )
+                if (mountpoint == mount and fields[separator + 1].startswith("fuse.") and
+                        f"user_id={self.target_uid}" in fields[separator + 3].split(",")):
+                    return True
+        return False
 
 
 @contextmanager
@@ -104,11 +172,12 @@ def _snap_termination_identity(target: str):
     return identity
 
 
-def _snap_security_labels(targets: tuple[str, ...]) -> dict[str, SnapApp]:
+def _snap_security_labels(targets: tuple[str, ...], *,
+                          resolve=_snap_termination_identity) -> dict[str, SnapApp]:
     """Require a supported enforcing label for each installed blocked Snap."""
     return {
         identity.label: identity for target in targets
-        if is_snap_target(target) and (identity := _snap_termination_identity(target)) is not None
+        if is_snap_target(target) and (identity := resolve(target)) is not None
     }
 
 
@@ -170,33 +239,61 @@ class RunningAppTerminator:
             raise AppTerminationError("Flatpak is unavailable")
         return identity, native_targets, snap_labels, application_ids
 
-    @_diagnostic_stage("running-query")
     def has_running(self, target_uid: int, targets: tuple[str, ...],
                     patterns: tuple[str, ...]) -> bool:
         """Observe matching child apps without changing policy or signaling."""
+        return bool(self.list_running(target_uid, {"": (targets, patterns)}))
+
+    @_diagnostic_stage("running-query")
+    def list_running(self, target_uid: int, policies: RunningAppPolicies) -> tuple[str, ...]:
+        """Return the matching saved policy IDs from one observation of the child."""
         identity = self._identity(target_uid)
-        snap_labels = _snap_security_labels(targets)
-        flatpak_targets = _flatpak_targets(targets)
-        if flatpak_targets and self._flatpak_instance_root(identity).is_dir():
-            if any(ref in flatpak_targets or ref.split("/", 3)[1] in flatpak_targets
-                   for _instance, ref in self._flatpak_instances(identity)):
-                return True
-        native_targets = _native_targets(targets)
-        if not (native_targets or snap_labels or patterns):
-            return False
+        resolve_snap_target = cache(_snap_termination_identity)
+        labels = {
+            app_id: _snap_security_labels(targets, resolve=resolve_snap_target)
+            for app_id, (targets, _) in policies.items()
+        }
+        flatpak = {app_id: _flatpak_targets(targets) for app_id, (targets, _) in policies.items()}
+        running = set()
+        if any(flatpak.values()) and self._flatpak_instance_root(identity).is_dir():
+            refs = {ref for _instance, ref in self._flatpak_instances(identity)}
+            flatpak_ids = refs | {ref.split("/", 3)[1] for ref in refs}
+            running.update(app_id for app_id, targets in flatpak.items()
+                           if flatpak_ids.intersection(targets))
+        native = {
+            app_id: (_native_targets(targets), patterns)
+            for app_id, (targets, patterns) in policies.items()
+            if app_id not in running
+        }
+        native = {app_id: (targets, patterns)
+                  for app_id, (targets, patterns) in native.items()
+                  if targets or patterns or labels[app_id]}
+        if not native:
+            return tuple(sorted(running))
         if self._pidfd_open is None:
             raise AppTerminationError("pidfd discovery is unavailable")
-        matches = self._matching_native_processes(
-            target_uid, native_targets, patterns, snap_labels,
-            self._application_ids(target_uid, targets, patterns),
-        )
-        try:
+        with self._native_processes(target_uid) as (scan, _pinned):
+            # Skip the catalogue for signed-out children and avoid holding
+            # every pidfd open while reading desktop launchers.
+            first = next(scan, None)
+            if first is None:
+                LOG.info("app-termination.004", verified_process_count=0, direct_match_count=0,
+                         descendant_match_count=0, appimage_match_count=0)
+                return tuple(sorted(running))
+            application_ids = self._application_ids_for_policies(target_uid, native)
+            processes = (first, *scan)
+            matches = {
+                app_id: self._select_native_processes(
+                    processes, target_uid, targets, patterns, labels[app_id], application_ids[app_id],
+                )
+                for app_id, (targets, patterns) in native.items()
+            }
             # A process can exit after discovery; readable pidfds mean it exited.
-            exited, _, _ = select.select([match.descriptor for match in matches], (), (), 0)
-            return any(match.descriptor not in exited for match in matches)
-        finally:
-            for match in matches:
-                os.close(match.descriptor)
+            descriptors = {match.descriptor for app_matches in matches.values() for match in app_matches}
+            exited = self._exited(descriptors, 0)
+            running.update(app_id for app_id, app_matches in matches.items()
+                           if any(match.descriptor not in exited for match in app_matches))
+        return tuple(sorted(running))
 
     def terminate(self, target_uid: int, targets: tuple[str, ...],
                   patterns: tuple[str, ...]) -> int:
@@ -224,18 +321,27 @@ class RunningAppTerminator:
         binary (Steam) or an AppImage mounting its payload. Resolve only native
         targets here; Flatpak and Snap retain their own runtime identities.
         """
-        native = _native_targets(targets)
-        if self._application_catalog is None or not (native or patterns):
-            return ()
+        return self._application_ids_for_policies(
+            target_uid, {"": (_native_targets(targets), patterns)},
+        )[""]
+
+    def _application_ids_for_policies(self, target_uid: int,
+                                      policies: RunningAppPolicies) -> dict[str, tuple[str, ...]]:
+        if self._application_catalog is None or not any(
+                targets or patterns for targets, patterns in policies.values()):
+            return dict.fromkeys(policies, ())
         try:
-            return tuple(sorted({
-                app["id"].removesuffix(".desktop")
-                for app in self._application_catalog(target_uid)
-                if any(target in native or any(
-                    self._matches_native_pattern(target, pattern)
-                    for pattern in patterns
-                ) for target in _native_targets(app["targets"]))
-            }))
+            applications = tuple((app, _native_targets(app["targets"]))
+                                 for app in self._application_catalog(target_uid))
+            return {
+                app_id: tuple(sorted({
+                    app["id"].removesuffix(".desktop")
+                    for app, launch_targets in applications
+                    if any(self._matches_native_target(target, targets, patterns)
+                           for target in launch_targets)
+                }))
+                for app_id, (targets, patterns) in policies.items()
+            }
         except GrantAccountChanged:
             raise
         except Exception as error:
@@ -291,142 +397,152 @@ class RunningAppTerminator:
             patterns: tuple[str, ...],
             snap_security_labels: dict[str, SnapApp] | None = None,
             application_ids: tuple[str, ...] = ()) -> list[_ProcessMatch]:
-        candidates = {}
-        appimage_count = 0
-        labels = snap_security_labels or {}
-        images = {path for app in labels.values() for path in app.files}
-        objects = {(dev, ino) for app in labels.values() for dev, ino, _ in app.file_ids}
-        unverified_snap = False
+        with self._native_processes(target_uid) as (scan, pinned):
+            matches = self._select_native_processes(
+                scan, target_uid, targets, patterns, snap_security_labels or {}, application_ids,
+            )
+            # Termination takes ownership of the selected pidfds.
+            for match in matches:
+                pinned.pop(match.pid)
+            return matches
+
+    @contextmanager
+    def _native_processes(self, target_uid: int):
+        pinned = {}
+        try:
+            yield self._scan_native_processes(target_uid, pinned), pinned
+        finally:
+            for process in pinned.values():
+                os.close(process.descriptor)
+
+    def _scan_native_processes(self, target_uid: int, pinned: dict[int, _NativeProcess]
+                               ) -> Iterator[tuple[int, _NativeProcess]]:
         try:
             entries = tuple(self._proc_root.iterdir())
         except OSError as error:
             raise AppTerminationError("process list is unavailable") from error
-        try:
-            for entry in entries:
-                if not entry.name.isascii() or not entry.name.isdigit():
+        for entry in entries:
+            if not entry.name.isascii() or not entry.name.isdigit():
+                continue
+            pid = int(entry.name)
+            if pid <= 0 or pid == os.getpid():
+                continue
+            try:
+                pidfd = self._pidfd_open(pid, 0)
+            except OSError as error:
+                if error.errno in {errno.ENOENT, errno.ESRCH}:
                     continue
-                pid = int(entry.name)
-                if pid <= 0 or pid == os.getpid():
+                raise AppTerminationError("could not pin a child process") from error
+            try:
+                if entry.stat(follow_symlinks=False).st_uid != target_uid:
                     continue
-                try:
-                    pidfd = self._pidfd_open(pid, 0)
-                except OSError as error:
-                    if error.errno in {errno.ENOENT, errno.ESRCH}:
-                        continue
-                    raise AppTerminationError("could not pin a child process") from error
-                try:
-                    if entry.stat(follow_symlinks=False).st_uid != target_uid:
-                        os.close(pidfd)
-                        continue
-                    if self._process_uids(entry / "status") != (target_uid,) * 4:
-                        os.close(pidfd)
-                        continue
-                    parent_pid, started = self._process_lineage(entry / "stat")
-                    executable = os.readlink(entry / "exe")
-                    if executable.endswith(" (deleted)"):
-                        executable = executable.removesuffix(" (deleted)")
-                    security_label = self._process_security_label(entry)
-                    profile, _, mode = security_label.partition(" ")
-                    snap_process = profile.startswith("snap.") or is_snap_image(executable)
-                    snap_label = (
-                        profile if mode == "(enforce)" and profile in labels else ""
-                    )
-                    if labels and not snap_label:
-                        # Image identity can disprove closure, but only an
-                        # enforcing app label can authorize a signal.
-                        uncertain = executable in images or profile.partition("//")[0] in labels
-                        if objects and not uncertain:
-                            info = (entry / "exe").stat()
-                            uncertain = (info.st_dev, info.st_ino) in objects
-                        if uncertain:
-                            snap_process = True
-                            unverified_snap = True
-                    native_match = not snap_process and (
-                        executable in targets or any(
-                            self._matches_native_pattern(executable, pattern)
-                            for pattern in patterns
-                        )
-                    )
-                    appimage_match = False
-                    if not snap_process and not native_match and (targets or patterns):
-                        appimage_match = self._matches_appimage(
-                            entry, executable, target_uid, targets, patterns,
-                        )
-                    scope_match = (
-                        not snap_process and bool(application_ids) and
-                        self._matches_application_scope(
-                            (entry / "cgroup").read_text(encoding="utf-8"),
-                            target_uid, application_ids,
-                        )
-                    )
-                except FileNotFoundError:
-                    os.close(pidfd)
+                if self._process_uids(entry / "status") != (target_uid,) * 4:
                     continue
-                except OSError as error:
+                parent_pid, started = self._process_lineage(entry / "stat")
+                executable = os.readlink(entry / "exe").removesuffix(" (deleted)")
+                profile, _, mode = self._process_security_label(entry).partition(" ")
+                pinned[pid] = _NativeProcess(
+                    entry, pidfd, target_uid, parent_pid, started, executable, profile, mode,
+                )
+            except OSError as error:
+                if error.errno in {errno.ENOENT, errno.ESRCH}:
+                    continue
+                raise AppTerminationError(
+                    "could not verify child process ownership"
+                ) from error
+            finally:
+                if pid not in pinned:
                     os.close(pidfd)
-                    if error.errno in {errno.ENOENT, errno.ESRCH}:
-                        continue
-                    raise AppTerminationError(
-                        "could not verify child process ownership"
-                    ) from error
-                except AppTerminationError:
-                    os.close(pidfd)
-                    raise
-                except UnicodeError as error:
-                    os.close(pidfd)
-                    raise AppTerminationError("application scope is unavailable") from error
-                candidates[pid] = (pidfd, parent_pid, started,
-                                   native_match or appimage_match or scope_match,
-                                   snap_process, snap_label)
-                appimage_count += appimage_match
-            selected = {pid for pid, info in candidates.items() if info[3]}
-            snap_selected = {pid for pid, info in candidates.items() if info[5]}
-            direct_count = len(selected) + len(snap_selected)
-            # Record every descendant before sending any signal: launchers can
-            # exit first and reparent their games/helpers to the user manager.
-            # Start times reject a parent PID reused after the child was born.
-            while True:
-                descendants = {
-                    pid for pid, (_fd, parent, started, _match, snap, _label) in candidates.items()
-                    if not snap and parent in selected and candidates[parent][2] <= started
-                } - selected
-                if not descendants:
-                    break
-                selected.update(descendants)
-            selected.update(snap_selected)
-            if unverified_snap and not selected:
-                raise AppTerminationError("Snap process closure could not be verified")
-            matches = []
-            for pid, (pidfd, _parent, _started, _match, _snap, label) in candidates.items():
-                if pid in selected:
-                    matches.append(_ProcessMatch(pid, pidfd, label))
-            LOG.info(
-                "app-termination.004",
-                verified_process_count=len(candidates),
-                direct_match_count=direct_count,
-                descendant_match_count=len(selected) - direct_count,
-                appimage_match_count=appimage_count,
-            )
-        except Exception:
-            for pidfd, *_rest in candidates.values():
-                os.close(pidfd)
-            raise
-        for pid, (pidfd, *_rest) in candidates.items():
-            if pid not in selected:
-                os.close(pidfd)
+            yield pid, pinned[pid]
+
+    def _select_native_processes(
+            self, processes: Iterable[tuple[int, _NativeProcess]], target_uid: int,
+            targets: tuple[str, ...], patterns: tuple[str, ...], labels: dict[str, SnapApp],
+            application_ids: tuple[str, ...]) -> list[_ProcessMatch]:
+        candidates = {}
+        appimage_count = 0
+        images = {path for app in labels.values() for path in app.files}
+        objects = {(dev, ino) for app in labels.values() for dev, ino, _ in app.file_ids}
+        unverified_snap = False
+        for pid, process in processes:
+            profile, executable = process.profile, process.executable
+            try:
+                snap_process = profile.startswith("snap.") or is_snap_image(executable)
+                snap_label = profile if process.mode == "(enforce)" and profile in labels else ""
+                if labels and not snap_label:
+                    # Image identity can disprove closure, but only an
+                    # enforcing app label can authorize a signal.
+                    uncertain = executable in images or profile.partition("//")[0] in labels
+                    if objects and not uncertain:
+                        uncertain = process.executable_object in objects
+                    if uncertain:
+                        snap_process = True
+                        unverified_snap = True
+                native_match = not snap_process and self._matches_native_target(
+                    executable, targets, patterns,
+                )
+                appimage_match = (
+                    not snap_process and not native_match and
+                    self._matches_appimage(process, targets, patterns)
+                )
+                scope_match = (
+                    not snap_process and bool(application_ids) and
+                    self._matches_application_scope(process.cgroup, target_uid, application_ids)
+                )
+            except OSError as error:
+                if error.errno in {errno.ENOENT, errno.ESRCH}:
+                    continue
+                raise AppTerminationError(
+                    "could not verify child process ownership"
+                ) from error
+            except UnicodeError as error:
+                raise AppTerminationError("application scope is unavailable") from error
+            candidates[pid] = (process, native_match or appimage_match or scope_match,
+                               snap_process, snap_label)
+            appimage_count += appimage_match
+
+        selected = {pid for pid, (_, match, _, _) in candidates.items() if match}
+        snap_selected = {pid for pid, (_, _, _, label) in candidates.items() if label}
+        direct_count = len(selected) + len(snap_selected)
+        # Record every descendant before sending any signal: launchers can exit
+        # first and reparent their games/helpers to the user manager. Start
+        # times reject a parent PID reused after the child was born.
+        while True:
+            descendants = {
+                pid for pid, (process, _, snap, _) in candidates.items()
+                if not snap and process.parent_pid in selected and
+                candidates[process.parent_pid][0].started <= process.started
+            } - selected
+            if not descendants:
+                break
+            selected.update(descendants)
+        selected.update(snap_selected)
+        if unverified_snap and not selected:
+            raise AppTerminationError("Snap process closure could not be verified")
+        matches = [
+            _ProcessMatch(pid, process.descriptor, label)
+            for pid, (process, _, _, label) in candidates.items() if pid in selected
+        ]
+        LOG.info(
+            "app-termination.004",
+            verified_process_count=len(candidates),
+            direct_match_count=direct_count,
+            descendant_match_count=len(selected) - direct_count,
+            appimage_match_count=appimage_count,
+        )
         # Children first reduces the opportunity for a launcher exit to orphan
         # a still-running payload; all identities remain pinned by pidfd.
         def ancestry_depth(pid):
             ancestors = set()
             while pid in selected and pid not in ancestors:
                 ancestors.add(pid)
-                pid = candidates[pid][1]
+                pid = candidates[pid][0].parent_pid
             return len(ancestors)
 
         matches.sort(key=lambda match: ancestry_depth(match.pid), reverse=True)
         return matches
 
-    def _matches_appimage(self, entry: Path, executable: str, target_uid: int,
+    def _matches_appimage(self, process: _NativeProcess,
                           targets: tuple[str, ...], patterns: tuple[str, ...]) -> bool:
         """Match a mounted payload after an AppImage update or scope change.
 
@@ -437,44 +553,16 @@ class RunningAppTerminator:
         """
         if not any(value.endswith(".AppImage") for value in (*targets, *patterns)):
             return False
-        with (entry / "environ").open("rb") as stream:
-            environment = stream.read(MAX_PROCESS_ENVIRONMENT_BYTES + 1)
-        if len(environment) > MAX_PROCESS_ENVIRONMENT_BYTES:
-            raise AppTerminationError("application runtime identity exceeds size limit")
-        values = {}
-        for field in environment.split(b"\0"):
-            key, separator, value = field.partition(b"=")
-            if separator and key in {b"APPIMAGE", b"APPDIR"}:
-                if key in values:
-                    return False
-                values[key] = os.fsdecode(value)
-        source = values.get(b"APPIMAGE", "")
-        mount = values.get(b"APPDIR", "")
-        if (not os.path.isabs(source) or not source.endswith(".AppImage") or
-                not os.path.isabs(mount) or mount == "/" or
-                os.path.normpath(mount) != mount or
-                not executable.startswith(mount + "/")):
-            return False
-        if source not in targets and not any(
-                self._matches_native_pattern(source, pattern) for pattern in patterns):
-            return False
-        # mountinfo escapes whitespace and backslashes as octal sequences.
-        # Use this process's namespace; the broker has a private /tmp.
-        with (entry / "mountinfo").open("r", encoding="utf-8", errors="surrogateescape") as stream:
-            for line in stream:
-                fields = line.split()
-                if "-" not in fields or len(fields) < 10:
-                    continue
-                separator = fields.index("-")
-                if separator < 6 or len(fields) <= separator + 3:
-                    continue
-                mountpoint = re.sub(
-                    r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), fields[4],
-                )
-                if (mountpoint == mount and fields[separator + 1].startswith("fuse.") and
-                        f"user_id={target_uid}" in fields[separator + 3].split(",")):
-                    return True
-        return False
+        runtime = process.appimage_runtime
+        return (runtime is not None and self._matches_native_target(runtime[0], targets, patterns)
+                and process.appimage_mount_owned)
+
+    @classmethod
+    def _matches_native_target(cls, executable: str, targets: tuple[str, ...],
+                               patterns: tuple[str, ...]) -> bool:
+        return executable in targets or any(
+            cls._matches_native_pattern(executable, pattern) for pattern in patterns
+        )
 
     @staticmethod
     def _process_lineage(stat_path: Path) -> tuple[int, int]:
@@ -595,6 +683,20 @@ class RunningAppTerminator:
                 return False
             raise
 
+    @staticmethod
+    def _exited(pidfds: set[int], timeout: float) -> set[int]:
+        # Several concurrent observations can push pidfds beyond FD_SETSIZE.
+        poller = select.poll()
+        try:
+            for fd in pidfds:
+                poller.register(fd, select.POLLIN)
+            events = poller.poll(timeout * 1000)
+        except OSError as error:
+            raise AppTerminationError("could not verify child process exit") from error
+        if any(flags & (select.POLLERR | select.POLLNVAL) for _, flags in events):
+            raise AppTerminationError("could not verify child process exit")
+        return {fd for fd, flags in events if flags & (select.POLLIN | select.POLLHUP)}
+
     def _wait_for_exit(self, pidfds: list[int]) -> None:
         remaining = set(pidfds)
         deadline = self._monotonic() + PROCESS_EXIT_TIMEOUT_SECONDS
@@ -602,10 +704,7 @@ class RunningAppTerminator:
             timeout = deadline - self._monotonic()
             if timeout <= 0:
                 raise AppTerminationError("child process termination timed out")
-            try:
-                readable, _, _ = select.select(tuple(remaining), (), (), timeout)
-            except OSError as error:
-                raise AppTerminationError("could not verify child process exit") from error
+            readable = self._exited(remaining, timeout)
             if not readable:
                 raise AppTerminationError("child process termination timed out")
             remaining.difference_update(readable)

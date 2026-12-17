@@ -127,7 +127,7 @@ def _snap_target(entry, executable: str):
     return identity.command
 
 
-def _executable_target(entry, home: Path):
+def _executable_target(entry, home: Path, *, native_only=False):
     try:
         arguments = shlex.split(entry["Exec"])
     except (KeyError, ValueError):
@@ -137,10 +137,10 @@ def _executable_target(entry, home: Path):
     executable = arguments[0]
     if (is_snap_target(executable) or entry.get("X-SnapInstanceName", "") or
             entry.get("X-SnapAppName", "")):
-        return _snap_target(entry, executable)
+        return None if native_only else _snap_target(entry, executable)
     flatpak_target = _flatpak_target(entry, arguments)
     if flatpak_target:
-        return flatpak_target
+        return None if native_only else flatpak_target
     if os.path.isabs(executable):
         resolved = os.path.realpath(executable)
     else:
@@ -175,7 +175,7 @@ def _executable_target(entry, home: Path):
     return resolved
 
 
-def _application(filename: Path, desktop_id: str, home: Path):
+def _application(filename: Path, desktop_id: str, home: Path, *, native_scopes=False):
     parser = configparser.ConfigParser(interpolation=None)
     try:
         parser.read(filename, encoding="utf-8")
@@ -185,9 +185,11 @@ def _application(filename: Path, desktop_id: str, home: Path):
     if (entry.get("Type") != "Application" or _bool(entry, "Hidden") or
             _bool(entry, "NoDisplay")):
         return None
-    target = _executable_target(entry, home)
+    target = _executable_target(entry, home, native_only=native_scopes)
     if not target:
         return None
+    if native_scopes:
+        return {"id": desktop_id, "targets": (target,)}
     return {
         "id": desktop_id,
         "name": entry.get("Name") or desktop_id,
@@ -202,13 +204,17 @@ def _application(filename: Path, desktop_id: str, home: Path):
     }
 
 
-def list_apps(user: UserAccount):
+def list_apps(user: UserAccount, *, native_scopes=False):
     """Return the launchable applications visible to *user*.
 
     App filters use executable paths (or Flatpak refs), rather than desktop
     IDs.  Reading the target user's XDG application directories is therefore
     both necessary for per-user AppImages and sufficient to create a filter
     Malcontent can enforce.
+
+    Native process matching needs only desktop IDs and executable paths.
+    Preserve launcher precedence but skip translations, pattern suggestions
+    and unrelated Snap identities in that case.
     """
     try:
         account = pwd.getpwnam(user.username)
@@ -235,9 +241,12 @@ def list_apps(user: UserAccount):
             # entry is hidden or cannot be listed. A lower-priority copy must
             # not resurrect a launcher suppressed by the child's override.
             seen.add(desktop_id)
-            application = _application(filename, desktop_id, home)
+            application = _application(filename, desktop_id, home, native_scopes=native_scopes)
             if application:
                 result[desktop_id] = application
+    if native_scopes:
+        LOG.info("catalog.native-scopes", app_count=len(result))
+        return tuple(result.values())
     applications = tuple(sorted(result.values(), key=lambda app: app["name"].casefold()))
     LOG.info("catalog.009", app_count=len(applications))
     return applications

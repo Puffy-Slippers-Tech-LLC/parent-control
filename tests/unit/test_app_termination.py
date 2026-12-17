@@ -1,4 +1,5 @@
 import os
+import select
 import signal
 import tempfile
 import unittest
@@ -7,13 +8,32 @@ from types import SimpleNamespace
 from unittest import mock
 
 from oh_no_parent_control.app_termination import (
-    AppTerminationError, RunningAppTerminator, _ProcessMatch, _native_targets,
+    AppTerminationError, RunningAppTerminator, _NativeProcess, _ProcessMatch, _native_targets,
     _snap_security_labels,
 )
 from oh_no_parent_control.snap_identity import SnapApp, SnapError
 
 
 class RunningAppTerminatorTests(unittest.TestCase):
+    def test_no_child_processes_skip_desktop_discovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = mock.Mock()
+            terminator = RunningAppTerminator(proc_root=Path(directory), application_catalog=catalog)
+            with mock.patch.object(terminator, "_identity"):
+                self.assertFalse(terminator.has_running(1001, ("/usr/bin/game",), ()))
+            catalog.assert_not_called()
+
+    def test_exit_wait_handles_high_pidfds_and_rejects_invalid_descriptors(self):
+        terminator = RunningAppTerminator()
+        with mock.patch("oh_no_parent_control.app_termination.select.poll") as poll:
+            poll.return_value.poll.side_effect = (
+                [(1024, select.POLLIN)], [(2048, select.POLLHUP)], [(1024, select.POLLNVAL)],
+            )
+            terminator._wait_for_exit([1024, 2048])
+            poll.return_value.register.assert_any_call(2048, select.POLLIN)
+            with self.assertRaises(AppTerminationError):
+                terminator._wait_for_exit([1024])
+
     def test_running_query_reuses_uid_matching_closes_descriptors_and_never_signals(self):
         with tempfile.TemporaryDirectory() as directory:
             proc_root = Path(directory)
@@ -35,7 +55,10 @@ class RunningAppTerminatorTests(unittest.TestCase):
             try:
                 with mock.patch.object(terminator, "_identity"):
                     self.assertTrue(terminator.has_running(uid, ("/usr/bin/game",), ()))
-                    self.assertFalse(terminator.has_running(uid, ("/usr/bin/other",), ()))
+                    # A later call reads current process identities again.
+                    (proc_root / "101" / "exe").unlink()
+                    (proc_root / "101" / "exe").symlink_to("/usr/bin/other")
+                    self.assertFalse(terminator.has_running(uid, ("/usr/bin/game",), ()))
                 terminator._pidfd_send_signal.assert_not_called()
                 for descriptor in opened:
                     with self.assertRaises(OSError):
@@ -49,14 +72,86 @@ class RunningAppTerminatorTests(unittest.TestCase):
         with (mock.patch.object(terminator, "_identity") as identity,
               mock.patch.object(terminator, "_flatpak_instance_root") as root,
               mock.patch.object(terminator, "_flatpak_instances") as instances,
-              mock.patch.object(terminator, "_matching_native_processes") as native):
+              mock.patch.object(terminator, "_native_processes") as native):
             root.return_value.is_dir.return_value = True
             instances.return_value = (("123", "app/org.example.Game/x86_64/stable"),)
             self.assertTrue(terminator.has_running(1001, ("org.example.Game",), ()))
             self.assertFalse(terminator.has_running(1001, ("org.example.Other",), ()))
             instances.assert_called_with(identity.return_value)
             self.assertFalse(terminator.has_running(1001, (), ()))
+            instances.reset_mock()
+            self.assertEqual(terminator.list_running(1001, {
+                "beta.desktop": (("app/org.example.Game/x86_64/beta",), ()),
+                "full-ref.desktop": (("app/org.example.Game/x86_64/stable",), ()),
+                "application.desktop": (("org.example.Game",), ()),
+            }), ("application.desktop", "full-ref.desktop"))
+            instances.assert_called_once_with(identity.return_value)
             native.assert_not_called()
+
+    def test_running_app_list_reuses_discovery_and_preserves_policy_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            proc_root = Path(directory)
+            uid = os.getuid()
+            self._process(proc_root, 101, uid, "/usr/bin/sh",
+                          cgroup=self._scope(uid, "app-gnome-game-101.scope"))
+            self._process(proc_root, 102, uid, "/opt/runtime/game", parent=101)
+            self._process(proc_root, 103, uid + 1, "/usr/bin/other")
+            self._process(proc_root, 104, uid, "/usr/bin/sh", "snap.viewer.viewer")
+            self._process(proc_root, 105, uid, "/tmp/.mount_game/runtime")
+            (proc_root / "105/environ").write_bytes(
+                b"APPIMAGE=/apps/Game-2.AppImage\0APPDIR=/tmp/.mount_game\0",
+            )
+            (proc_root / "105/mountinfo").write_text(
+                "42 1 0:99 / /tmp/.mount_game ro - "
+                f"fuse.AppImage image ro,user_id={uid}\n",
+            )
+            catalog = mock.Mock(return_value=(
+                {"id": "game.desktop", "targets": ("/usr/bin/launcher",)},
+                {"id": "other.desktop", "targets": ("/usr/bin/other",)},
+            ))
+            snap = SnapApp("viewer", "viewer", "/snap/bin/viewer", supports_closure=True)
+            terminator = RunningAppTerminator(proc_root=proc_root, application_catalog=catalog)
+            terminator._pidfd_send_signal = mock.Mock()
+            readers, writers = [], []
+
+            def pin(pid, _flags):
+                reader, writer = os.pipe()
+                readers.append(reader)
+                if pid == 101:
+                    # The child is still running when the scope's launcher exits.
+                    os.close(writer)
+                else:
+                    writers.append(writer)
+                return reader
+
+            terminator._pidfd_open = mock.Mock(side_effect=pin)
+            try:
+                with mock.patch.object(terminator, "_identity") as identity, mock.patch(
+                        "oh_no_parent_control.app_termination.resolve_snap", return_value=snap,
+                ) as resolve:
+                    self.assertEqual(terminator.list_running(uid, {
+                        "viewer.desktop": ((snap.command,), ()),
+                        "other.desktop": (("/usr/bin/other",), ()),
+                        "old-game.desktop": (("/usr/bin/launcher",), ()),
+                        "game-alias.desktop": ((), ("/usr/bin/launch*",)),
+                        "appimage.desktop": (("/apps/Game-1.AppImage",), ("/apps/Game-*.AppImage",)),
+                        "unrelated-appimage.desktop": (("/apps/Other.AppImage",), ()),
+                        "viewer-alias.desktop": ((snap.command,), ()),
+                    }), ("appimage.desktop", "game-alias.desktop", "old-game.desktop",
+                         "viewer-alias.desktop", "viewer.desktop"))
+                identity.assert_called_once_with(uid)
+                catalog.assert_called_once_with(uid)
+                resolve.assert_called_once_with(snap.command)
+                self.assertCountEqual(terminator._pidfd_open.call_args_list, [
+                    mock.call(pid, 0) for pid in (101, 102, 103, 104, 105)
+                ])
+                terminator._pidfd_send_signal.assert_not_called()
+            finally:
+                for writer in writers:
+                    os.close(writer)
+            for descriptor in readers:
+                with self.assertRaises(OSError):
+                    os.fstat(descriptor)
 
     @staticmethod
     def _scope(uid, unit):
@@ -377,6 +472,11 @@ class RunningAppTerminatorTests(unittest.TestCase):
             (entry / "mountinfo").write_text(
                 "42 1 0:99 / /tmp/game ro - fuse.AppImage image ro,user_id=1001\n",
             )
+
+            def matches(target, executable):
+                process = _NativeProcess(entry, -1, 1001, 0, 0, executable, "", "")
+                return terminator._matches_appimage(process, (target,), ())
+
             for environment, target, executable, expected in (
                 (valid, source, "/tmp/game/bin/game", True),
                 (valid, "/other/Game.AppImage", "/tmp/game/bin/game", False),
@@ -386,14 +486,10 @@ class RunningAppTerminatorTests(unittest.TestCase):
             ):
                 with self.subTest(environment=environment, target=target, executable=executable):
                     (entry / "environ").write_bytes(environment)
-                    self.assertEqual(terminator._matches_appimage(
-                        entry, executable, 1001, (target,), (),
-                    ), expected)
+                    self.assertEqual(matches(target, executable), expected)
             (entry / "environ").write_bytes(valid)
             (entry / "mountinfo").write_text("")
-            self.assertFalse(terminator._matches_appimage(
-                entry, "/tmp/game/bin/game", 1001, (source,), (),
-            ))
+            self.assertFalse(matches(source, "/tmp/game/bin/game"))
 
     def test_application_scope_requires_exact_identity_and_child_manager(self):
         matching = RunningAppTerminator._matches_application_scope

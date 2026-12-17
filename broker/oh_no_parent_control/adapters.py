@@ -337,7 +337,14 @@ class LogindSessions:
         Only a best-effort watch may skip logouts during enumeration. Admission
         and policy transactions still require the entire listing to be stable.
         """
-        deadline = _bounded_deadline(timeout_seconds)
+        return self._list_sessions(uid, _bounded_deadline(timeout_seconds),
+                                   on_vanished="skip" if skip_vanished else "fail")
+
+    def policy_sessions(self, *, timeout_seconds: float) -> tuple[SessionState, ...]:
+        """Reconcile against one complete listing, even across a concurrent sign-out."""
+        return self._list_sessions(None, _bounded_deadline(timeout_seconds), on_vanished="retry")
+
+    def _list_sessions(self, uid, deadline, *, on_vanished="fail"):
         entries, = self._call(deadline, LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE,
                               "ListSessions", None, "(a(susso))").unpack()
         sessions = []
@@ -345,8 +352,16 @@ class LogindSessions:
         for session_id, listed_uid, _user, _seat, path in entries:
             if uid is not None and listed_uid != uid:
                 continue
-            session = self._find(path, deadline) if skip_vanished else self._get(path, deadline)
+            if on_vanished not in ("skip", "retry"):
+                session = self._get(path, deadline)
+            else:
+                session = self._find(path, deadline)
             if session is None:
+                if on_vanished == "retry":
+                    # Discard the prefix. The second listing is strict and has
+                    # only the time left from the first one.
+                    LOG.info("adapters.policy-session-retry")
+                    return self._list_sessions(uid, deadline)
                 continue
             if session.uid != listed_uid or session.session_id != session_id or session_id in seen_ids:
                 raise RuntimeError("logind session listing changed")

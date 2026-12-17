@@ -2523,10 +2523,17 @@ class ParentWindow(Adw.ApplicationWindow):
             f"{BUS_NAME}.Error.Busy": m.TIME_CONTROLS_BUSY,
             f"{BUS_NAME}.Error.RecoveryPending": m.UPDATING_APPROVED_TIME,
         }.get(name, m.TIME_LEFT_FOR_TODAY if retrying else m.TIME_STATUS_UNAVAILABLE)
-        self._set_time_status_unreadable(
-            m.LOADING if retrying else m.UNAVAILABLE, detail=detail, can_retry=not retrying,
-            can_revoke=name == f"{BUS_NAME}.Error.RecoveryPending",
-        )
+        # Keep a running countdown through the first brief retry only. A new
+        # selection, changed allowance or revocation invalidates the old clock.
+        if (name == f"{BUS_NAME}.Error.Busy" and self._time_status_retry_count == 0
+                and self._time_status_tick_id and self._remaining_time_seconds):
+            self._set_time_status_detail(detail)
+            LOG.info("parent.status-countdown-retained")
+        else:
+            self._set_time_status_unreadable(
+                m.LOADING if retrying else m.UNAVAILABLE, detail=detail, can_retry=not retrying,
+                can_revoke=name == f"{BUS_NAME}.Error.RecoveryPending",
+            )
         self._set_apps_sensitive(True)
         self._screen_time_ready = True
         ParentWindow._reveal_screen(self)
@@ -3373,6 +3380,7 @@ class ParentWindow(Adw.ApplicationWindow):
         LOG.info("parent.017")
         self._load_policy_warnings()
         if refresh_time_status:
+            self._reset_time_status()
             self._load_time_status()
         self._start_next_save()
         if not self._save_in_progress and hasattr(self, "_set_apps_sensitive"):

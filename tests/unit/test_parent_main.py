@@ -406,7 +406,7 @@ class ParentWindowTests(unittest.TestCase):
         window._custom_daily_limit_entry.get_text.return_value = "15"
         for name in ("_cancel_custom_daily_limit_save", "_start_parent_control_save",
                      "_start_app_policy_save", "_load_policy_warnings",
-                     "_load_time_status", "_show_error", "_preferences_loaded"):
+                     "_load_time_status", "_reset_time_status", "_show_error", "_preferences_loaded"):
             setattr(window, name, mock.Mock())
         return window
 
@@ -1393,11 +1393,33 @@ class ParentWindowTests(unittest.TestCase):
         log.assert_called_once_with("parent.013", daily=30, grant=60, additional=0, calculated=90)
         self.assertTrue(window._revoke.sensitive)
 
+    def test_busy_refresh_keeps_a_running_countdown_for_one_retry(self):
+        window = SimpleNamespace(
+            _time_status_tick_id=71, _remaining_time_seconds=42, _time_status_retry_count=0,
+            _time_status_refresh_pending=False, _set_time_status_unreadable=mock.Mock(),
+            _set_time_status_detail=mock.Mock(), _retry_time_status=mock.Mock(),
+            _set_apps_sensitive=mock.Mock(),
+        )
+        busy = Gio.DBusError.new_for_dbus_error(
+            "com.puffyslippers.OhNoParentControl1.Error.Busy", "busy",
+        )
+        with mock.patch.object(GLib, "timeout_add_seconds", return_value=73):
+            ParentWindow._time_status_failed(window, 1001, busy)
+            window._set_time_status_detail.assert_called_once_with(m.TIME_CONTROLS_BUSY)
+            window._set_time_status_unreadable.assert_not_called()
+            self.assertEqual(window._time_status_tick_id, 71)
+            self.assertEqual(window._time_status_retry_count, 1)
+            ParentWindow._time_status_failed(window, 1001, busy)
+            window._set_time_status_unreadable.assert_called_once_with(
+                m.LOADING, detail=m.TIME_CONTROLS_BUSY, can_retry=False, can_revoke=False,
+            )
+
     def test_transient_time_status_failure_stays_loading_during_backoff(self):
         window = type("WindowHarness", (), {
             "_retry_time_status": ParentWindow._retry_time_status,
         })()
         window._time_status_loading = True
+        window._time_status_tick_id = 0
         window._time_status_refresh_pending = False
         window._time_status_retry_id = 0
         window._time_status_retry_count = 0

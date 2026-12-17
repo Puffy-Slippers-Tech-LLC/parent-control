@@ -703,7 +703,8 @@ def test_async_failure_provenance_precedes_reply_without_logging_normal_denial(
         replies.append((args, tuple(caplog.records)))
 
     monkeypatch.setattr(GLib, "idle_add", queue_reply)
-    getattr(service, worker)(Mock(), *arguments)
+    with events.operation() as dispatch:
+        getattr(service, worker)(Mock(), *arguments)
     assert len(replies) == 1
     assert replies[0][0][1] == BUS_NAME + ".Error." + (
         "AccessDenied" if failure == "denied" else "BackendFailure" if failure == "backend" else "Failed")
@@ -715,7 +716,7 @@ def test_async_failure_provenance_precedes_reply_without_logging_normal_denial(
         assert causes[-1]["fields"]["os_error"] == "permission-denied"
         assert any(events.decode(record.onpc_payload)["event"] == "runtime.failure-cause"
                    for record in replies[0][1])
-        assert all(value["operation"] == decoded[0]["operation"] > 0 for value in decoded)
+        assert all(value["operation"] == dispatch > 0 for value in decoded)
     assert SECRET not in caplog.text
 
 
@@ -1059,6 +1060,10 @@ def test_fault_locations_do_not_use_traceback_paths_or_unknown_modules(caplog):
 
 
 @pytest.mark.parametrize("remote,category", [
+    ("org.freedesktop.login1.NoSuchSession", "no-session"),
+    ("org.freedesktop.DBus.Error.UnknownObject", "unknown-object"),
+    ("org.freedesktop.DBus.Error.UnknownInterface", "unknown-interface"),
+    ("org.freedesktop.DBus.Error.UnknownMethod", "unknown-method"),
     ("org.freedesktop.DBus.Error.NoReply", "no-reply"),
     ("org.freedesktop.DBus.Error.ServiceUnknown", "service-unknown"),
     ("org.freedesktop.MalcontentTimer1.Child.Error.Busy", "busy"),

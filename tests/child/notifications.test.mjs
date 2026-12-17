@@ -205,6 +205,30 @@ function harness() {
         unredirectHolds: () => unredirectHolds};
 }
 
+test('Plasma distinguishes fullscreen suppression, widget confirmation and dismissal without popup data', () => {
+    const {context, diagnostics} = harness();
+    const source = readFileSync(new URL('../../child/plasmaNotifications.js', import.meta.url), 'utf8')
+        .replace(/^import[\s\S]*?;\n/gm, '')
+        .replace('export class PlasmaNotifications', 'globalThis.PlasmaNotifications = class');
+    vm.runInContext(source, context);
+    const panel = new context.PlasmaNotifications('Private title', translations, assert.fail);
+    panel.preferences = {show_in_fullscreen: false, reminders};
+    panel.update(60, true, false, true);
+    panel.confirm('');
+    assert.equal(panel.view, null);
+    panel.update(59, true);
+    panel.confirm('');
+    const id = panel.view.id;
+    panel.confirm(id);
+    panel.confirm(id);
+    panel.dismiss(id);
+    const states = diagnostics.filter(row => row.event === 'child.plasma-reminder');
+    assert.deepEqual(states.map(row => row.fields.state), ['suppressed', 'waiting', 'shown', 'dismissed']);
+    assert.ok(states.every(row => row.fields.threshold === 60 && !row.fields.critical));
+    assert.ok(!JSON.stringify(states).includes(id));
+    panel.close();
+});
+
 test('visible reminders hold composition through refreshes and release only their own hold', () => {
     const h = harness();
     h.notifier.preferences = {show_in_fullscreen: true, reminders};

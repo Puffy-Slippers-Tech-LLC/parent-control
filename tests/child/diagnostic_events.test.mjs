@@ -133,6 +133,7 @@ test('reminder diagnostics reject content, identities and invalid state', () => 
         'child.display': {width: 2560, height: 1440, scale: 1, theme_scale: 1, text_scale: 1},
         'child.reminder-settings': {count: 4, fullscreen: true},
         'child.reminder-trigger': {threshold: 60, remaining: 59, critical: true},
+        'child.plasma-reminder': {threshold: 60, state: 'shown', fullscreen: true, critical: true},
         'child.reminder-presentation': {closed: false, visible: true, mapped: true,
             fullscreen: true, critical: true, inhibited: true},
     };

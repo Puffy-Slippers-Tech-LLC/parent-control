@@ -378,7 +378,11 @@ deny the protected UID direct logind unlocks and idle writes. Apply protection
 before enabling limits on a retained Plasma desktop, including during a
 [station approval](Broker.md#authorization-and-grant-transactions) with the
 saved switch off. The broker reconciles the rules during entry, when limits
-change, on startup and in the periodic pass. It checks ownership before
+change, on startup and in the periodic pass. During startup and periodic
+reconciliation, if a listed session disappears before its properties can
+be read, the broker discards the entire listing and logs one fresh attempt
+within the original deadline. A second disappearance fails the pass.
+It checks ownership before
 replacement and retries a failed reload. The rules leave reads, lock
 requests, native locked-state reports and privileged recovery available.
 

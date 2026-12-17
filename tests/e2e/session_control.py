@@ -70,6 +70,7 @@ BINDINGS['child-plasma-desktop'] = ('child', 'plasma-desktop')
 BINDINGS['standard-plasma-desktop'] = ('standard', 'plasma-desktop')
 BINDINGS['parent-plasma-logout'] = ('parent', 'plasma-logout')
 BINDINGS['child-plasma-logout'] = ('child', 'plasma-logout')
+BINDINGS['standard-plasma-logout'] = ('standard', 'plasma-logout')
 # A parent's ordinary Plasma sign-out can return to the child's lock screen.
 BINDINGS['parent-plasma-logout-locked'] = ('parent', 'plasma-logout-locked')
 BINDINGS['parent-plasma-return-greeter'] = ('parent', 'plasma-return-greeter')
@@ -80,6 +81,9 @@ BINDINGS['child-plasma-retained-desktop'] = ('child', 'plasma-retained-desktop')
 BINDINGS['standard-plasma-retained-desktop'] = ('standard', 'plasma-retained-desktop')
 BINDINGS['parent-plasma-lock'] = ('parent', 'plasma-lock')
 BINDINGS['child-plasma-lock'] = ('child', 'plasma-lock')
+# Plasma's Switch User locks the desktop, then asks SDDM for a fresh greeter.
+BINDINGS['parent-plasma-lock'] = ('parent', 'plasma-lock')
+BINDINGS['parent-plasma-return-greeter'] = ('parent', 'plasma-return-greeter')
 LABELS['plasma-lock'] = 'Locking the Plasma desktop'
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
 LABELS['plasma-retained-desktop'] = 'Reading the same retained Plasma session after the login screen'
@@ -280,6 +284,16 @@ def sessions(*, diagnostic=None, deadline=None, desktop_metadata=False):
     raise SessionError('session:unstable-observation')
 
 
+def plasma_sessions(deadline):
+    """One convergent Plasma read, or None while a seat hand-over still churns."""
+    try:
+        return sessions(deadline=deadline, desktop_metadata=True)
+    except SessionError as error:
+        if str(error) != 'session:unstable-observation':
+            raise
+        return None
+
+
 def local_graphical(props):
     return (props['Remote'] == 'no' and props['Seat'] == 'seat0'
             and props['Type'] in ('wayland', 'x11'))
@@ -345,31 +359,71 @@ def plasma_entry(account, *, logout=None, retained=None):
         before = sessions(deadline=deadline, desktop_metadata=True)
         source, _metadata = plasma_metadata(before, uid)
         require(before[source]['LockedHint'] == 'no', 'plasma-session')
-        call(['/usr/bin/busctl', '--user', 'call', 'org.kde.Shutdown', '/Shutdown',
-              'org.kde.Shutdown', 'logout'], deadline=deadline, env=environment(account),
-             user=uid, group=account.pw_gid, extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
+        as_user = dict(env=environment(account), user=uid, group=account.pw_gid,
+                       extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
+        request = ['/usr/bin/busctl', '--user', 'call', 'org.kde.Shutdown', '/Shutdown',
+                   'org.kde.Shutdown', 'logout']
+
+        def desktop_state():
+            """The graphical session target's state and whether Plasma's logout helper runs."""
+            try:
+                target = call(['/usr/bin/systemctl', '--user', 'show', '-P', 'ActiveState',
+                               'graphical-session.target'], deadline=deadline, **as_user).strip()
+                helper = call(['/usr/bin/busctl', '--user', 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus',
+                               'org.freedesktop.DBus', 'NameHasOwner', 's', 'org.kde.Shutdown'],
+                              deadline=deadline, **as_user).strip() == 'b true'
+            except subprocess.CalledProcessError:
+                return 'gone', True  # The user's manager or bus is already stopping.
+            return target, helper
+
+        # A logout requested while Plasma's startup splash still runs can hang.
+        while call(['/usr/bin/systemctl', '--user', 'show', '-P', 'ActiveState', 'plasma-ksplash.service'],
+                   deadline=deadline, **as_user).strip() == 'activating':
+            time.sleep(.2)
+        call(request, deadline=deadline, **as_user)
+        requested = time.monotonic()
+        state = None
     reason = ''
-    while time.monotonic() < deadline:
-        current = sessions(deadline=deadline, desktop_metadata=True)
-        if logout:
-            active = active_graphical(current)
-            if source not in current and logout == 'greeter' and sddm_greeter(current):
-                return {'destination': 'greeter'}
-            if source not in current and logout == 'locked' and child_locked_front(current, active, deadline):
-                return {'destination': 'locked'}
-            # Closed reasons only: the departing session's state or the active class.
-            reason = (':source-' + current[source]['State'] if source in current else
-                      ':active-' + (active[1]['Class'] if active is not None else 'none'))
-        else:
-            active = active_graphical(current)
-            if active is not None and active[1]['Class'] != 'greeter':
-                identity, metadata = plasma_metadata(current, uid)
-                require(observed in (None, identity), 'plasma-destination-changed')
-                observed = identity
-                # SDDM can return the seat before KWin publishes the unlock.
-                if current[identity]['LockedHint'] == 'no':
-                    return metadata
-        time.sleep(min(.2, max(0, deadline - time.monotonic())))
+    try:
+        while time.monotonic() < deadline:
+            current = plasma_sessions(deadline)
+            if current is None:
+                reason = ':unstable'
+            elif logout:
+                active = active_graphical(current)
+                if source not in current and logout == 'greeter' and sddm_greeter(current):
+                    return {'destination': 'greeter'}
+                if source not in current and logout == 'locked' and child_locked_front(current, active, deadline):
+                    return {'destination': 'locked'}
+                if (source in current and current[source]['State'] == 'active'
+                        and time.monotonic() - requested >= 1):
+                    # Plasma's logout helper keeps its bus name until the session
+                    # ends, but quits early when Plasma cancels the logout, as a
+                    # just-started desktop can. A repeat during a running logout
+                    # can cancel it, so ask again only once the helper has quit.
+                    state = desktop_state()
+                    if state == ('active', False):
+                        call(request, deadline=deadline, **as_user)
+                        requested = time.monotonic()
+                # Closed reasons only: the departing session's state or the active class.
+                reason = (':source-' + current[source]['State'] if source in current else
+                          ':active-' + (active[1]['Class'] if active is not None else 'none'))
+                if source in current and state is not None:
+                    reason += f':target-{state[0]}:helper-{"yes" if state[1] else "no"}'
+            else:
+                active = active_graphical(current)
+                if active is not None and active[1]['Class'] != 'greeter':
+                    identity, metadata = plasma_metadata(current, uid)
+                    require(observed in (None, identity), 'plasma-destination-changed')
+                    observed = identity
+                    # SDDM can return the seat before KWin publishes the unlock.
+                    if current[identity]['LockedHint'] == 'no':
+                        return metadata
+                reason = (':locked' if observed is not None and observed in current else
+                          ':active-' + (active[1]['Class'] if active is not None else 'none'))
+            time.sleep(min(.2, max(0, deadline - time.monotonic())))
+    except ObservationTimeout:
+        pass  # A read crossed the deadline; report the last state seen.
     raise SessionError('session:plasma-destination-timeout' + reason)
 
 
@@ -538,10 +592,32 @@ def screen_saver_active(uid, *, deadline=None, plasma=False):
     service, path = (('org.freedesktop.ScreenSaver', '/ScreenSaver') if plasma
                      else ('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver'))
     method = service + '.GetActive'
-    result = (plasma_bus_call(service, path, method, deadline=deadline or time.monotonic() + 15,
-                              timeout=10, env=env, **identity) if plasma else
-              session_bus_call(service, path, method, deadline=deadline, timeout=10, env=env,
-                               **identity).strip())
+    try:
+        result = (plasma_bus_call(service, path, method, deadline=deadline or time.monotonic() + 15,
+                                  timeout=10, env=env, **identity) if plasma else
+                  session_bus_call(service, path, method, deadline=deadline, timeout=10, env=env,
+                                   **identity).strip())
+    except ObservationTimeout:
+        # Private engineering evidence: every logind session, closing ones
+        # included, as public IDs and properties, and Plasma's startup units.
+        evidence = {'sessions': session_scan(deadline=time.monotonic() + 10, desktop_metadata=True)}
+        if plasma:
+            for name, argv, user in (
+                    ('jobs', ['/usr/bin/systemctl', '--user', 'list-jobs', '--no-legend', '--no-pager'], True),
+                    ('kwin', ['/usr/bin/journalctl', '--user', '-b', '-u', 'plasma-kwin_wayland.service',
+                              '-o', 'cat', '-n', '60', '--no-pager'], True),
+                    ('system', ['/usr/bin/journalctl', '-b', '-o', 'short-monotonic', '-n', '60', '--no-pager',
+                                '-g', 'Xwayland|fapolicyd|kcminit|deny'], False),
+                    ('owner', ['/usr/bin/busctl', '--user', 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus',
+                               'org.freedesktop.DBus', 'NameHasOwner', 's', service], True)):
+                try:
+                    evidence[name] = call(argv, deadline=time.monotonic() + 10,
+                                          **(dict(env=env, **identity) if user else {})).splitlines()
+                except (subprocess.CalledProcessError, ObservationTimeout):
+                    evidence[name] = 'unavailable'
+        for name, value in evidence.items():
+            print(f'lock-reader-timeout {name}: ' + json.dumps(value, sort_keys=True), file=sys.stderr)
+        raise
     require(result in ('(true,)', '(false,)'), 'lock-state')
     return result == '(true,)'
 

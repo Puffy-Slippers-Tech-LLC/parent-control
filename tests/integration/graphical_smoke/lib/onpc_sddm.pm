@@ -8,6 +8,7 @@ use onpc_parent ();
 use onpc_password ();
 use onpc_progress ();
 use onpc_request_flow ();
+use onpc_sign_in_routes ();
 use onpc_text ();
 use onpc_window ();
 use testapi ();
@@ -119,49 +120,233 @@ sub locker_unlock {
     return $journey->consume_observation("$name-desktop", $journey->seen("$name-desktop"));
 }
 
-# Opens a new Kate document in the focused window and types the draft once.
-# The controller reads the empty editor first and the draft afterwards.
-sub _kate_input {
-    my ($journey, $ready, $text, $typed) = @_;
-    _consume_input_receipt($journey, $ready);
-    testapi::type_string($text);
-    _consume_input_receipt($journey, $typed);
+# Matches kubuntu_sddm_sign_in.APP_RULES.
+sub _app_rules {
+    my ($journey) = @_;
+    $journey->seen($_) for qw(apps-page hard hard-row soft soft-row);
+}
+
+# Matches kubuntu_sddm_sign_in.CHILD_WORK: the controller opens and submits the
+# work fixture and observes the H and S refusals.
+sub _child_work {
+    my ($journey) = @_;
+    $journey->seen($_) for qw(work-command work-opened work-submit work-submitted work-capture
+        hard-refused soft-refused);
+}
+
+# Matches kubuntu_sddm_sign_in.visit.
+sub _visit {
+    my ($journey, $name, $session) = @_;
+    sign_in($journey, 'parent', $name, $session, 'desktop');
+    _limits($journey->scope($name));
+}
+
+# Matches kubuntu_sddm_sign_in.zero_limit.
+sub _zero_limit {
+    my ($journey, $name) = @_;
+    _visit($journey, $name);
+    $journey->seen("$name-logout");
+}
+
+# Matches kubuntu_sddm_sign_in.station_grant: 20 minutes without soft apps.
+sub _station_grant {
+    my ($journey) = @_;
+    my @choices = ('fixture-child', 'fixture-parent', 1200, 0);
+    enter_station($journey);
+    onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
+    onpc_request_flow::approve($journey, @choices, 'automatic');
+}
+
+# Matches kubuntu_sddm_sign_in.locked_resume.
+sub _locked_resume {
+    my ($journey) = @_;
+    sign_in($journey, 'parent', 'resume', undef, 'desktop');
+    $journey->seen('resume-logout');
+}
+
+# Matches kubuntu_sddm_sign_in.retained_work.
+sub _retained_work {
+    my ($journey, $name) = @_;
+    $journey->seen($_) for map { "$name-$_" } qw(panels work-opened work-submit work-submitted hard-refused);
+}
+
+# Matches kubuntu_sddm_sign_in.report: Parent prepares the feedback draft and
+# exports diagnostics once (FEED08).
+sub _report {
+    my ($journey, $session) = @_;
+    sign_in($journey, 'parent', 'report', $session, 'desktop');
+    my $report = $journey->scope('report');
+    $report->seen($_) for qw(parent-command parent-window);
+    my $selected = onpc_parent::select_child($report, 'child', $report->seen('child-picker-opened'),
+        'child-picker-opened', 'child-choice-highlighted', 'parent-selected');
+    $report->consume_observation('parent-selected', $selected);
+    $journey->consume_observation($_, $journey->seen($_)) for qw(export-feedback export-collection);
+    onpc_text::replace_text($journey, $_, "export-text-$_") for ('body-first', 'reply-first');
+    $journey->consume_observation('export-capture', $journey->seen('export-capture'));
+    onpc_feedback_read::diagnostic_export($journey, 'export');
+    my $proof = $journey->seen('export-feedback-draft-reread');
+    $journey->consume_observation('export-feedback-draft-closed',
+        onpc_window::close($journey, 'feedback', $proof, 'export-'));
+}
+
+# The 20-minute station grant every lock-screen history shares.
+sub _locker_journey {
+    my ($prefix, $exchange, $invocations, $challenges, $request, $count) = @_;
+    die 'sddm:plan' unless ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
+    my $journey = _journey($prefix, $exchange, $invocations, $challenges, $count);
+    $journey->{kiosk_request} = $request;
+    return $journey;
 }
 
 # Riley's Plasma lock screen at zero time, then after a real station grant.
 sub run_plasma_locker {
-    onpc_progress::operation('Qualifying the Plasma lock screen, KDE apps, unsaved work and panels');
-    my ($exchange, $invocations, $challenges, $request) = @_;
-    die 'sddm:plan' unless @_ == 4 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
-    my $journey = _journey('kubuntu-plasma-locker', $exchange, $invocations, $challenges, 6);
-    $journey->{kiosk_request} = $request;
-    my @choices = ('fixture-child', 'fixture-parent', 1200, 0);
+    onpc_progress::operation('Qualifying the Plasma lock screen and panels');
+    die 'sddm:plan' unless @_ == 4;
+    my $journey = _locker_journey('kubuntu-plasma-locker', @_, 6);
     sign_in($journey, 'parent');
     _limits($journey);
-    $journey->seen('apps-page');
-    $journey->seen($_) for qw(kcharselect-hard kcharselect-hard-row gwenview-soft gwenview-soft-row parent-logout);
+    $journey->seen('parent-logout');
     sign_in($journey, 'child', 'child', undef, 'desktop');
-    $journey->seen('panels-removed');
-    _consume_input_receipt($journey, $_) for qw(kcalc-opened kate-opened);
-    testapi::send_key('ctrl-n');
-    _kate_input($journey, 'kate-draft-ready', 'ONPC Plasma draft', 'kate-draft');
-    _consume_input_receipt($journey, $_) for qw(kcharselect-refused gwenview-refused);
-    $journey->seen($_) for qw(child-lock child-return);
-    sign_in($journey, 'parent', 'limit', undef, 'desktop');
-    _limits($journey->scope('limit'));
-    $journey->seen($_) for qw(limit-apps-page kcalc-hard kcalc-hard-row limit-logout);
+    $journey->seen($_) for qw(panels-removed child-lock child-return);
+    _zero_limit($journey, 'limit');
     locker_unlock($journey, 'zero', 'time-denied');
     $journey->seen('zero-return');
-    enter_station($journey);
-    onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
-    onpc_request_flow::approve($journey, @choices, 'automatic');
-    sign_in($journey, 'parent', 'resume', undef, 'desktop');
-    $journey->seen('resume-logout');
+    _station_grant($journey);
+    _locked_resume($journey);
     locker_unlock($journey, 'grant', 'unlocked');
     $journey->seen('grant-panels');
-    _consume_input_receipt($journey, 'kcalc-closed');
-    _kate_input($journey, 'kate-retained', ' kept', 'kate-edited');
-    _consume_input_receipt($journey, 'kcharselect-still-refused');
+    $journey->finish();
+}
+
+# E2E kubuntu-fresh-child-sign-in. Riley at zero is refused with the right
+# password; after a real grant Riley enters Plasma, where the work fixture
+# opens and H and S are refused. With time left GNOME, Xfce and the later Sway are refused.
+sub run_fresh_sign_in {
+    onpc_progress::operation('Checking a limited child’s fresh SDDM sign-in');
+    die 'sddm:plan' unless @_ == 4;
+    my $journey = _locker_journey('kubuntu-fresh-sign-in', @_, 6);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    _app_rules($journey);
+    $journey->seen('parent-logout');
+    sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
+    _station_grant($journey);
+    sign_in($journey, 'child', 'child', 'plasma', 'desktop');
+    _child_work($journey);
+    $journey->seen('child-logout');
+    sign_in($journey, 'child', "child-$_", $_, 'refused') for qw(gnome xfce sway);
+    $journey->finish();
+}
+
+# E2E kubuntu-direct-child-unlock: SDDM wrong password and zero-time refusal,
+# the lock screen at zero and after a real grant, then Parent's export.
+sub run_direct_unlock {
+    onpc_progress::operation('Checking a limited child’s SDDM entry and Plasma unlock');
+    die 'sddm:plan' unless @_ == 4;
+    my $journey = _locker_journey('kubuntu-direct-unlock', @_, 10);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    _app_rules($journey);
+    $journey->seen('parent-logout');
+    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
+    sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
+    _visit($journey, 'daily');
+    $journey->seen('daily-logout');
+    sign_in($journey, 'child', 'child', undef, 'desktop');
+    $journey->seen('panels-removed');
+    _child_work($journey);
+    $journey->seen($_) for qw(child-lock child-return);
+    _zero_limit($journey, 'limit');
+    locker_unlock($journey, 'zero', 'time-denied');
+    $journey->seen('zero-return');
+    _station_grant($journey);
+    _locked_resume($journey);
+    locker_unlock($journey, 'late', 'unlocked');
+    _retained_work($journey, 'late');
+    $journey->seen($_) for qw(final-lock final-return);
+    _report($journey);
+    $journey->finish();
+}
+
+# E2E kubuntu-retained-greeter-return. Riley's locked desktop is refused at
+# zero from SDDM; after a real grant a failed Parent entry leaves SDDM's stale
+# launch command, which refuses Riley too. Jamie's sign-in and Switch User
+# give a fresh greeter, from which Riley returns to the same work.
+sub run_retained_return {
+    onpc_progress::operation('Checking a limited child’s return through SDDM');
+    die 'sddm:plan' unless @_ == 4;
+    my $journey = _locker_journey('kubuntu-retained-return', @_, 8);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    _app_rules($journey);
+    $journey->seen('parent-logout');
+    sign_in($journey, 'child', 'child', undef, 'desktop');
+    $journey->seen('panels-removed');
+    _child_work($journey);
+    $journey->seen($_) for qw(child-lock child-return);
+    _zero_limit($journey, 'limit');
+    $journey->seen('limit-return');
+    sign_in($journey, 'child', 'retained-zero', undef, 'time-denied');
+    $journey->seen('retained-zero-locked');
+    _station_grant($journey);
+    sign_in($journey, 'parent', 'other-wrong', undef, 'wrong');
+    sign_in($journey, 'child', 'stale', undef, 'time-denied');
+    $journey->seen('stale-locked');
+    sign_in($journey, 'parent', 'ordinary', undef, 'desktop');
+    $journey->seen($_) for qw(ordinary-lock ordinary-switch);
+    sign_in($journey, 'child', 'return', undef, 'desktop');
+    _retained_work($journey, 'return');
+    $journey->finish();
+}
+
+# E2E limited-child-signs-in-at-greeter on Kubuntu: automatic sign-in is
+# refused at SDDM; Jamie, Riley with a password and unlimited Jordan sign in.
+sub run_greeter_sign_in {
+    onpc_progress::operation('Checking that a limited child signs in at SDDM');
+    die 'sddm:plan' unless @_ == 3;
+    my $journey = _journey('kubuntu-greeter-sign-in', @_, 4);
+    sign_in($journey, 'parent');
+    _limits($journey);
+    $journey->seen($_) for qw(notice parent-logout);
+    # The controller reboots after enabling automatic sign-in.
+    $journey->seen('autologin-enable');
+    $journey->consume_observation('autologin-list', $journey->invoke('autologin-list'));
+    $journey->seen($_) for qw(autologin-refused autologin-restore);
+    sign_in($journey, 'parent', 'return', undef, 'desktop');
+    $journey->seen('return-logout');
+    sign_in($journey, 'child', 'child', 'plasma', 'desktop');
+    $journey->seen('child-logout');
+    sign_in($journey, 'other-child', 'jordan', undef, 'desktop');
+    $journey->seen('jordan-logout');
+    $journey->finish();
+}
+
+# E2E limited-child-signs-in-at-greeter on Ubuntu: GDM desktop choices before
+# and after Jamie's limit, refused automatic sign-in, then SDDM selected for
+# Plasma entries and refusals and Parent's export.
+sub run_ubuntu_greeter_sign_in {
+    onpc_progress::operation('Checking that a limited child signs in at GDM and at SDDM');
+    die 'sddm:plan' unless @_ == 3;
+    my $journey = _journey('ubuntu-greeter-sign-in', @_, 13);
+    onpc_sign_in_routes::desktop_login($journey, 'riley-plasma');
+    $journey->seen('riley-saved-plasma');
+    onpc_sign_in_routes::parent_visit($journey, 'enable', 'child', qw(enable-limit enable-notice));
+    $journey->seen('riley-saved-default');
+    onpc_sign_in_routes::desktop_login($journey, $_) for qw(riley-gnome riley-plasma-refused jordan-plasma);
+    # Each owned automatic sign-in or display-manager change takes effect at
+    # the controller's next reboot.
+    $journey->seen($_) for qw(autologin-enable autologin-refused autologin-restore select-sddm);
+    _visit($journey, 'zero', 'plasma');
+    $journey->seen('zero-logout');
+    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
+    sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
+    _visit($journey, 'daily');
+    $journey->seen('daily-logout');
+    # SDDM keeps the desktop Jamie chose.
+    sign_in($journey, 'child', 'child', undef, 'desktop');
+    $journey->seen('child-logout');
+    sign_in($journey, 'child', "child-$_", $_, 'refused') for qw(gnome xfce);
+    _report($journey, 'plasma');
     $journey->finish();
 }
 
@@ -177,7 +362,10 @@ sub fixture_desktop {
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    sign_in($journey, $role);
+    # desktop_session.fixture_desktop_plan(refused=True) declares the account
+    # list read after the right password is refused.
+    my $refused = grep { $_ eq "$role-refused" } @$invocations;
+    sign_in($journey, $role, $role, undef, $refused ? 'time-denied' : 'desktop');
     $journey->finish();
 }
 
@@ -261,24 +449,11 @@ sub run_diagnostic_export {
     $journey->seen('parent-logout');
     sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
     sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
-    sign_in($journey, 'parent', 'grant', undef, 'desktop');
-    _limits($journey->scope('grant'));
+    _visit($journey, 'grant');
     $journey->seen('grant-logout');
     sign_in($journey, 'child', 'child', undef, 'desktop');
     $journey->seen($_) for qw(child-lock child-return);
-    sign_in($journey, 'parent', 'report', undef, 'desktop');
-    my $report = $journey->scope('report');
-    $report->seen($_) for qw(parent-command parent-window);
-    my $selected = onpc_parent::select_child($report, 'child', $report->seen('child-picker-opened'),
-        'child-picker-opened', 'child-choice-highlighted', 'parent-selected');
-    $report->consume_observation('parent-selected', $selected);
-    $journey->consume_observation($_, $journey->seen($_)) for qw(export-feedback export-collection);
-    onpc_text::replace_text($journey, $_, "export-text-$_") for ('body-first', 'reply-first');
-    $journey->consume_observation('export-capture', $journey->seen('export-capture'));
-    onpc_feedback_read::diagnostic_export($journey, 'export');
-    my $proof = $journey->seen('export-feedback-draft-reread');
-    $journey->consume_observation('export-feedback-draft-closed',
-        onpc_window::close($journey, 'feedback', $proof, 'export-'));
+    _report($journey);
     $journey->finish();
 }
 

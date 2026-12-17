@@ -17,7 +17,6 @@ import os
 from pathlib import Path
 import pwd
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -911,14 +910,6 @@ BASELINE_ACCESS_OPERATIONS.update({f'access-flatpak-{action}': (FLATPAK_POLICY_A
 BASELINE_ACCESS_OPERATIONS.update({f'access-flatpak-{name}-{action}': (FLATPAK_POLICY_APPS[role], action)
     for name, role in (('hard', 'H'), ('soft', 'S'))
     for action in (*ACCESS_CHOICES, 'row')})
-# Stock KDE apps on the Kubuntu baseline, launched through their system desktop entries.
-# Parent lists bare commands from /usr/bin, not /usr/games, so KDE games are absent.
-PLASMA_APPS = {'kate': 'org.kde.kate.desktop', 'kcalc': 'org.kde.kcalc.desktop',
-               'kcharselect': 'org.kde.kcharselect.desktop', 'gwenview': 'org.kde.gwenview.desktop'}
-PLASMA_POLICY_APPS = {name: 'parent-app-' + hashlib.sha256(desktop.encode()).hexdigest()[:16]
-                      for name, desktop in PLASMA_APPS.items()}
-BASELINE_ACCESS_OPERATIONS.update({f'access-{name}-{action}': (PLASMA_POLICY_APPS[name], action)
-    for name in ('kcalc', 'kcharselect', 'gwenview') for action in (*ACCESS_CHOICES, 'row')})
 ACCESS_OPERATIONS |= frozenset(BASELINE_ACCESS_OPERATIONS)
 OPERATIONS |= ACCESS_OPERATIONS
 SAVE_REFUSAL_OPERATIONS = frozenset({'parent-save-refused-dismiss', 'access-permanent-attempt'})
@@ -943,10 +934,14 @@ TOGGLE_OPERATIONS = {
     'parent-toggle-hidden-refused': {'refusal': 'hidden-control', 'state': False},
 }
 OPERATIONS |= frozenset(TOGGLE_OPERATIONS)
-GNOME_ONLY_NOTICE = ('With screen time limits, this child can sign in only to GNOME. '
-                     'They must use the sign-in screen each time. If they are signed into another '
-                     'desktop now, the change applies after they sign out.')
-OPERATIONS |= {'parent-gnome-only-notice'}
+# Parent names the desktop it admits for a limited child: GNOME under GDM,
+# KDE Plasma where SDDM pairs with Plasma.
+SIGN_IN_NOTICES = {
+    f'parent-{name}-only-notice': f'With screen time limits, this child can sign in only to {desktop}. '
+                                  'They must use the sign-in screen each time. If they are signed into another '
+                                  'desktop now, the change applies after they sign out.'
+    for name, desktop in (('gnome', 'GNOME'), ('plasma', 'KDE Plasma'))}
+OPERATIONS |= set(SIGN_IN_NOTICES)
 ACCESSIBILITY_TRACE_OPERATIONS = frozenset((
     'feedback-collection-refused',
     'parent-checked-events', 'parent-save-events', 'parent-trace-wrong-child-refused',
@@ -985,8 +980,7 @@ NAMED_CHILD_OPERATIONS = (NAMED_CUSTOM_OPERATIONS | NAMED_TIME_OPERATIONS
                           | GAME_OPERATIONS
                           | {'revoke-balances', 'revoke-saved-balances', 'revoke-cleared-balances',
                              'revoke-open', 'revoke-warning', 'revoke-cancel', 'revoke-confirm'}
-                          | {'parent-toggle-enabled', 'parent-toggle-disabled',
-                             'parent-gnome-only-notice'}
+                          | {'parent-toggle-enabled', 'parent-toggle-disabled', *SIGN_IN_NOTICES}
                           | {'child-natural-expiry-' + action for action in
                              ('wait-lock', 'lock-ready', 'lock-result')})
 OPERATIONS |= NAMED_CUSTOM_OPERATIONS
@@ -1092,23 +1086,8 @@ PLASMA_LOCKER_OPERATIONS = frozenset('plasma-locker-child-' + step for step in (
 # More than five minutes, on the guest clock, from the box's first observed appearance.
 PLASMA_LOCKER_HOLD_SECONDS = 300
 PLASMA_LOCKER_TIME_DENIAL = 'User ‘{}’ has no time remaining'
-PLASMA_DRAFT = ('ONPC Plasma draft', ' kept')
-# Launch a stock app once, read its refusal or window, its later closure, or
-# the draft in Kate's focused editor. The opened window keeps its process.
-PLASMA_APP_OPERATIONS = {
-    'plasma-app-kcalc-opened': ('kcalc', 'opened'),
-    'plasma-app-kate-opened': ('kate', 'opened'),
-    'plasma-app-kcalc-closed': ('kcalc', 'closed'),
-    'plasma-app-kcharselect-refused': ('kcharselect', 'refused'),
-    'plasma-app-gwenview-refused': ('gwenview', 'refused'),
-    'plasma-app-kate-draft-ready': ('kate', ''),
-    'plasma-app-kate-draft-typed': ('kate', PLASMA_DRAFT[0]),
-    'plasma-app-kate-draft-retained': ('kate', PLASMA_DRAFT[0]),
-    'plasma-app-kate-draft-edited': ('kate', ''.join(PLASMA_DRAFT)),
-}
-PLASMA_OPERATIONS = PLASMA_LOCKER_OPERATIONS | frozenset(PLASMA_APP_OPERATIONS)
-OPERATIONS |= PLASMA_OPERATIONS
-CHILD_DESKTOP_OPERATIONS |= PLASMA_OPERATIONS
+OPERATIONS |= PLASMA_LOCKER_OPERATIONS
+CHILD_DESKTOP_OPERATIONS |= PLASMA_LOCKER_OPERATIONS
 
 
 def greeter_recipient_operation(surface, role):
@@ -6544,13 +6523,13 @@ class AccessibleUI:
             self.parent_save_snapshot(child, desired)
         return result
 
-    def gnome_only_notice(self, child):
-        """Read the GNOME-only sign-in notice beside the selected child's enabled limit."""
+    def sign_in_notice(self, child, operation):
+        """Read the admitted-desktop sign-in notice beside the selected child's enabled limit."""
         self.parent_save_snapshot(child, True)
         text = self.id_target('parent-screen-limit-gnome-only-notice', root=self.parent()).getText()
-        require(type(text) is str and ' '.join(text.split()) == GNOME_ONLY_NOTICE,
-                'ui:gnome-only-notice')
-        return {'visible': True, 'text': GNOME_ONLY_NOTICE}
+        require(type(text) is str and ' '.join(text.split()) == SIGN_IN_NOTICES[operation],
+                'ui:sign-in-notice')
+        return {'visible': True, 'text': SIGN_IN_NOTICES[operation]}
 
     def parent_trace_source(self, child=CHILD, surface='parent-window'):
         """Resolve the bounded public projection and pin its window/object owner."""
@@ -7663,7 +7642,7 @@ class AccessibleUI:
         """Fresh complete child/page/app and transient-owner proof before input."""
         require(child in CHILD_IDENTITIES and (app in (*MATCH_APPS.values(), MATCH_OTHER_APP)
                 or app in (LUNAR_POLICY_APP, LUNAR_FLATPAK_POLICY_APP, MINECRAFT_POLICY_APP,
-                           SNAP_POLICY_APP, *FLATPAK_POLICY_APPS.values(), *PLASMA_POLICY_APPS.values())
+                           SNAP_POLICY_APP, *FLATPAK_POLICY_APPS.values())
                 and access in ACCESS_CHOICES and not editor), 'ui:match-binding')
         require(access is None or (access in ACCESS_CHOICES and not editor), 'ui:access-binding')
         require(not self.input_uncertain, 'ui:uncertain-input')
@@ -7741,7 +7720,7 @@ class AccessibleUI:
         """PARENT12 independent read; caller owns the expected saved choice."""
         require(app in (*MATCH_APPS.values(), MATCH_OTHER_APP, LUNAR_POLICY_APP,
                         LUNAR_FLATPAK_POLICY_APP, MINECRAFT_POLICY_APP,
-                        SNAP_POLICY_APP, *FLATPAK_POLICY_APPS.values(), *PLASMA_POLICY_APPS.values()),
+                        SNAP_POLICY_APP, *FLATPAK_POLICY_APPS.values()),
                 'ui:access-binding')
         def read():
             rows = self.app_rows(child, selected_app=app)
@@ -14757,7 +14736,8 @@ class AccessibleUI:
             _, process, nodes = result
             # Qt exposes the outgoing account form during the page transition.
             # Wait for it to disappear before identifying the manual form.
-            if unique(nodes, 'button', 'Other…') is not None:
+            if unique(nodes, 'button', 'Other…') is not None or any(
+                    sum(node.get_role_name() == role for node in nodes) > 1 for role in ('text', 'password text')):
                 return None
             username, password = unique(nodes, 'text'), unique(nodes, 'password text')
             if not usable(username, 'EDITABLE') or not usable(password, 'EDITABLE'):
@@ -14940,150 +14920,6 @@ class AccessibleUI:
         self.wait(explained, operation)
         locked_session()
         return {'challenge': stamp, 'boottime_ns': clock(), 'message': message, 'locked': True}
-
-    def plasma_app_operation(self, operation):
-        """Launch a stock KDE app once as the child, as Plasma's launcher does.
-
-        GIO starts the system desktop entry with the user manager's session
-        environment. A real block is the kernel's refusal to execute it.
-        """
-        from gi.repository import Gio, GioUnix, GLib
-        app, step = PLASMA_APP_OPERATIONS[operation]
-        account = pwd.getpwuid(os.getuid())
-        require(account.pw_name == CHILD_ACCOUNTS[CHILD], 'ui:plasma-app-account')
-        require(not self.input_uncertain and require_active_launch_session(unlocked=True),
-                'ui:plasma-app-session')
-        info = GioUnix.DesktopAppInfo.new(PLASMA_APPS[app])
-        require(info is not None and info.get_filename() == '/usr/share/applications/' + PLASMA_APPS[app],
-                'ui:plasma-app-entry')
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        variables = dict(item.split('=', 1) for item in bus.call_sync(
-            'org.freedesktop.systemd1', '/org/freedesktop/systemd1', 'org.freedesktop.DBus.Properties', 'Get',
-            GLib.Variant('(ss)', ('org.freedesktop.systemd1.Manager', 'Environment')),
-            None, Gio.DBusCallFlags.NONE, 3000, None).unpack()[0])
-        require('WAYLAND_DISPLAY' in variables and 'PATH' in variables, 'ui:plasma-app-environment')
-        found = shutil.which(info.get_executable(), path=variables['PATH'])
-        require(found is not None, 'ui:plasma-app-executable')
-        executable = Path(found).resolve()
-
-        def running():
-            matches = []
-            for process in Path('/proc').iterdir():
-                try:
-                    if (process.name.isdecimal() and process.stat().st_uid == account.pw_uid
-                            and (process / 'exe').readlink() == executable):
-                        matches.append(process)
-                except OSError:
-                    continue
-            return matches
-
-        def window(*, active=False):
-            # Windows are the application's direct children. A KDE app's full
-            # tree can keep unreadable internals, so read only this level.
-            owner = self.plasma_owner(lambda process: (process / 'exe').readlink() == executable)
-            if owner is None:
-                return None
-            count = owner[0].get_child_count()
-            require(0 <= count <= 64, 'ui:plasma-app-window-bound')
-            children = [owner[0].get_child_at_index(index) for index in range(count)]
-            require(None not in children, 'ui:incomplete-tree')
-            frames = [node for node in children if node.get_role_name() == 'frame' and self.showing(node)
-                      and (not active or self.has_state(node, self.api.StateType.ACTIVE))]
-            return (*owner, frames) if frames else None
-
-        if step == 'closed':
-            self.wait(lambda: not running() and window() is None, operation)
-            return {'closed': True}
-        if step in ('opened', 'refused'):
-            require(not running(), 'ui:plasma-app-running')
-            context = Gio.AppLaunchContext()
-            for key, value in variables.items():
-                context.setenv(key, value)
-            launched = []
-            flags = GLib.SpawnFlags.STDOUT_TO_DEV_NULL | GLib.SpawnFlags.STDERR_TO_DEV_NULL
-            if step == 'refused':
-                flags |= GLib.SpawnFlags.DO_NOT_REAP_CHILD  # Read the launched process's own end.
-            self.input_uncertain = True
-            try:
-                info.launch_uris_as_manager([], context, flags, None, None,
-                                            lambda *callback: launched.append(callback[1]))
-            except GLib.Error as error:
-                require(step == 'refused' and any(error.matches(GLib.spawn_error_quark(), code)
-                        for code in (GLib.SpawnError.ACCES, GLib.SpawnError.PERM)), 'ui:plasma-app-launch')
-                self.input_uncertain = False
-                require(not running(), 'ui:plasma-app-running')
-                return {'refused': True}
-            if step == 'refused':
-                # GIO can exec the app through its launch helper. A refused
-                # exec then ends that process before it ever runs the app.
-                require(len(launched) == 1, 'ui:plasma-app-launch')
-                deadline = time.monotonic() + 30
-                while True:
-                    try:
-                        exe = Path(f'/proc/{launched[0]}/exe').readlink()
-                    except OSError:
-                        exe = None  # Already exited.
-                    require(exe != executable, 'ui:plasma-app-not-refused')
-                    done, status = os.waitpid(launched[0], os.WNOHANG)
-                    if done:
-                        break
-                    require(time.monotonic() < deadline, 'ui:plasma-app-not-refused')
-                    time.sleep(.1)
-                self.input_uncertain = False
-                require(os.waitstatus_to_exitcode(status) != 0 and not running(), 'ui:plasma-app-not-refused')
-                return {'refused': True}
-            self.input_uncertain = False
-            _node, process, _frames = self.wait(lambda: window(active=True), operation)
-            return {'pid': int(process.name)}
-
-        # Kate's focused editor holds exactly the expected unsaved draft. A
-        # timeout names the last unmet condition, never the editor's text.
-        pending = ['tree']
-
-        def draft():
-            pending[0] = 'tree'
-            owner = window(active=True)
-            if owner is None:
-                pending[0] = 'window'
-                return None
-            require(len(owner[2]) == 1, 'ui:plasma-app-ambiguous-window')
-            # Search only the active window. Kate keeps branches whose child
-            # lists never read consistently; skip those, not the whole read.
-            # Focus still selects exactly one editable text node.
-            pending[0] = 'editor-tree'
-            skipped = (*getattr(self.api, 'read_errors', ()), *self.query_errors)
-            editable, nodes = [], [owner[2][0]]
-            for _ in range(6000):
-                if not nodes:
-                    break
-                node = nodes.pop()
-                try:
-                    if (self.showing(node) and node.get_text_iface() is not None
-                            and self.has_state(node, self.api.StateType.EDITABLE)):
-                        editable.append(node)
-                    if node.get_role_name() not in ('text', 'entry'):
-                        nodes.extend([node.get_child_at_index(index) for index in range(node.get_child_count())])
-                except skipped:
-                    continue
-            require(not nodes, 'ui:tree-bound')
-            editors = [node for node in editable if self.has_state(node, self.api.StateType.FOCUSED)]
-            require(len(editors) <= 1, 'ui:plasma-app-ambiguous-editor')
-            if not editors:
-                pending[0] = 'editor-unfocused' if editable else 'editor'
-                return None
-            text = editors[0].get_text_iface()
-            count = self.api.Text.get_character_count(text)
-            require(0 <= count <= 256, 'ui:plasma-app-draft-bound')
-            pending[0] = 'text'
-            return owner if self.api.Text.get_text(text, 0, count) == step else None
-
-        try:
-            _node, process, _frames = self.wait(draft, operation)
-        except UiError as error:
-            if str(error) != 'ui:timeout:' + operation:
-                raise
-            raise UiError('ui:plasma-app-draft-' + pending[0]) from error
-        return {'pid': int(process.name)}
 
     def password_recipient(self, name):
         """Read only public identity, masked role, focus and empty length.
@@ -16950,7 +16786,7 @@ class AccessibleUI:
             self.require_child_overlay_session(bound_child)
         # GNOME's prompt detection does not apply to Plasma's own surfaces.
         self.prompt_enabled = (operation not in GREETER_OPERATIONS and operation not in STATION_BRANCH_OPERATIONS
-                               and operation not in PLASMA_OPERATIONS)
+                               and operation not in PLASMA_LOCKER_OPERATIONS)
         self.prompt_session = ('station' if operation in KIOSK_SESSION_OPERATIONS
                                or operation == 'station-default-entry' else
                                None if operation in GREETER_OPERATIONS else 'desktop')
@@ -17086,8 +16922,6 @@ class AccessibleUI:
                 result['sddm_recipient'] = value
         elif operation in PLASMA_LOCKER_OPERATIONS:
             result['plasma'] = self.plasma_locker_operation(operation)
-        elif operation in PLASMA_APP_OPERATIONS:
-            result['plasma'] = self.plasma_app_operation(operation)
         elif operation in GREETER_OPERATIONS:
             if operation in GDM_DENIAL_OPERATIONS:
                 def return_state():
@@ -17485,8 +17319,8 @@ class AccessibleUI:
                     else self.parent_checked_events(operation))
         elif operation in TOGGLE_OPERATIONS:
             result['toggle'] = self.parent_toggle_operation(operation, child=child)
-        elif operation == 'parent-gnome-only-notice':
-            result['notice'] = self.gnome_only_notice(child)
+        elif operation in SIGN_IN_NOTICES:
+            result['notice'] = self.sign_in_notice(child, operation)
         elif operation in FILTER_OPERATIONS:
             kind, mask, action = FILTER_OPERATIONS[operation]
             result['filter'] = self.catalogue_filter(child, kind, mask, action)
@@ -18379,7 +18213,11 @@ def sddm_greeter_binding(*, station_exit=False):
     # A station that has just approved a request closes itself after a pause.
     station = str(pwd.getpwnam(KIOSK_USERNAME).pw_uid) if station_exit else None
     while time.monotonic() < deadline:
-        current = session_control.sessions(deadline=deadline, desktop_metadata=True)
+        # The station's sign-out and the greeter's start churn logind; keep observing.
+        current = session_control.plasma_sessions(deadline)
+        if current is None:
+            time.sleep(.2)
+            continue
         binding = session_control.sddm_greeter(current)
         if binding is not None:
             # SwitchToGreeter can surface the list before station logout finishes.
@@ -18870,7 +18708,7 @@ def main():
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi, GLib
     Atspi.set_timeout(2000, 5000)
-    if sddm or sys.argv[1] in PLASMA_OPERATIONS:
+    if sddm or sys.argv[1] in PLASMA_LOCKER_OPERATIONS:
         # Apps and the lock screen started afterwards publish their trees.
         enable_qt_accessibility()
 

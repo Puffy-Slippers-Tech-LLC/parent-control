@@ -219,6 +219,15 @@ def preflight(argv, *, root=ROOT, allow_missing_artifacts=False):
         plan['fixture_selection'] = fixture_selection
     if args.list:
         return plan
+    # Queue collection binds the family's VM without --vm; execution names it.
+    vm = configured or vm_config.selected(required=False)
+    if vm is not None:
+        environment = api['family_environment'](vm.family)
+        plan['environment'] = environment
+        plan['cases'] = [case for case in plan['cases'] if 'environment' not in case
+                         or environment in api['case_environments'](case)]
+        if not plan['cases']:
+            raise ValueError('e2e:no-cases-for-family')
     if system_cases:
         plan['system_cases'] = [case for case in plan['cases'] if case in system_cases]
         plan['cases'] = [case for case in plan['cases'] if case not in system_cases]

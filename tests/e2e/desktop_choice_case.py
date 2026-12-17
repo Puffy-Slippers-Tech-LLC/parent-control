@@ -13,35 +13,50 @@ from private_artifacts import require
 import sign_in_routes
 
 
+def desktop_attempt(stage, tag, *, x11=True):
+    """One stage with its SIGN01 GDM entry, if any: (stages, invoked stages, challenges).
+
+    Matches onpc_sign_in_routes::desktop_login.
+    """
+    role, action, desktop = sign_in_routes.BINDINGS.get(tag.removeprefix('system:'), (None, None, None))
+    entry, invocations, challenges = {}, set(), {}
+    if action in ('runs', 'refused') and (x11 or desktop != 'xfce'):
+        login_role = 'other-child' if role == 'standard' else role
+        authentication = fresh_desktop(login_role)
+        del authentication['desktop']  # SIGN01 observes the actual destination.
+        login = prefixed_stages(stage, authentication)
+        entry = {stage + '-prepare': tag + '-prepare', **login}
+        invocations.update(login)
+        challenges[stage] = (login_role, *tuple(login)[-2:])
+    entry[stage] = tag
+    if action == 'refused' and desktop in ('plasma', 'sway'):
+        entry[stage + '-returned'] = 'ui:gdm-returned'
+        invocations.add(stage + '-returned')
+    return entry, invocations, challenges
+
+
+def visit_login(prefix):
+    """Invoked stages and challenge of a `limit_visit` Parent GDM entry."""
+    return set(prefixed_stages(prefix, fresh_desktop('parent'))), {
+        prefix: ('parent', prefix + '-recipient-qualified', prefix + '-recipient-rechecked')}
+
+
 def plan(prefix, worker_mode, steps, *, stage_actions=None, x11=True):
     """One ordered journey; each step's stages follow the previous step's."""
     screens, phases, challenges = {}, {}, {}
     invocations = set()
     for step, stages in steps:
         for stage, tag in stages.items():
-            role, action, desktop = sign_in_routes.BINDINGS.get(tag.removeprefix('system:'),
-                                                                 (None, None, None))
-            entry = {}
-            if action in ('runs', 'refused') and (x11 or desktop != 'xfce'):
-                login_role = 'other-child' if role == 'standard' else role
-                authentication = fresh_desktop(login_role)
-                del authentication['desktop']  # SIGN01 observes the actual destination.
-                login = prefixed_stages(stage, authentication)
-                entry = {stage + '-prepare': tag + '-prepare', **login}
-                invocations.update(login)
-                first, second = tuple(login)[-2:]
-                challenges[stage] = (login_role, first, second)
-            entry[stage] = tag
-            if action == 'refused' and desktop in ('plasma', 'sway'):
-                returned = stage + '-returned'
-                entry[returned] = 'ui:gdm-returned'
-                invocations.add(returned)
+            entry, entered, challenge = desktop_attempt(stage, tag, x11=x11)
+            invocations.update(entered)
+            challenges.update(challenge)
             screens.update(entry)
             phases.update(dict.fromkeys(entry, step))
     for login in ('enable', 'disable'):
         if login + '-installed-greeter' in screens:
-            invocations.update(prefixed_stages(login, fresh_desktop('parent')))
-            challenges[login] = ('parent', login + '-recipient-qualified', login + '-recipient-rechecked')
+            entered, challenge = visit_login(login)
+            invocations.update(entered)
+            challenges.update(challenge)
     return JourneyPlan(
         prefix=prefix, worker_mode=worker_mode, screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup', **phases, 'capability': 'start'},
@@ -97,24 +112,15 @@ def install_sway(journey, guard):
     return command.read_offline_result()
 
 
-class DesktopChoiceJourney(InstalledJourney):
-    def __init__(self, context, progress, plan=PLAN, *, actions=None):
-        require(actions is None, 'desktop-choice:unexpected-actions')
-        super().__init__(context, progress, plan,
-                         actions={'install-sway': install_sway} if plan.stage_actions else None)
+class DesktopAttemptJourney(InstalledJourney):
+    """Each prepared SIGN01 attempt's receipt binds its own result."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.desktop_receipt = None
 
     def observe_system_stage(self, binding, reply):
         _, action, _ = sign_in_routes.BINDINGS.get(binding, (None, None, None))
-        if action == 'capability':
-            result = sign_in_routes.observe(self.transport, binding)
-            if not result['x11']:
-                current = self.plan
-                steps = QUALIFICATION_STEPS if current is QUALIFICATION_PLAN else STEPS
-                self.plan = plan(current.prefix, current.worker_mode, steps,
-                                 stage_actions=current.stage_actions, x11=False)
-            reply.update(self.plan.worker_invocations)
-            return result
         if action == 'prepare':
             require(self.desktop_receipt is None, 'desktop-choice:attempt-order')
             result = sign_in_routes.observe(self.transport, binding)
@@ -128,6 +134,26 @@ class DesktopChoiceJourney(InstalledJourney):
     def validate(self):
         require(self.desktop_receipt is None, 'desktop-choice:attempt-incomplete')
         return super().validate()
+
+
+class DesktopChoiceJourney(DesktopAttemptJourney):
+    def __init__(self, context, progress, plan=PLAN, *, actions=None):
+        require(actions is None, 'desktop-choice:unexpected-actions')
+        super().__init__(context, progress, plan,
+                         actions={'install-sway': install_sway} if plan.stage_actions else None)
+
+    def observe_system_stage(self, binding, reply):
+        _, action, _ = sign_in_routes.BINDINGS.get(binding, (None, None, None))
+        if action == 'capability':
+            result = sign_in_routes.observe(self.transport, binding)
+            if not result['x11']:
+                current = self.plan
+                steps = QUALIFICATION_STEPS if current is QUALIFICATION_PLAN else STEPS
+                self.plan = plan(current.prefix, current.worker_mode, steps,
+                                 stage_actions=current.stage_actions, x11=False)
+            reply.update(self.plan.worker_invocations)
+            return result
+        return super().observe_system_stage(binding, reply)
 
 
 def execute(recorder, context):

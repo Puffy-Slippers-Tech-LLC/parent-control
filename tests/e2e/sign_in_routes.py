@@ -466,12 +466,12 @@ def sddm_greeter():
     return greeters[0] if len(greeters) == 1 else None
 
 
-def sddm_refusal(cursor, uid):
-    """The product's SDDM sign-in check or session gate refused this attempt."""
+def sddm_refusal(cursor, uid, kind):
+    """The product's SDDM sign-in check, its X11 PAM refusal or the session gate refused this attempt."""
     records = journal_after(cursor)
     if any(SDDM_CHECK_REFUSAL.match(record['MESSAGE']) for record in records):
         return 'sign-in-check'
-    return refusal_record(cursor, uid, 'wayland')
+    return refusal_record(cursor, uid, kind)
 
 
 def sddm_attempt(role, account, action, desktop):
@@ -499,7 +499,7 @@ def sddm_attempt(role, account, action, desktop):
 
         def refused():
             require(not desktop_processes(uid, names), 'desktop-opened')
-            record = sddm_refusal(cursor, uid)
+            record = sddm_refusal(cursor, uid, kind)
             return record if record and not sessions(uid) and sddm_greeter() else None
 
         record = wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS)
@@ -575,11 +575,16 @@ def select_display_manager(action):
         original = {'file': DISPLAY_MANAGER_FILE.read_text(), 'link': os.readlink(DISPLAY_MANAGER_LINK)}
         if not Path('/usr/bin/sddm').exists():
             paths = offline_packages(SDDM_PACKAGES)
+            environment = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8',
+                           'DEBIAN_FRONTEND': 'noninteractive'}
             # Debconf keeps the current display manager; this owner switches it.
             subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', 'install', '-y',
                             '--no-install-recommends', *paths], stdin=subprocess.DEVNULL, capture_output=True,
-                           check=True, timeout=600, env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8',
-                                                         'DEBIAN_FRONTEND': 'noninteractive'})
+                           check=True, timeout=600, env=environment)
+            # A login manager added after the product stays inactive until the
+            # product is configured again (Plasma.md, shared Plasma installation).
+            subprocess.run(['/usr/sbin/dpkg-reconfigure', '--frontend=noninteractive', 'oh-no-parent-control'],
+                           stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=600, env=environment)
         DISPLAY_MANAGER_RECORD.write_text(json.dumps(original))
         file, link = '/usr/bin/sddm\n', SDDM_SERVICE
     else:
@@ -829,7 +834,7 @@ def expected_reply(result, binding, role, action, desktop):
                 and set(body['processes']) <= set(names))
     if action == 'sddm-refused':
         return body.keys() == {'result', 'record'} and value == 'refused' and body['record'] in (
-            'sign-in-check', 'session-gate')
+            'sign-in-check', 'pam-x11' if sddm_desktop(desktop)[1] == 'x11' else 'session-gate')
     if action in ('select-sddm', 'restore-display-manager'):
         return body == {'result': 'selected', 'display_manager':
                         '/usr/bin/sddm' if action == 'select-sddm' else '/usr/sbin/gdm3'}

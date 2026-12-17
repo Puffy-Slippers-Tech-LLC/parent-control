@@ -12,7 +12,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / 'tests/e2e/scenarios.json'
 CATEGORIES = {'customer-journey', 'runner-smoke', 'fault-recovery', 'environment-boundary'}
-ENVIRONMENTS = frozenset(('ubuntu', 'fedora'))
+# Each VM family runs only the scenarios declaring its environment. Kubuntu's
+# SDDM and Plasma are separate from Ubuntu GNOME although both use the DEB.
+ENVIRONMENTS = frozenset(('ubuntu', 'kubuntu', 'fedora'))
 PHASES = ('setup', 'start', 'steps', 'end', 'cleanup')
 EVIDENCE = {'action-trace', 'screen', 'backend', 'other-user', 'continuity',
             'input-provenance', 'outcomes', 'cleanup', 'intervention', 'delivery'}
@@ -32,6 +34,18 @@ class InventoryError(ValueError):
 def require(condition, category):
     if not condition:
         raise InventoryError(category)
+
+
+def family_environment(family):
+    """A VM family's scenario environment: its leading distribution name."""
+    match = re.match(r'[a-z]+', family or '')
+    require(match is not None and match[0] in ENVIRONMENTS, 'selection:family-environment')
+    return match[0]
+
+
+def case_environments(case):
+    environments = case['environment']
+    return [environments] if isinstance(environments, str) else environments
 
 
 def fields(value, names, category):

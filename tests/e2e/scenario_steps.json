@@ -20,6 +20,48 @@
       "Try text-console sign-ins for Jordan and Jamie."
     ]
   },
+  "E2E-071": {
+    "summary": "Check that a limited child's fresh sign-in at SDDM opens only Plasma, and only with time.",
+    "expected": "At zero the right password returns to the account list. After a real approval Plasma Wayland opens with the app blocks in force; GNOME, Xfce and a later-installed Sway are refused with no desktop opening.",
+    "steps": [
+      "Jamie turns on Riley's limit with no time, blocks two test apps and installs Sway.",
+      "Riley's right password is refused at zero; Jamie approves twenty minutes from the station.",
+      "Riley signs in to Plasma, uses a test app, tries the blocked apps and signs out.",
+      "Riley tries GNOME, Xfce and Sway; each is refused."
+    ]
+  },
+  "E2E-072": {
+    "summary": "Check that a limited child must sign in at the sign-in screen, not automatically.",
+    "expected": "Parent names the admitted desktop. Automatic sign-in leaves the child at the account list, while a password sign-in works and the parent and an account without limits keep their routes. On Ubuntu GDM keeps the child to GNOME; with SDDM selected Plasma opens from the kept choice, other desktops are refused, and the diagnostics export records each attempt.",
+    "steps": [
+      "Jamie turns on Riley's limit with thirty minutes and reads the notice; on Ubuntu, Riley's GDM desktop choices before and after.",
+      "Turn on automatic sign-in for Riley and restart; Riley stays at the sign-in screen.",
+      "Sign in with passwords; on Ubuntu with SDDM selected, check Riley's attempts and desktops, then export diagnostics."
+    ]
+  },
+  "E2E-073": {
+    "summary": "Check that a limited child unlocks Plasma's lock screen only with time and returns to the same work.",
+    "expected": "At zero SDDM and the lock screen refuse the right password and the desktop stays locked. After a real approval one late unlock returns to the same work with app rules in force. The diagnostics export records each sign-in and unlock attempt.",
+    "steps": [
+      "Jamie turns on Riley's limit with no time and blocks two test apps.",
+      "Riley's wrong and right passwords are refused; with thirty minutes Riley opens work and locks.",
+      "Jamie takes the time away; the lock screen refuses Riley.",
+      "After Jamie approves twenty minutes Riley unlocks once after a long wait and continues the work.",
+      "Jamie exports diagnostics once."
+    ]
+  },
+  "E2E-074": {
+    "summary": "Check that a limited child returns to locked Plasma work through SDDM only with time and from a fresh sign-in screen.",
+    "expected": "At zero and after another account's failed sign-in on the same screen, Riley's return is refused and the same desktop stays locked. From the fresh screen after Switch User Riley returns to the same work with app rules in force.",
+    "steps": [
+      "Jamie turns on Riley's limit with thirty minutes and blocks two test apps.",
+      "Riley opens work, locks and returns to SDDM.",
+      "Jamie takes the time away; Riley's return is refused.",
+      "Jamie approves twenty minutes from the station.",
+      "After Jamie's wrong password Riley's return on the same screen is refused.",
+      "Jamie signs in and chooses Switch User; Riley returns to the same work."
+    ]
+  },
   "E2E-068": {
     "summary": "Save and pause Riley's approved time, from Riley's desktop or while Riley is away, then use it.",
     "expected": "Pausing saves exactly the time that was left. With no daily time, it locks the screen and the kiosk starts the saved time. With daily time left, pausing on the desktop signs Riley out, and entering the desktop starts the saved time on top of daily time. While Riley is away, approved time that was not paused runs down and daily time waits. When daily time runs out, the desktop locks unless approved time is already running. Midnight renews daily time without locking the desktop, and approved time keeps its saved amount or its end time.",

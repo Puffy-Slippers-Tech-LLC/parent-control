@@ -25,12 +25,13 @@ sub _journey {
     return $journey;
 }
 
-# Jamie signs in through GDM, edits Jordan's limit in Parent and signs out.
+# Jamie signs in through GDM, edits the declared child's limit in Parent and
+# signs out. Matches journey_blocks.limit_visit.
 sub parent_visit {
-    my ($journey, $prefix, @edits) = @_;
+    my ($journey, $prefix, $child, @edits) = @_;
     onpc_gdm::reattach_functional();
     onpc_gdm::named_login($journey, $prefix, 'parent');
-    onpc_parent::named_management($journey, $prefix, 'existing');
+    onpc_parent::named_management($journey, $prefix, $child);
     $journey->seen($_) for (@edits, "$prefix-logout");
 }
 
@@ -69,7 +70,8 @@ sub _desktop_journey {
     return $journey;
 }
 
-sub _desktop_login {
+# Matches desktop_choice_case.desktop_attempt.
+sub desktop_login {
     my ($journey, $prefix) = @_;
     my $challenge = $journey->{challenges}{$prefix};
     if (defined($challenge)) {
@@ -89,14 +91,14 @@ sub desktop_choice_case {
     my ($exchange) = @_;
     die 'desktop-choice:arguments' unless @_ == 1 && ref($exchange) eq 'CODE';
     my $journey = _desktop_journey($exchange, 'desktop-choice-case');
-    _desktop_login($journey, 'jordan-plasma');
+    desktop_login($journey, 'jordan-plasma');
     $journey->seen('jordan-saved-plasma');
-    parent_visit($journey, 'enable', qw(enable-limit enable-notice));
+    parent_visit($journey, 'enable', 'existing', qw(enable-limit enable-notice));
     $journey->seen('jordan-saved-default');
-    _desktop_login($journey, $_) for qw(jordan-gnome jordan-plasma-refused
+    desktop_login($journey, $_) for qw(jordan-gnome jordan-plasma-refused
         jordan-xfce-refused jordan-sway-refused riley-plasma riley-sway);
-    parent_visit($journey, 'disable', 'disable-limit');
-    _desktop_login($journey, $_) for qw(jordan-plasma-again jamie-xfce);
+    parent_visit($journey, 'disable', 'existing', 'disable-limit');
+    desktop_login($journey, $_) for qw(jordan-plasma-again jamie-xfce);
     $journey->finish();
 }
 
@@ -106,7 +108,7 @@ sub console_refusal_case {
     die 'console-refusal:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
         && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
     my $journey = _journey($exchange, 'console-refusal-case', $declared, $challenges);
-    parent_visit($journey, 'enable', 'enable-limit');
+    parent_visit($journey, 'enable', 'existing', 'enable-limit');
     $journey->seen($_) for qw(ssh-jordan ssh-riley ssh-root);
     text_console($journey, 'vt-jordan', 'other-child', 'refused');
     text_console($journey, 'vt-jamie', 'parent', 'signed-in');
@@ -119,9 +121,9 @@ sub desktop_sign_in {
     my ($exchange) = @_;
     die 'desktop-sign-in:arguments' unless @_ == 1 && ref($exchange) eq 'CODE';
     my $journey = _desktop_journey($exchange, 'desktop-sign-in');
-    _desktop_login($journey, 'riley-plasma');
+    desktop_login($journey, 'riley-plasma');
     $journey->seen('riley-saved-plasma');
-    _desktop_login($journey, $_) for qw(jamie-gnome jamie-xfce);
+    desktop_login($journey, $_) for qw(jamie-gnome jamie-xfce);
     $journey->seen('jamie-plasma-visit');
     $journey->finish();
 }

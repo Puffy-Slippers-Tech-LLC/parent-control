@@ -2713,5 +2713,15 @@
       "Observe the original session while it closes and check that input and charging end together, including after an interrupted usage write."
     ],
     "expected": "Only the native lock confirms protection. The child loses input within the original window and each completed interval is charged once. Real approval recovers the same work, and the other session remains usable."
+  },
+  "329": {
+    "summary": "Check that sign-in and return close a blocked app before the child can use the desktop.",
+    "steps": [
+      "Keep a child app open after its soft-app time ends, alongside an allowed app and another child's copy. Watch the app and the child's desktop from before sign-in.",
+      "Sign the child in with a password on the login screen and compare the app's exit, the sign-in check's record and the first usable desktop.",
+      "Lock the desktop and pin another app. On Plasma, expire the account and return through SDDM with the right password, then restore the account.",
+      "Return to the same desktop through the login screen and repeat the comparison, then restore the rules and sign out."
+    ],
+    "expected": "Each entry closes only the child's blocked app before the sign-in check releases input, on the expected service, session type and desktop. Relaunch stays refused and both control apps keep running. An expired account is refused after native account validation without closing the app, changing the grant or unlocking the desktop."
   }
 }

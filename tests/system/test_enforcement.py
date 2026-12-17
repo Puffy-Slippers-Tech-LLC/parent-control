@@ -22,16 +22,29 @@ def test_partial_app_termination_retry(record_testsuite_property):
     partial_termination_retry(record_testsuite_property)
 
 
+def _named_entry(record, capfd, history):
+    """Ask the runner for one named guarded child entry and wait for its receipt."""
+    from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
+
+    def enter(operation):
+        with validation_stage(history, operation, record=record), capfd.disabled():
+            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-PLASMA-SESSION ' + operation, timeout=1020)
+    return enter
+
+
 def test_broker_retries_app_blocks_after_entry(record_testsuite_property, capfd):
     """Sign in, then unlock the same desktop, with panel retries refused."""
     from system_entry_retry import entry_retry
-    from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
 
-    def enter(step):
-        with validation_stage('entry-retry', step, record=record_testsuite_property), capfd.disabled():
-            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-FIXTURE-DESKTOP-ENTRY', timeout=1020)
+    enter = _named_entry(record_testsuite_property, capfd, 'entry-retry')
+    entry_retry(record_testsuite_property, lambda kind: enter('retry-child-' + kind))
 
-    entry_retry(record_testsuite_property, enter)
+
+def test_desktop_entry_ordering(record_testsuite_property, capfd):
+    """Close a pinned app before the first usable input on fresh entry and return."""
+    from system_entry_ordering import entry_ordering
+
+    entry_ordering(record_testsuite_property, _named_entry(record_testsuite_property, capfd, 'entry-ordering'))
 
 
 def test_firefox_hard_block_at_desktop_entry(record_testsuite_property, capfd):

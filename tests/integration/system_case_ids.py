@@ -680,6 +680,8 @@ CASES = (
                  'Lock the Plasma desktop on time while the broker is stopped'),
     CaseIdentity(328, 'session', 'test_plasma_confirmation_retry',
                  'Retry a missed Plasma screen lock on time'),
+    CaseIdentity(329, 'enforcement', 'test_desktop_entry_ordering',
+                 'Close a child’s blocked app before sign-in or return gives input'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

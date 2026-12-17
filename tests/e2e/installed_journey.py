@@ -1188,6 +1188,8 @@ class InstalledJourney:
             guard()
         if any(stage == pair[0] for pair in plan.reboot_transitions):
             observed['reboot'] = self.submit_reboot(guard)
+            # Guest monotonic times order balance reads only within one boot.
+            self.earlier_time_observation = None
         if stage in plan.assertions_after:
             require(not self.review, plan.prefix + ':assertion-review')
             observed['assertion'] = {'id': plan.assertions_after[stage],

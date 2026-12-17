@@ -193,21 +193,26 @@ class DesktopSessionJourney(InstalledJourney):
         super().__init__(context, progress, plan, actions=actions, transport=transport)
 
 
-def fixture_desktop_plan(role, greeter='gdm', *, retained=False):
-    """One guarded sign-in with an independently observed desktop."""
+def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
+    """One guarded sign-in with an independently observed desktop.
+
+    `refused` submits the right password on SDDM and reads its usable account
+    list, as after a refusal at zero time; the caller checks why independently.
+    """
     from private_artifacts import require
 
     require(not retained or role == 'child', 'fixture-desktop:retained-role')
+    require(not refused or greeter == 'sddm', 'fixture-desktop:refused-greeter')
     if greeter == 'sddm':
         require(role in ('child', 'standard'), 'fixture-desktop:role')
         account = 'child' if role == 'child' else 'other-child'
-        entry = sddm_sign_in(account)
-        desktop = f'{account}-desktop'
+        entry = sddm_sign_in(account, result='time-denied' if refused else 'desktop')
+        desktop = {} if refused else {f'{account}-desktop': f'system:{role}-plasma-desktop'}
         return JourneyPlan(
             prefix='fixture-desktop', worker_mode='fixture_sddm_desktop', greeter_provider='sddm',
-            screen_tags={**entry, desktop: f'system:{role}-plasma-desktop'},
+            screen_tags={**entry, **desktop},
             phases={'ready': 'setup', 'setup-detached': 'setup',
-                    **{stage: 'step-1' for stage in (*entry, desktop)}},
+                    **{stage: 'step-1' for stage in (*entry, *desktop)}},
             invocations=tuple(entry),
             challenges={f'{account}-login': (account, f'{account}-recipient', f'{account}-recipient-rechecked')},
         )

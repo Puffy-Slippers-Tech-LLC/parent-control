@@ -513,6 +513,7 @@ OPERATION_LABELS.update({
 
 
 OPERATION_LABELS['parent-gnome-only-notice'] = 'Reading the GNOME-only sign-in notice beside the limit switch'
+OPERATION_LABELS['parent-plasma-only-notice'] = 'Reading the Plasma-only sign-in notice beside the limit switch'
 
 
 OPERATION_LABELS.update({
@@ -969,8 +970,6 @@ OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its i
 OPERATION_LABELS.update({operation: 'Checking the child’s Plasma lock screen and its password box'
                          for operation in accessible_ui.PLASMA_LOCKER_OPERATIONS})
 OPERATION_LABELS['plasma-locker-child-held'] = 'Keeping the same Plasma password box open for over five minutes'
-OPERATION_LABELS.update({operation: 'Launching or reading the child’s KDE app'
-                         for operation in accessible_ui.PLASMA_APP_OPERATIONS})
 
 
 def saved_time_state(value, surface):
@@ -1376,7 +1375,7 @@ class UiObservations:
         if operation == accessible_ui.COUNTDOWN_FINAL_LOCK_OPERATION:
             # Final transition, two decreases and natural lock occur in one guest call.
             timeout = 225
-        if operation in accessible_ui.PLASMA_OPERATIONS:
+        if operation in accessible_ui.PLASMA_LOCKER_OPERATIONS:
             # Two 45-second reads around one input; the hold adds its five minutes.
             timeout = 180 + (accessible_ui.PLASMA_LOCKER_HOLD_SECONDS
                              if operation == 'plasma-locker-child-held' else 0)
@@ -2182,21 +2181,6 @@ class UiObservations:
                             accessible_ui.PLASMA_LOCKER_HOLD_SECONDS * 1_000_000_000, 'ui:plasma-locker-hold')
                 if outcome:
                     self.plasma_locker = None
-            expected['plasma'] = value
-        if operation in accessible_ui.PLASMA_APP_OPERATIONS:
-            value = result.get('plasma')
-            app, step = accessible_ui.PLASMA_APP_OPERATIONS[operation]
-            pids = self.__dict__.setdefault('plasma_apps', {})
-            if step in ('refused', 'closed'):
-                require(value == {step: True}, 'ui:plasma-app-response')
-                pids.pop(app, None)
-            else:
-                require(type(value) is dict and set(value) == {'pid'} and type(value['pid']) is int
-                        and value['pid'] > 1, 'ui:plasma-app-response')
-                # A draft is read in the same Kate process that was opened.
-                if step == 'opened':
-                    pids[app] = value['pid']
-                require(pids.get(app) == value['pid'], 'ui:plasma-app-replaced')
             expected['plasma'] = value
         if parent is not None:
             expected['management_parent'] = parent
@@ -3216,8 +3200,8 @@ class UiObservations:
                     and result['toggle'] == accessible_ui.TOGGLE_OPERATIONS[operation],
                     'ui:toggle-response')
             expected['toggle'] = accessible_ui.TOGGLE_OPERATIONS[operation]
-        if operation == 'parent-gnome-only-notice':
-            require(result.get('notice') == {'visible': True, 'text': accessible_ui.GNOME_ONLY_NOTICE},
+        if operation in accessible_ui.SIGN_IN_NOTICES:
+            require(result.get('notice') == {'visible': True, 'text': accessible_ui.SIGN_IN_NOTICES[operation]},
                     'ui:notice-response')
             expected['notice'] = result['notice']
         if operation in accessible_ui.FILTER_OPERATIONS:

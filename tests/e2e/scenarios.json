@@ -86,6 +86,160 @@
       ]
     },
     {
+      "id": "E2E-071",
+      "subcategory": "general",
+      "title": "A limited child's fresh sign-in at SDDM opens only Plasma",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-008", "ONPC-CORE-TIME-013", "ONPC-CORE-APPS-011"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM, whose baseline carries GNOME, Xfce and the downloaded Sway packages, and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft), installs Sway from its downloaded packages and signs out."},
+          {"id": "step-2", "operation": "ui", "description": "Riley types the right password at SDDM. Riley asks the station for twenty minutes without soft apps and Jamie approves in the station's prompt."},
+          {"id": "step-3", "operation": "ui", "description": "Riley chooses Plasma (Wayland) and signs in, opens the work fixture and submits its draft, tries the Hard and Soft fixtures and signs out."},
+          {"id": "step-4", "operation": "ui", "description": "Riley chooses GNOME, Xfce and Sway in turn and tries each sign-in."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-4", "description": "At zero the right password returns Riley to a usable account list without a desktop. After the approval Riley's Plasma Wayland desktop opens, the work fixture works and both blocked fixtures are refused. With time left GNOME, Xfce and the later-installed Sway each return Riley to the account list and no desktop opens."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 3600,
+      "matrix": {"dimensions": {"route": ["fresh-sign-in"]}, "full_combinations": [], "rationale": "One Kubuntu history covers the zero-time refusal, the admitted Plasma entry after a real grant with app blocks in force, and refusal of every other desktop, including one added after limits were turned on."},
+      "variants": [
+        {"coverage_id": 282, "id": "kubuntu-fresh-child-sign-in", "owner": "child-access", "parameters": {"route": "fresh-sign-in"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-fresh-child-sign-in"}}
+      ]
+    },
+    {
+      "id": "E2E-072",
+      "subcategory": "general",
+      "title": "A limited child signs in at the sign-in screen, never automatically",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-013"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Screen-Time.md", "docs/SystemDesign/Plasma.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "broker"],
+      "environment": ["ubuntu", "kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu or Ubuntu VM, whose baseline carries Plasma, Xfce and the local SDDM packages, and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma."},
+          {"id": "step-2", "operation": "ui", "description": "Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again."},
+          {"id": "step-3", "operation": "ui", "description": "On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, select SDDM; Jamie takes Riley's daily time away in Plasma, Riley types a wrong password and then the right one, Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics once."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline, including the original display manager, under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-3", "description": "Parent names KDE Plasma on Kubuntu and GNOME on Ubuntu and explains that Riley must use the sign-in screen. Automatic sign-in leaves Riley at the account list although time is left. Riley signs in with a password; Jamie and Jordan keep their sign-ins. On Ubuntu GDM resets Riley's Plasma choice and refuses Plasma, while Jordan uses it. Under SDDM Riley's Plasma Wayland desktop opens from the kept choice, GNOME and Xfce are refused, and the exported diagnostics record Riley's wrong password, zero-time refusal and accepted entry by role, without names or passwords."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 5400,
+      "matrix": {"dimensions": {"route": ["greeter-sign-in"]}, "full_combinations": [], "rationale": "One variant per target family: Kubuntu exercises SDDM's account list and Ubuntu GDM's, then SDDM selected for Plasma. Automatic sign-in is the attempted route without a password on both."},
+      "variants": [
+        {"coverage_id": 283, "id": "limited-child-signs-in-at-greeter", "owner": "child-access", "parameters": {"route": "greeter-sign-in"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "limited-child-signs-in-at-greeter"}}
+      ]
+    },
+    {
+      "id": "E2E-073",
+      "subcategory": "general",
+      "title": "A limited child unlocks Plasma's lock screen only with time",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-008", "ONPC-CORE-APPS-011"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/SystemDesign/Logging-and-Feedback.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out."},
+          {"id": "step-2", "operation": "ui", "description": "Riley types a wrong password, then the right one. Jamie gives thirty minutes. Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM."},
+          {"id": "step-3", "operation": "ui", "description": "Jamie takes Riley's daily time away and signs out to Riley's lock screen. Riley types the right password there."},
+          {"id": "step-4", "operation": "ui", "description": "Riley asks the station for twenty minutes without soft apps and Jamie approves. Riley keeps the lock screen's password box open for over five minutes, unlocks once, submits the draft again in the same work window and tries the Hard fixture, then locks and returns to SDDM."},
+          {"id": "step-5", "operation": "ui", "description": "Jamie signs in, prepares a feedback draft and exports diagnostics once."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-5", "description": "At zero SDDM refuses Riley's right password and the lock screen explains that time is used up and stays locked. After the approval one unlock returns Riley to the same desktop: the same work window keeps its submitted draft and takes another submit, the Hard fixture is still refused and the panels stay away. The exported diagnostics record the wrong password, zero-time refusal and accepted entry at SDDM and the refused and accepted unlocks, by role, without names or passwords."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 5400,
+      "matrix": {"dimensions": {"return": ["direct-unlock"]}, "full_combinations": [], "rationale": "One Kubuntu history reaches the native Plasma lock screen at zero and after a real grant, with a late unlock to retained work while app blocks stay in force."},
+      "variants": [
+        {"coverage_id": 284, "id": "kubuntu-direct-child-unlock", "owner": "child-access", "parameters": {"return": "direct-unlock"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-direct-child-unlock"}}
+      ]
+    },
+    {
+      "id": "E2E-074",
+      "subcategory": "general",
+      "title": "A limited child returns to locked Plasma work through SDDM",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-008", "ONPC-CORE-APPS-011"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with thirty minutes, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out."},
+          {"id": "step-2", "operation": "ui", "description": "Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM."},
+          {"id": "step-3", "operation": "ui", "description": "Jamie takes Riley's daily time away and signs out. From SDDM Riley types the right password."},
+          {"id": "step-4", "operation": "ui", "description": "Riley asks the station for twenty minutes without soft apps, Jamie approves, and Riley's locked desktop returns to SDDM."},
+          {"id": "step-5", "operation": "ui", "description": "Jamie types a wrong password at SDDM; on the same sign-in screen Riley types the right one."},
+          {"id": "step-6", "operation": "ui", "description": "Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window and tries the Hard fixture."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-6", "description": "At zero SDDM refuses Riley's return and the desktop stays locked. After Jamie's failed sign-in the same screen refuses Riley again and keeps the same locked desktop, with no second one. From the fresh screen after Jamie's Switch User Riley returns to the same desktop: the same work window keeps its submitted draft and takes another submit, the Hard fixture is still refused and the panels stay away."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 3600,
+      "matrix": {"dimensions": {"return": ["retained-greeter"]}, "full_combinations": [], "rationale": "One Kubuntu history covers the retained return refused at zero, the ambiguous return on a greeter that kept a failed entry's launch command, and the return from a fresh greeter."},
+      "variants": [
+        {"coverage_id": 285, "id": "kubuntu-retained-greeter-return", "owner": "child-access", "parameters": {"return": "retained-greeter"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-retained-greeter-return"}}
+      ]
+    },
+    {
       "id": "E2E-066",
       "subcategory": "general",
       "title": "Save a running grant at the kiosk and use it later",

@@ -77,7 +77,10 @@ ACTIVITY_CALLERS = (ACTIVITY_CALLER, 'check_e2e_active_grant_disable',
                     'E2E-019/native-desktop-allowed-enabled',
                     'E2E-019/native-desktop-hard-blocked-enabled',
                     'E2E-019/native-file-manager-soft-blocked-enabled',
-                    'E2E-019/native-grid-hard-blocked-enabled')
+                    'E2E-019/native-grid-hard-blocked-enabled',
+                    'E2E-071/kubuntu-fresh-child-sign-in',
+                    'E2E-073/kubuntu-direct-child-unlock',
+                    'E2E-074/kubuntu-retained-greeter-return')
 LIFECYCLE_SUBSETS = ('native', 'baseline-child')
 LIFECYCLE_CALLER = 'E2E-027/continuous'
 APP_SET_CALLER = 'check_e2e_compose_a_named_app_rule_set'

@@ -60,6 +60,11 @@ NATIVE_UPDATE_CASE = 'test_native_dependency_update_retained_session'
 ENFORCEMENT_STARTUP_CASE = 'test_enforcement_startup_failure_recovery'
 FIREFOX_ENTRY_CASE = 'test_firefox_hard_block_at_desktop_entry'
 ENTRY_RETRY_CASE = 'test_broker_retries_app_blocks_after_entry'
+ENTRY_ORDERING_CASE = 'test_desktop_entry_ordering'
+# Both histories use the same native fixture and real child sign-ins.
+ENTRY_PHASE_CASES = {ENTRY_RETRY_CASE: ('retry-child-login', 'retry-child-unlock'),
+                     ENTRY_ORDERING_CASE: ('ordering-child-login', 'ordering-child-expired',
+                                           'ordering-child-return')}
 ENTRY_RETRY_PHASE = 'entry-retry'
 ENFORCEMENT_STARTUP_PHASE = 'enforcement-startup'
 BROKER_STARTUP_CASE = 'test_broker_policy_startup_failure_recovery'
@@ -518,7 +523,7 @@ def collect_area_cases(area, *, invoke=None):
 
 
 def case_phases(area, case_id):
-    if area == 'enforcement' and case_id == ENTRY_RETRY_CASE:
+    if area == 'enforcement' and case_id in ENTRY_PHASE_CASES:
         return (ENTRY_RETRY_PHASE,)
     if area == 'extension' and case_id == EXTENSION_LOGIN_CASE:
         return ('extension-login',)
@@ -1638,7 +1643,7 @@ def scenario_fixture_files(selection, *, target=None):
     elif plasma_policy:
         files.extend(('fixtures/mechanical/identity-trusted-hard',
                       'fixtures/mechanical/identity-trusted-soft'))
-    elif any(item.case_id in ('test_partial_app_termination_retry', ENTRY_RETRY_CASE)
+    elif any(item.case_id in ('test_partial_app_termination_retry', *ENTRY_PHASE_CASES)
              for item in selection.executions):
         files.append('fixtures/mechanical/identity-trusted-hard')
     elif target == 'fedora' and any(item.phase in PAM_PHASES or
@@ -1932,7 +1937,7 @@ def stage_selected_inputs(selection, destination):
     if selection.qualification_failure:
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
     if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
-                            FIREFOX_ENTRY_CASE, ENTRY_RETRY_CASE, *PLASMA_SESSION_CASES)
+                            FIREFOX_ENTRY_CASE, *ENTRY_PHASE_CASES, *PLASMA_SESSION_CASES)
            for item in selection.executions):
         # This stdlib-only command has its own guarded CLI. It does not import
         # its host observation adapter when run for one pinned desktop action.
@@ -2565,7 +2570,8 @@ class HistoryObservation:
 
 
 def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                          *, role='child', operation='fixture-desktop-entry', greeter='gdm', retained=False):
+                          *, role='child', operation='fixture-desktop-entry', greeter='gdm', retained=False,
+                          refused=False):
     """Enter a fixture desktop under the installed runner's live lease."""
     sys.path.insert(0, str(ROOT / 'tests/e2e'))
     from desktop_session import fixture_desktop_plan, run_attached
@@ -2574,7 +2580,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
     require(re.fullmatch(r'[a-z][a-z0-9-]*', operation) and fixture_context is not None
             and fixture_selection is not None, 'fixture-desktop:attached-inputs')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
-    plan = fixture_desktop_plan(role, greeter, retained=retained)
+    plan = fixture_desktop_plan(role, greeter, retained=retained, refused=refused)
     if retained:
         from session_control import observe
         observe(vm, 'child-plasma-return-greeter' if greeter == 'sddm' else 'child-return-greeter')
@@ -2947,10 +2953,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             subsets = (('command',) if fixture_selection['target'] == 'ubuntu'
                        else (*subsets, 'command'))
         if any(item.area == 'enforcement'
-               and item.case_id in ('test_broker_save_failure_recovery', ENTRY_RETRY_CASE)
+               and item.case_id in ('test_broker_save_failure_recovery', *ENTRY_PHASE_CASES)
                for item in selection.executions) and 'command' not in subsets:
             subsets += ('command',)
-        if any(item.case_id in ('test_partial_app_termination_retry', ENTRY_RETRY_CASE)
+        if any(item.case_id in ('test_partial_app_termination_retry', *ENTRY_PHASE_CASES)
                for item in selection.executions):
             subsets += ('trusted-hard-launcher',)
         if any(item.area == 'enforcement'
@@ -3026,19 +3032,32 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
 
         return fixture_desktop_request(vm, run, enter_desktop, operation)
 
+    held_entry_sessions = []
+
     def child_entry(operation):
         # SDDM refuses a limited child if a remote login that began after its
         # greeter started has ended. Hold one SSH session open from before the
-        # greeter restarts until the child's desktop is ready.
-        with vm.persistent_session():
-            retained = operation == 'retry-child-unlock'
-            if not retained:
-                vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
+        # greeter restarts until the child's desktop is ready. A refused return
+        # keeps it through the next attempt at the same greeter.
+        with ExitStack() as session:
+            if held_entry_sessions:
+                session.push(held_entry_sessions.pop())
+            else:
+                session.enter_context(vm.persistent_session())
             manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
                                'display-manager.service'], timeout=30).strip()
+            greeter = 'sddm' if manager == b'sddm.service' else 'gdm'
+            fresh = operation in ('firefox-child-entry', 'retry-child-login', 'ordering-child-login')
+            if fresh:
+                vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
             enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                                  operation=operation, greeter='sddm' if manager == b'sddm.service' else 'gdm',
-                                  retained=retained)
+                                  operation=operation, greeter=greeter,
+                                  # SDDM already shows its greeter after the refused return.
+                                  retained=not fresh and not (greeter == 'sddm'
+                                                              and operation == 'ordering-child-return'),
+                                  refused=operation == 'ordering-child-expired')
+            if operation == 'ordering-child-expired':
+                held_entry_sessions.append(session.pop_all())
 
     def run_plasma_session(case):
         sys.path.insert(0, str(ROOT / 'tests/e2e'))
@@ -3456,13 +3475,19 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     sys.path.insert(0, str(ROOT / 'tests/e2e'))
                     from calendar_fixture import prepare_ordinary_clock
                     prepare_ordinary_clock(vm)
-                    guest_request = fixture_desktop_request(vm, run, child_entry,
-                                                            'retry-child-login', 'retry-child-unlock')
+                    guest_request = fixture_desktop_request(
+                        vm, run, child_entry, *(operation for item in selection.executions
+                                                for operation in ENTRY_PHASE_CASES.get(item.case_id, ())),
+                        named=True)
                 after = {ENFORCEMENT_STARTUP_PHASE: lambda: verify_enforcement_recovery(vm, directory),
                          BROKER_STARTUP_PHASE: lambda: verify_broker_startup_recovery(vm, directory),
                          'session': capture_graphical_result if graphical_expiry else None}.get(phase)
-                run_phase(phase, on_output=guest_request, after=after,
-                          owner=None if after is None else phase_owner(phase))
+                try:
+                    run_phase(phase, on_output=guest_request, after=after,
+                              owner=None if after is None else phase_owner(phase))
+                finally:
+                    while held_entry_sessions:
+                        held_entry_sessions.pop().close()
         outcome = 'passed'
     except ProductObservationBlocked:
         raise

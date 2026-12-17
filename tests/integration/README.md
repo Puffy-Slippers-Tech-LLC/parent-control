@@ -1646,6 +1646,17 @@ the greeter. It checks the session identity, time and blocks, removes the
 temporary bus rule and broker override, restores policy and signs out.
 The fault is confined to this installed engineering check.
 
+System **329** (`test_desktop_entry_ordering`) shares this phase, fixture and
+named guarded entries, without the fault. Watchers armed before each attempt
+record the pinned app's exit and the first time logind reports the desktop
+active and unlocked. The sign-in helper's journal record for the step that
+enters the desktop must fall between them, with the expected service, Wayland
+type, desktop and UID, and on return the same session ID and start time. Real
+launches then check the block, the allowed app and another child's copy. On
+Plasma, an expired account's correct password at SDDM's return must fail in
+native account validation before the check, leaving the app, grant and lock
+unchanged. Customer ordering stays in the Kubuntu E2E histories.
+
 ### Firefox at desktop entry
 
 System **323** runs in the enforcement area on Ubuntu and Kubuntu.

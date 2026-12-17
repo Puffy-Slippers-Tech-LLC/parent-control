@@ -91,8 +91,8 @@ chmod 0755 "$policy"
 in_target apt-get -y purge casper calamares calamares-data calamares-settings-kubuntu \
     calamares-settings-ubuntu-common calamares-settings-ubuntu-common-data kubuntu-installer-prompt \
     '?and(?installed,?name(^libreoffice))' okular okular-extra-backends \
-    elisa gwenview haruna \
-    ark kate kcalc kcharselect kde-spectacle kdeconnect neochat partitionmanager skanpage usb-creator-kde \
+    elisa haruna \
+    ark kde-spectacle kdeconnect neochat partitionmanager skanpage usb-creator-kde \
     kmahjongg kmines kpat ksudoku
 rm "$policy"
 # The copied initramfs still contains Casper even after its package is removed.

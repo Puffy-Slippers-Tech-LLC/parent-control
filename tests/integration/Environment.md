@@ -15,7 +15,8 @@ host. It uses `install_iso` when the resolved profile defines it, otherwise
 `iso`. Ubuntu uses its Desktop ISO with Autoinstall. The `ku26` family uses
 `--vmconfig vm_config_general_ku26` and deploys the Kubuntu Desktop ISO's
 filesystem on the BIOS VM's blank virtio disk. Kubuntu keeps the base Plasma
-desktop and Firefox and removes LibreOffice and the bundled document, media,
+desktop, Firefox and the small KDE apps Kate, KCalc, KCharSelect and Gwenview,
+and removes LibreOffice and the other bundled document, media,
 utility, communication, and game apps. Fedora uses the release-matched
 Everything netinstall ISO with Kickstart. The resolved family selects Workstation
 or KDE Plasma Desktop. For Fedora KDE 44 and 45 (`fk44` and `fk45`), use
@@ -611,15 +612,15 @@ App and checks the saved settings. The parent locks and switches users again.
 Cancelling at the station must show the account list again and allow the
 parent to resume that same desktop.
 
-`check_kubuntu_plasma_locker` uses the same Kubuntu baseline and its stock KDE
-apps (Kate, KCalc, KCharSelect, Gwenview). The parent hard-blocks KCharSelect
-and soft-blocks Gwenview; the child opens KCalc and an unsaved Kate draft and
-locks. The parent then sets zero daily time, hard-blocks KCalc and signs out to
-the child's lock screen, which refuses. After a 20-minute station grant the
-station closes and SDDM shows the account list. The parent signs in and
-signs out to bring the child's original lock screen forward. The child
-unlocks the same desktop. Baseline preparation disables Plasma's idle
-display power-off, so the lock screen's box can be woken after a long wait.
+`check_kubuntu_plasma_locker` uses the same Kubuntu baseline. The child signs
+in, the panels are removed and the child locks. The parent then sets zero daily
+time and signs out to the child's lock screen, which refuses. After a 20-minute
+station grant the station closes and SDDM shows the account list. The parent
+signs in and signs out to bring the child's original lock screen forward. The
+child unlocks the same desktop, whose panels stay away. Baseline preparation
+disables Plasma's idle display power-off, so the lock screen's box can be woken
+after a long wait. Kubuntu app checks use the shared Ubuntu fixtures, provisioned
+by the E2E runner.
 
 `check_kubuntu_diagnostic_export` uses the same Kubuntu baseline. The parent
 sets the child's daily time to zero; the child then enters a wrong password

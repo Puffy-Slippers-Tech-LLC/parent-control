@@ -847,14 +847,14 @@ def parent_management(*, child='child', parent=None, window='new'):
     }
 
 
-def limit_visit(prefix, edits, *, selected):
-    """Parent GDM entry, Jordan's selection in a new Parent window, edits, sign-out.
+def limit_visit(prefix, edits, *, selected, child='existing'):
+    """Parent GDM entry, the child's selection in a new Parent window, edits, sign-out.
 
     Matches onpc_sign_in_routes::parent_visit. The caller owns the edit stages
     and the selection observation; the visit's challenge ID is its prefix.
     """
     return {**prefixed_stages(prefix, fresh_desktop('parent')),
-            **prefixed_stages(prefix, {**parent_management(child='existing'),
+            **prefixed_stages(prefix, {**parent_management(child=child),
                                        'parent-selected': selected}),
             **edits, prefix + '-logout': 'system:parent-logout'}
 

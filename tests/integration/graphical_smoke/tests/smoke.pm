@@ -197,6 +197,40 @@ sub run {
         onpc_sddm::run_diagnostic_export(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
+    # E2E greeter entry, unlock and return histories (greeter_entry_cases.py).
+    if ($ready->{kubuntu_fresh_sign_in}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_fresh_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
+    if ($ready->{kubuntu_direct_unlock}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_direct_unlock(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
+    if ($ready->{kubuntu_retained_return}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_retained_return(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
+    if ($ready->{kubuntu_greeter_sign_in}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_greeter_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
+    if ($ready->{ubuntu_greeter_sign_in}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_ubuntu_greeter_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{parent_presentation}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

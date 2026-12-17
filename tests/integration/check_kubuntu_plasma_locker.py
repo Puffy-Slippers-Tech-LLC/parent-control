@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Qualify the Plasma lock screen at zero time and after a real grant, with KDE apps and panels."""
+"""Qualify the Plasma lock screen at zero time and after a real grant, with removed panels."""
 
 import sys
 

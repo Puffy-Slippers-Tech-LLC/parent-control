@@ -235,9 +235,13 @@ class VerifiedInputs:
             self._baseline = baseline_inputs(lease)
             target, baseline = self._baseline
             if self._plan is not None:
+                # The selected family's environment; Kubuntu installs the Ubuntu target.
+                environment = self._plan.get('environment', target.distribution)
+                require({'kubuntu': 'ubuntu'}.get(environment, environment) == target.distribution,
+                        'provenance:family-environment')
                 for case in self._plan['cases']:
                     environments = case['environment']
-                    require(target.distribution in ([environments] if isinstance(environments, str)
+                    require(environment in ([environments] if isinstance(environments, str)
                             else environments), 'provenance:scenario-environment')
             self._assets = snapshot(self.assets) if self.assets is not None else None
             package_sha256 = None

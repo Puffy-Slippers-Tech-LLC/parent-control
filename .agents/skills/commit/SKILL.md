@@ -12,8 +12,9 @@ about three calls: combine commands, and read no other document unless a case
 below requires it. Do not re-read changes this session made, journal, fetch
 or verify by hand, or start an execution-plan launcher.
 
-In a supervised launcher session, the caller's prompt defines the scope and
-destinations. Do only that, and never run `tools/propagate-commit` there.
+When a launcher's close-out prompt invokes this skill, that prompt defines the
+scope and destinations: do only that. Any other request, including a developer's
+message to a launcher task session, takes the normal route below.
 
 ## Normal route
 

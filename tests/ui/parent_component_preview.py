@@ -255,7 +255,7 @@ from common.oh_no_parent_control_ui import feedback, feedback_transport
 from common.oh_no_parent_control_ui.diagnostic_bundle import build_bundle
 
 
-def feedback_logs():
+def feedback_logs(_monitors):
     if os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO") == "feedback-collecting":
         release = Path(os.environ["ONPC_FEEDBACK_COLLECTION_RELEASE"])
         deadline = time.monotonic() + 60

@@ -14,6 +14,7 @@ import subprocess
 import time
 
 from .diagnostic_privacy import account_counts, category, version
+from .platform_support import distribution_id
 
 PACKAGE = "oh-no-parent-control"
 # Keep the declared runtime roots synchronized with debian/control (tested).
@@ -58,7 +59,9 @@ RPM_DIAGNOSTIC_PACKAGES = (
 PACKAGE_NAMES = PACKAGE_NAMES | frozenset(RPM_DIAGNOSTIC_PACKAGES)
 ARCHITECTURES = ("amd64", "arm64", "armhf", "i386", "ppc64el", "s390x", "riscv64", "all",
                  "x86_64", "aarch64", "ppc64le", "noarch")
-OS_IDS = ("ubuntu", "debian", "fedora")
+OS_IDS = ("ubuntu", "kubuntu", "debian", "fedora")
+DESKTOPS = ("plasma", "gnome", "gnome-kiosk", "unknown")
+LOGIN_MANAGERS = ("sddm", "gdm", "unknown")
 MAX_DEPENDENCIES = 2048
 # These versions explain the application's principal integration boundaries.
 # Do not walk their dependency closures or enumerate unrelated installed software.
@@ -109,7 +112,7 @@ def _dependency_row(name, raw_version, architecture, status="installed"):
             "architecture": category(architecture, ARCHITECTURES), "status": status}
 
 
-def dependency_info(cache=None, *, deadline=None):
+def dependency_info(cache=None, *, deadline=None, plasma=False):
     """Select the available package backend, independently of OS branding."""
     rows = [_dependency_row("quill", "2.0.3", "all", "bundled")]
     status = "complete"
@@ -125,8 +128,10 @@ def dependency_info(cache=None, *, deadline=None):
             if time.monotonic() >= deadline:
                 status = "partial"
                 break
-            installed = cache[name].installed if name in cache else None
             alternative = DESKTOP_ALTERNATIVES.get(name)
+            if plasma and alternative:
+                name, alternative = alternative, name
+            installed = cache[name].installed if name in cache else None
             if installed is None and alternative and alternative in cache:
                 name, installed = alternative, cache[alternative].installed
             if installed is None:
@@ -261,6 +266,23 @@ def account_info(connection):
     return {**counts, "status": status}
 
 
+def monitor_snapshot(display):
+    """Read GDK on the GTK thread. Wayland does not identify a primary monitor."""
+    try:
+        monitors = display.get_monitors()
+        if not 0 < monitors.get_n_items() <= MAX_DISPLAYS:
+            return None
+        rows = []
+        for monitor in monitors:
+            size = monitor.get_geometry()
+            scale = monitor.get_scale() if hasattr(monitor, "get_scale") else monitor.get_scale_factor()
+            rows.append({"width": round(size.width * scale), "height": round(size.height * scale),
+                         "scale": scale, "primary": None})
+        return validate_display_info({"status": "partial", "monitors": rows, "text_scale": None})
+    except Exception:
+        return None
+
+
 def display_info(connection=None):
     """Project the calling session's active modes; discard all monitor identities."""
     from gi.repository import Gio, GLib
@@ -310,19 +332,38 @@ def validate_display_info(value):
         if type(row) is not dict or set(row) != {"width", "height", "scale", "primary"}:
             raise ValueError("Invalid display diagnostic fields")
         if (any(type(row[key]) is not int or not 1 <= row[key] <= 65536 for key in ("width", "height"))
-                or not scale(row["scale"]) or type(row["primary"]) is not bool):
+                or not scale(row["scale"]) or (type(row["primary"]) is not bool
+                    and not (value["status"] == "partial" and row["primary"] is None))):
             raise ValueError("Invalid display diagnostic values")
     return value
 
 
+def _desktop():
+    names = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+    if "gnome-kiosk" in names:
+        return "gnome-kiosk"
+    if "kde" in names or "plasma" in names:
+        return "plasma"
+    return "gnome" if "gnome" in names else "unknown"
+
+
 def collect_system_info(connection):
+    from broker.oh_no_parent_control.desktops import configured_login_manager
+
+    desktop, manager = _desktop(), configured_login_manager()
+    plasma = manager == "sddm"
+    dependencies = dependency_info(plasma=plasma)
+    plasma_pairing = plasma and (desktop == "plasma" or any(
+        row["name"] == "plasma-session-wayland" and row["status"] == "installed"
+        for row in dependencies["packages"]))
     os_info = {"id": "unknown", "version": "unknown"}
     try:
         # Select fields rather than serializing os-release (which may contain
         # support URLs, custom host branding and arbitrary vendor metadata).
         release = dict(line.split("=", 1) for line in _bounded_read("/etc/os-release").splitlines()
                        if "=" in line and not line.startswith("#"))
-        os_info = {"id": category(release.get("ID", "").strip('"'), OS_IDS),
+        os_id = distribution_id(release.get("ID", "").strip('"'), plasma=plasma_pairing)
+        os_info = {"id": category(os_id, OS_IDS),
                    "version": version(release.get("VERSION_ID", "").strip('"'))}
     except (OSError, ValueError, UnicodeError):
         pass
@@ -339,8 +380,10 @@ def collect_system_info(connection):
         "architecture": category(platform.machine(), ("x86_64", "aarch64", "armv7l", "i686", "ppc64le", "s390x", "riscv64")),
         "timezone": timezone_info(),
         "session_type": category(os.environ.get("XDG_SESSION_TYPE"), ("wayland", "x11", "tty")),
-        "accounts": account_info(connection), "dependencies": dependency_info(),
-        "displays": display_info(),
+        "desktop": desktop, "login_manager": manager,
+        "accounts": account_info(connection), "dependencies": dependencies,
+        "displays": ({"status": "unavailable", "monitors": [], "text_scale": None}
+                     if desktop == "plasma" else display_info()),
     })
 
 
@@ -360,8 +403,12 @@ def validate_system_info(value):
 
     # Display information is additive; older retained reports remain readable.
     has_displays = type(value) is dict and "displays" in value
+    has_desktop = type(value) is dict and "desktop" in value
     mapping(value, "schema app_version os kernel architecture timezone session_type accounts dependencies"
-            + (" displays" if has_displays else ""))
+            + (" displays" if has_displays else "") + (" desktop login_manager" if has_desktop else ""))
+    if has_desktop:
+        choice(value["desktop"], DESKTOPS)
+        choice(value["login_manager"], LOGIN_MANAGERS)
     if has_displays:
         validate_display_info(value["displays"])
     if type(value["schema"]) is not int or value["schema"] != 1:

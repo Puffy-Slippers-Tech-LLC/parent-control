@@ -69,6 +69,29 @@ def test_each_feedback_collection_attaches_current_session_displays(monkeypatch,
     assert "physical-resolution=3840x2160 scale=1.25" in caplog.text
 
 
+def test_display_fallback_preserves_fractional_scale_without_inventing_primary(monkeypatch, caplog):
+    from common.oh_no_parent_control_ui.system_info import monitor_snapshot
+
+    monitor = Mock()
+    monitor.get_geometry.return_value = SimpleNamespace(width=1536, height=864)
+    monitor.get_scale.return_value = 1.25
+    display = Mock()
+    monitors = display.get_monitors.return_value
+    monitors.get_n_items.return_value = 1
+    monitors.__iter__ = Mock(return_value=iter([monitor]))
+    snapshot = monitor_snapshot(display)
+    connection = Mock(call_sync=Mock(return_value=GLib.Variant("(ay)", (build_bundle([]),))))
+    monkeypatch.setattr(Gio, "bus_get_sync", lambda *_: connection)
+    monkeypatch.setattr(client, "collect_system_info", lambda _: {
+        **sample_info(), "displays": {"status": "unavailable", "monitors": [], "text_scale": None}})
+    with caplog.at_level("INFO", logger=client.LOG.name):
+        with ZipFile(BytesIO(client.collect_logs(snapshot))) as archive:
+            _, report = read_report(archive)
+    assert report["system"]["displays"] == {"status": "partial", "text_scale": None, "monitors": [
+        {"width": 1920, "height": 1080, "primary": None, "scale": 1.25}]}
+    assert "estimated resolution=1920x1080" in caplog.text
+
+
 def test_ui_preserves_existing_collection_error_contract(monkeypatch):
     error = Gio.DBusError.new_for_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "private")
     monkeypatch.setattr(Gio, "bus_get_sync", Mock(side_effect=error))

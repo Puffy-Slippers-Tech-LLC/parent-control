@@ -164,15 +164,20 @@ def desktop_pairing(service: str, desktop: str, kind: str) -> LoginManager | Non
     return None
 
 
+def configured_login_manager() -> str:
+    """Report the selected display manager without assuming a fallback for an unknown unit."""
+    try:
+        unit = DISPLAY_MANAGER_UNIT.resolve().name
+    except (OSError, RuntimeError):
+        return "unknown"
+    return {"sddm.service": "sddm", "gdm.service": "gdm", "gdm3.service": "gdm"}.get(unit, "unknown")
+
+
 def default_login_manager() -> LoginManager:
     """Choose the installed default pairing for offline configuration."""
     sddm = login_manager("sddm")
-    if sddm is not None:
-        try:
-            if DISPLAY_MANAGER_UNIT.resolve().name == "sddm.service":
-                return sddm
-        except (OSError, RuntimeError):
-            pass
+    if sddm is not None and configured_login_manager() == "sddm":
+        return sddm
     return GDM
 
 

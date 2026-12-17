@@ -38,7 +38,7 @@ from .catalog import list_apps
 from .config import CONFIG_PATH
 from .core import (
     AccessDenied, BackendFailure, Broker, BrokerError, Busy, InvalidRequest, RollbackFailure,
-    emit_backend_failure, local_now,
+    SessionReadFailure, emit_backend_failure, local_now,
 )
 from .extension_manager import ExtensionManager
 from .extension_monitor import ExtensionMonitor
@@ -428,6 +428,7 @@ class Service:
     _has_snap_policy = False
     _plasma_panel = None
     _taking_over_plasma_expiry = False
+    _session_read_failures = 0
 
     def __init__(self, connection, log_writer, *, dependencies=None, diagnostics_only=False):
         # Real monotonic time, independent of injected policy/usage clocks.
@@ -532,6 +533,9 @@ class Service:
         if self._taking_over_plasma_expiry:
             # Check for expiry now, before the second Snap reconciliation.
             self._apply_usable_time()
+            if self._session_read_failures == 1:
+                # The periodic worker cannot schedule a recheck until registration.
+                self._apply_usable_time()
         self._refresh_snap_policy()
         self._app_filter_signal_id = self.connection.signal_subscribe(
             ACCOUNTS_NAME, PROPERTIES_INTERFACE, "PropertiesChanged",
@@ -580,7 +584,7 @@ class Service:
         while not self._policy_rescan_stop.is_set():
             deadline = self._apply_deadlines(retrying_lock=retrying_lock)
             retrying_lock = self.broker.expiry_lock_retry_delay() is not None
-            if woken and not retrying_lock:
+            if woken and not retrying_lock and self._session_read_failures != 1:
                 if self._has_plasma_policy:
                     self._reconcile_plasma_policy()
                 self._sync_execution_policy_after_signal()
@@ -601,9 +605,8 @@ class Service:
             record_exception(error)
             soft_deadline = None
         usable_deadline = self._apply_usable_time(retrying_lock=retrying_lock)
-        # Policy maintenance may wait on other services. Give an outstanding
-        # native lock its short retry window before doing that work.
-        if self.broker.expiry_lock_retry_delay() is None:
+        # Slow maintenance must not delay a lock or the first session recheck.
+        if self.broker.expiry_lock_retry_delay() is None and self._session_read_failures != 1:
             try:
                 self.broker.retry_session_entries()
             except Exception as error:
@@ -615,11 +618,33 @@ class Service:
     def _apply_usable_time(self, *, retrying_lock=False):
         try:
             usable = self.broker.apply_usable_time(retrying_lock=retrying_lock)
+            if self._session_read_failures:
+                self._session_read_failures = 0
+                LOG.info("service.session-read-recovered")
             return None if usable is None else time.monotonic() + usable
         except Exception as error:
-            LOG.warning("service.usable-time-failed", error_type=error_code(error))
-            record_exception(error)
             retry = self.broker.expiry_lock_retry_delay()
+            cause = error.__cause__
+            if isinstance(error, SessionReadFailure) and isinstance(cause, (GLib.Error, TimeoutError)):
+                reason = "timeout"
+                if isinstance(cause, GLib.Error):
+                    remote = Gio.DBusError.get_remote_error(cause)
+                    reason = "vanished" if remote in (
+                        "org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.login1.NoSuchSession",
+                    ) else gio_error_category(cause)
+                # A sign-out can race ListSessions/GetAll. Re-read the whole
+                # snapshot soon, never accept a partial list or extend a lock retry.
+                self._session_read_failures += 1
+                LOG.warning("service.session-read", reason=reason, retrying=self._session_read_failures == 1)
+                if self._session_read_failures == 1:
+                    retry = min(1, retry) if retry is not None else 1
+                    if reason == "vanished":
+                        return time.monotonic() + retry
+            else:
+                self._session_read_failures = 0
+            LOG.warning("service.usable-time-failed",
+                        error_type="BackendFailure" if isinstance(error, BackendFailure) else error_code(error))
+            record_exception(error)
             return None if retry is None else time.monotonic() + retry
 
     def _login_changed(self, _connection, _sender, _path, _interface, member, parameters, *_args):

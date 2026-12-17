@@ -476,7 +476,7 @@ from common.oh_no_parent_control_ui import feedback, feedback_transport
 from common.oh_no_parent_control_ui.diagnostic_bundle import build_bundle
 from unittest.mock import Mock
 
-def feedback_logs():
+def feedback_logs(_monitors):
     if BROKER.scenario == "service-failure-logs-unavailable":
         raise PermissionError("component-test diagnostic access denied")
     return build_bundle([])

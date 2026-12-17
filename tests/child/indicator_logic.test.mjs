@@ -37,11 +37,15 @@ test('Plasma reconciles only its own widgets, without moving an existing instanc
     const primary = panel(0);
     const types = [];
     const confirmations = [];
+    const layout = [];
     const reconcile = vm.runInNewContext(readFileSync(new URL(
         '../../broker/oh_no_parent_control/plasma_panel.js', import.meta.url), 'utf8'), {
-        panels: () => [secondary, primary], knownWidgetTypes: types,
+        panels: () => layout, knownWidgetTypes: types,
         print: message => confirmations.push(message),
     });
+    reconcile(true);
+    assert.equal(confirmations.pop(), 'onpc-panel-starting');
+    layout.push(secondary, primary);
     assert.throws(() => reconcile(true), /unavailable/);
     assert.deepEqual(confirmations, []);
     types.push(plugin);
@@ -98,6 +102,10 @@ test('Plasma reconciles only its own widgets, without moving an existing instanc
     assert.equal(secondary.items.length, 2);
     assert.ok(secondary.items[1].version);
     types.pop();
+    layout.length = 0;
+    reconcile(false);
+    assert.equal(confirmations.pop(), 'onpc-panel-starting');
+    layout.push(secondary, primary);
     reconcile(false);
     reconcile(false);
     for (const target of [primary, secondary])

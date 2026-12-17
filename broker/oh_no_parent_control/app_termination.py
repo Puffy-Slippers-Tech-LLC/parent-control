@@ -43,6 +43,10 @@ class AppTerminationError(RuntimeError):
     """A redacted failure while identifying or terminating child applications."""
 
 
+class _ApplicationIdentityError(AppTerminationError):
+    """The catalogue could not resolve the child's launch targets."""
+
+
 @dataclass(frozen=True)
 class _ProcessMatch:
     pid: int
@@ -63,6 +67,8 @@ def _diagnostic_stage(stage):
     except Exception as error:
         try:
             cause = exception_cause(error)
+            if isinstance(error, _ApplicationIdentityError):
+                stage = "application-identity"
             LOG.error("app-termination.failure", stage=stage,
                       cause_type=error_code(cause), os_error=os_error_code(cause))
         except Exception:
@@ -233,7 +239,7 @@ class RunningAppTerminator:
         except GrantAccountChanged:
             raise
         except Exception as error:
-            raise AppTerminationError("application identity discovery failed") from error
+            raise _ApplicationIdentityError("application identity discovery failed") from error
 
     @staticmethod
     def _unit_escape(value: str) -> str:

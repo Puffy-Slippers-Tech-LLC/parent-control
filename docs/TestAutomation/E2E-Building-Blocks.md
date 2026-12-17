@@ -2376,7 +2376,9 @@ existing directory permissions change. The diagnostic profile is qualified on
 Ubuntu 26.04/Fedora 44 with the historical chooser route. The API route is
 qualified on Kubuntu 26.04 Plasma Wayland after SDDM entry
 (`check_kubuntu_diagnostic_export`); GDM/GNOME API routes still require fresh
-installed qualification. Require `system-info.json`, four component folders
+installed qualification. On Kubuntu the ZIP check requires the Kubuntu OS
+identifier, Plasma desktop, SDDM login manager, installed SDDM and Plasma
+Wayland package entries, and at least one monitor. Require `system-info.json`, four component folders
 including empties, exact dated logs (at most three/component), schema 3,
 frontend system info/health/counters and full readable headings/record counts.
 The closed-format parser validates every exported record/category/description;

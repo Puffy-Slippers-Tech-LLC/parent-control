@@ -8,17 +8,17 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6761 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
-| Private D-Bus component | 300 | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
+| Unit, property and contract | 6788 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Private D-Bus component | 304 | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 378 | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
 | Child Node | 10 | — | — | — | — | — | — | Checks child extension JavaScript logic in Node.js. |
 | Child GJS | 1 | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 127 | 114 | 112 | 112 | 118 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 151 | 151 | 151 | 151 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7453** | **278** | **265** | **263** | **263** | **271** | **271** |  |
+| Installed system | — | 128 | 115 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 152 | 4 | 4 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7484** | **280** | **119** | **117** | **265** | **272** | **272** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">153</span>/<span style="color: gray">43</span>/196 |
+| customer-journey | <span style="color: green">157</span>/<span style="color: gray">43</span>/200 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">153</span>/<span style="color: gray">44</span>/197** |
+| **Total** | **<span style="color: green">157</span>/<span style="color: gray">44</span>/201** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -193,6 +193,10 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [279](#scenario-279) | A child with screen time limits is refused outside the sign-in screen | `E2E-070/limited-child-console-refused` | ready |
 | [280](#scenario-280) | Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: retained; surface order: overlay first) | `E2E-050/overlay-first-retained-fullscreen` | ready |
 | [281](#scenario-281) | Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: fresh; surface order: overlay first) | `E2E-050/overlay-first-fresh-fullscreen` | ready |
+| [282](#scenario-282) | A limited child's fresh sign-in at SDDM opens only Plasma | `E2E-071/kubuntu-fresh-child-sign-in` | ready |
+| [283](#scenario-283) | A limited child signs in at the sign-in screen, never automatically | `E2E-072/limited-child-signs-in-at-greeter` | ready |
+| [284](#scenario-284) | A limited child unlocks Plasma's lock screen only with time | `E2E-073/kubuntu-direct-child-unlock` | ready |
+| [285](#scenario-285) | A limited child returns to locked Plasma work through SDDM | `E2E-074/kubuntu-retained-greeter-return` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -2426,6 +2430,68 @@ Variant: cycle: fullscreen; departure: fresh; surface order: overlay first
 - Independently configure Jordan's allowed work editor, soft-blocked real offline game and hard-blocked app through Parent. Start with limits on, zero allowance and no grant. Leave Riley's separate recognizable work open. Use a synthetic notes file for saved work.
 - Complete all eight recipe rows in the variant's one cycle: daily homework; included game approval; another included addition on the other form; excluded homework approval followed by the game deadline and unlock; an included game break with a refused allowance edit; limits off then on with a zero allowance; a short station-approved visit to natural lock; replacement approval and revocation. Alternate the two parents and both forms. The windowed cycle plays windowed and expires with soft apps included before excluded recovery; the fullscreen cycle plays fullscreen and expires with soft apps excluded before included recovery. After every row verify the stated time, app access and work result before proceeding. Switch User for retained departures or sign out for fresh departures; read saved work after a fresh sign-in and compare old windows only after retained return. Require fresh authentication for every request and inspect remembered choices before editing. The cycle ends with zero usable time. Visit Riley's same unaffected work after the windowed cycle.
 - After the cycle's revocation and time denial, reopen Parent and read Jordan's final enabled zero allowance, zero grant and original app rules. Verify Riley's same unaffected work to finish the attempt. No reset, hidden grant or restart within the cycle is allowed.
+
+### Scenario 282
+
+**A limited child's fresh sign-in at SDDM opens only Plasma**
+
+Case: `E2E-071/kubuntu-fresh-child-sign-in` · Category: customer-journey · Status: **ready**
+
+Variant: route: fresh sign in
+
+**Steps:**
+
+- Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft), installs Sway from its downloaded packages and signs out.
+- Riley types the right password at SDDM. Riley asks the station for twenty minutes without soft apps and Jamie approves in the station's prompt.
+- Riley chooses Plasma (Wayland) and signs in, opens the work fixture and submits its draft, tries the Hard and Soft fixtures and signs out.
+- Riley chooses GNOME, Xfce and Sway in turn and tries each sign-in.
+
+### Scenario 283
+
+**A limited child signs in at the sign-in screen, never automatically**
+
+Case: `E2E-072/limited-child-signs-in-at-greeter` · Category: customer-journey · Status: **ready**
+
+Variant: route: greeter sign in
+
+**Steps:**
+
+- Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma.
+- Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again.
+- On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, select SDDM; Jamie takes Riley's daily time away in Plasma, Riley types a wrong password and then the right one, Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics once.
+
+### Scenario 284
+
+**A limited child unlocks Plasma's lock screen only with time**
+
+Case: `E2E-073/kubuntu-direct-child-unlock` · Category: customer-journey · Status: **ready**
+
+Variant: return: direct unlock
+
+**Steps:**
+
+- Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out.
+- Riley types a wrong password, then the right one. Jamie gives thirty minutes. Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM.
+- Jamie takes Riley's daily time away and signs out to Riley's lock screen. Riley types the right password there.
+- Riley asks the station for twenty minutes without soft apps and Jamie approves. Riley keeps the lock screen's password box open for over five minutes, unlocks once, submits the draft again in the same work window and tries the Hard fixture, then locks and returns to SDDM.
+- Jamie signs in, prepares a feedback draft and exports diagnostics once.
+
+### Scenario 285
+
+**A limited child returns to locked Plasma work through SDDM**
+
+Case: `E2E-074/kubuntu-retained-greeter-return` · Category: customer-journey · Status: **ready**
+
+Variant: return: retained greeter
+
+**Steps:**
+
+- Jamie signs in, turns on Riley's limit with thirty minutes, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out.
+- Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM.
+- Jamie takes Riley's daily time away and signs out. From SDDM Riley types the right password.
+- Riley asks the station for twenty minutes without soft apps, Jamie approves, and Riley's locked desktop returns to SDDM.
+- Jamie types a wrong password at SDDM; on the same sign-in screen Riley types the right one.
+- Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window and tries the Hard fixture.
 
 <div style="color: gray">
 

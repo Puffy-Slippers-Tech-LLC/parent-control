@@ -11,7 +11,7 @@ from zipfile import ZipFile
 from common.oh_no_parent_control_ui.diagnostic_bundle import validate_bundle
 from common.oh_no_parent_control_ui.diagnostic_events import encode, event
 from oh_no_parent_control.logs import DailyLogWriter
-from oh_no_parent_control.core import AccessDenied, BackendFailure
+from oh_no_parent_control.core import AccessDenied, BackendFailure, SessionReadFailure
 
 from oh_no_parent_control.service import INTROSPECTION_XML, Service
 from oh_no_parent_control.extension_monitor import ExtensionMonitor, _Watch, MAX_BACKOFF_LEVEL
@@ -916,6 +916,26 @@ def test_login_recovery_dispatch_uses_bus_identity_and_worker_errors():
         service._extension_monitor.recovered.assert_not_called()
 
 
+def test_plasma_takeover_rechecks_sessions_once_before_snap_refresh():
+    service = Service.__new__(Service)
+    service._startup_times = {}
+    service._has_snap_policy = True
+    service.accounts = mock.Mock()
+    service.connection = mock.Mock()
+    service.broker = mock.Mock()
+    service.broker.refresh_enabled_extensions.return_value = ()
+    service.broker.clear_live_session_runtime_caps.return_value = ()
+    service.broker.expiry_lock_retry_delay.return_value = None
+    error = SessionReadFailure("private")
+    error.__cause__ = TimeoutError("private")
+    service.broker.apply_usable_time.side_effect = error
+    dependencies = mock.Mock(grant_store=None, extension_monitor_factory=None, plasma_panel_factory=None)
+    service._start_policy(dependencies)
+    dependencies.take_over_plasma_expiry.assert_called_once_with()
+    assert service.broker.apply_usable_time.call_count == 2
+    assert service.broker.method_calls[-1] == mock.call.reconcile_snap_policy(strict=False)
+
+
 def test_snap_enumeration_outage_isolated_at_startup_and_retried_on_refresh():
     service = Service.__new__(Service)
     service._has_snap_policy = True
@@ -938,9 +958,10 @@ def test_snap_enumeration_outage_isolated_at_startup_and_retried_on_refresh():
     (True, 30, 5, 25, False),
     (True, 300, 5, 30, False),
     (True, 1, 10, 1, True),
+    (True, "session-timeout", 10, 1, False),
 ))
 def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
-        plasma_policy, usable_recheck, sync_seconds, expected_wait, retry_pending):
+        plasma_policy, usable_recheck, sync_seconds, expected_wait, retry_pending, caplog):
     service = Service.__new__(Service)
     service._has_plasma_policy = plasma_policy
     service._policy_rescan_interval_seconds = 30
@@ -964,7 +985,12 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     service.accounts.sync_execution_policy.side_effect = sync
     # Startup applies any overdue end before the first wait. A failed pass waits the usual 30 seconds.
     service.broker.apply_soft_app_ends.side_effect = [12.5, None, RuntimeError("private"), 45.0]
-    service.broker.apply_usable_time.side_effect = [20.0, usable_recheck, None, RuntimeError("private")]
+    timeout = usable_recheck == "session-timeout"
+    if timeout:
+        usable_recheck = SessionReadFailure("private")
+        usable_recheck.__cause__ = TimeoutError("private")
+    service.broker.apply_usable_time.side_effect = [
+        20.0, usable_recheck, usable_recheck if timeout else None, RuntimeError("private")]
     service.broker.expiry_lock_retry_delay.side_effect = (
         lambda: 1 if retry_pending and service.broker.apply_usable_time.call_count == 2 else None
     )
@@ -979,7 +1005,10 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     first_wake = [
         "broker.apply_soft_app_ends", "broker.apply_usable_time", "broker.retry_session_entries",
         "broker.apply_soft_app_ends", "broker.apply_usable_time"]
-    if retry_pending:
+    if timeout:
+        assert "reason=timeout" in caplog.text
+    deferred = retry_pending or timeout
+    if deferred:
         first_wake.extend(("broker.apply_soft_app_ends", "broker.apply_usable_time"))
     first_wake.append("broker.retry_session_entries")
     if plasma_policy:
@@ -987,15 +1016,32 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     first_wake.extend(("accounts.sync_execution_policy", "broker.observe_grants"))
     actions = [name for name, *_ in order.mock_calls if name != "broker.expiry_lock_retry_delay"]
     assert actions[:len(first_wake)] == first_wake
-    assert service.broker.reconcile_plasma_policy.call_count == (3 - retry_pending if plasma_policy else 0)
+    assert service.broker.reconcile_plasma_policy.call_count == (3 - deferred if plasma_policy else 0)
     assert waits == [12.5, expected_wait, 30, 30]
     assert service._policy_pass_wake.clear.call_count == 4
     assert service.broker.apply_soft_app_ends.call_count == service.broker.apply_usable_time.call_count == 4
     assert service.broker.apply_usable_time.call_args_list == [
         mock.call(retrying_lock=value) for value in (False, False, retry_pending, False)
     ]
-    assert service.broker.retry_session_entries.call_count == 4 - retry_pending
-    assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3 - retry_pending
+    assert service.broker.retry_session_entries.call_count == 4 - deferred
+    assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3 - deferred
+
+
+def test_session_disappearance_gets_one_fast_recheck_and_records_recovery(caplog):
+    from gi.repository import Gio
+    service = Service.__new__(Service)
+    service.broker = mock.Mock()
+    error = SessionReadFailure("private")
+    error.__cause__ = Gio.DBusError.new_for_dbus_error("org.freedesktop.login1.NoSuchSession", "private")
+    service.broker.apply_usable_time.side_effect = [error, error, 15, error]
+    service.broker.expiry_lock_retry_delay.side_effect = [None, None, 0.25]
+    with mock.patch("oh_no_parent_control.service.time.monotonic", return_value=10), caplog.at_level("INFO"):
+        assert service._apply_usable_time() == 11
+        assert service._apply_usable_time() is None
+        assert service._apply_usable_time() == 25
+        assert service._apply_usable_time() == 10.25
+    assert "reason=vanished" in caplog.text and "session read recovered" in caplog.text
+    assert "private" not in caplog.text
 
 
 def test_session_limit_changes_wake_deadlines_even_while_diagnostics_are_busy(sddm_hooks):

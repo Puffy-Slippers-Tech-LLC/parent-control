@@ -20,6 +20,14 @@ SUCCESS = "onpc-panel-ready"
 SCRIPT = Path(__file__).with_suffix(".js")
 
 
+class _PanelStarting(RuntimeError):
+    """A sign-in prerequisite is not ready yet."""
+
+    def __init__(self, stage):
+        super().__init__("Plasma did not confirm the widget change")
+        self.stage = stage
+
+
 def panel_script(enabled):
     state = "true" if enabled else "false"
     return f"{SCRIPT.read_text(encoding='utf-8').rstrip()}({state});"
@@ -35,6 +43,7 @@ class PlasmaPanel:
         self._wake = threading.Event()
         self._thread = threading.Thread(target=self._run, name="broker-plasma-panel", daemon=True)
         self._applied = {}
+        self._pending = set()
 
     def start(self):
         self._thread.start()
@@ -57,8 +66,9 @@ class PlasmaPanel:
     def _run(self):
         while not self._stop.is_set():
             self._wake.clear()
+            previous = self._pending
             self.reconcile()
-            self._wake.wait(RETRY_SECONDS)
+            self._wake.wait(1 if self._pending - previous else RETRY_SECONDS)
 
     def reconcile(self):
         """Converge after startup, sign-in or a changed preference without holding a policy lock."""
@@ -73,6 +83,7 @@ class PlasmaPanel:
         if targets is None:
             return  # A policy transaction is in progress.
         current = {}
+        pending = set()
         seen = set()
         for session, user, enabled in targets:
             if self._stop.is_set():
@@ -91,7 +102,7 @@ class PlasmaPanel:
                 if self._stop.is_set():
                     return
                 if endpoint is None:
-                    raise RuntimeError("child Plasma session bus is unavailable")
+                    raise _PanelStarting("bus")
                 account, _address = endpoint
                 if account.pw_uid != user.uid or account.pw_name != user.username:
                     continue
@@ -102,23 +113,38 @@ class PlasmaPanel:
                     if self._stop.is_set():
                         return
                     applied = self._set_enabled(endpoint, script, revision)
+            except _PanelStarting as error:
+                pending.add(choice)
+                if choice in self._pending:
+                    self._log_failure(error.stage, error)
+                else:
+                    LOG.info("core.panel-wait", stage=error.stage)
             except Exception as error:
                 if not self._stop.is_set():
+                    pending.add(choice)
                     self._log_failure("widget", error)
             else:
                 if applied:
+                    if choice in self._pending:
+                        LOG.info("core.panel-recovered", enabled=enabled)
                     current[user.uid] = choice, time.monotonic() + VERIFY_SECONDS
         self._applied = current
+        self._pending = pending
 
     def _set_enabled(self, endpoint, script, revision):
         with self._transport.live_child_bus(endpoint, CALL_SECONDS, cancelled=self._stop) as (connection, remaining):
             if self._stop.is_set() or not self._broker.plasma_panel_revision_is_current(revision):
                 return False
-            owner_reply = connection.call_sync(
-                BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", GLib.Variant("(s)", (SHELL,)),
-                GLib.VariantType.new("(s)"), Gio.DBusCallFlags.NO_AUTO_START,
-                max(1, int(1000 * remaining())), self._cancel,
-            )
+            try:
+                owner_reply = connection.call_sync(
+                    BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", GLib.Variant("(s)", (SHELL,)),
+                    GLib.VariantType.new("(s)"), Gio.DBusCallFlags.NO_AUTO_START,
+                    max(1, int(1000 * remaining())), self._cancel,
+                )
+            except GLib.Error as error:
+                if error.matches(Gio.dbus_error_quark(), Gio.DBusError.NAME_HAS_NO_OWNER):
+                    raise _PanelStarting("shell") from error
+                raise
             if owner_reply.get_size() > 65536:
                 raise ValueError("oversized child session reply")
             owner, = owner_reply.unpack()
@@ -133,10 +159,16 @@ class PlasmaPanel:
             )
             remaining()
             result = reply.get_child_value(0)
-            if result.get_size() > 64 or result.get_string().strip() != SUCCESS:
+            if result.get_size() > 64:
+                raise RuntimeError("Plasma did not confirm the widget change")
+            confirmation = result.get_string().strip()
+            if confirmation == "onpc-panel-starting":
+                raise _PanelStarting("layout")
+            if confirmation != SUCCESS:
                 raise RuntimeError("Plasma did not confirm the widget change")
         return not self._stop.is_set() and self._broker.plasma_panel_revision_is_current(revision)
 
     @staticmethod
     def _log_failure(stage, error):
-        LOG.warning("core.plasma-panel", stage=stage, error_type=error_code(error))
+        LOG.warning("core.plasma-panel", stage=stage,
+                    error_type="RuntimeError" if isinstance(error, _PanelStarting) else error_code(error))

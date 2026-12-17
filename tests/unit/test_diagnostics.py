@@ -621,6 +621,29 @@ def test_saturated_admission_phases_preserve_original_denial_and_recovery_in_arc
         assert secret not in text and secret not in caplog.text
 
 
+def test_station_identity_checks_survive_export_with_only_reviewed_provenance(tmp_path, monkeypatch, caplog):
+    from oh_no_parent_control import dependency_diagnostics as dependency
+
+    caplog.set_level("INFO")
+    def identity(stage, result, **changes):
+        return _admission_journal(f'onpc.pam kiosk identity stage={stage} outcome={result}', 'routing', **changes)
+
+    rows = [identity(stage, 'allowed reason=none') for stage in ('auth', 'account', 'session')]
+    rows.extend([identity('auth', 'unavailable reason=sddm-route'),
+                 identity('session', 'allowed reason=none', _UID='1001'),
+                 identity('session', 'allowed reason=none', SYSLOG_IDENTIFIER='private'),
+                 identity('account', 'allowed reason=account'),
+                 identity('auth', 'unavailable reason=private')])
+    monkeypatch.setattr(dependency, '_journal', lambda *_: rows)
+    dependency.collect_kiosk_admission_diagnostics()
+    exported, text = _admission_archive(tmp_path, caplog.records)
+    assert [row['fields']['stage'] for row in exported[:-1]] == [
+        'authentication', 'account', 'session', 'authentication']
+    assert exported[-2]['fields']['reason'] == 'sddm-route'
+    assert exported[-1]['fields']['rejected_count'] == 4
+    assert 'private' not in text
+
+
 def test_kiosk_admission_failure_survives_reboot_recovery_and_feedback_archive(
         tmp_path, monkeypatch, caplog):
     import logging

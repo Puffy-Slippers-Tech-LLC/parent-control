@@ -29,11 +29,14 @@ suppressed/counted. Each frontend D-Bus connection is its own source, so every
 new kiosk or overlay process keeps its start and exit events; the connection
 name scopes suppression only and is never stored.
 Routine countdown observations are sampled, retaining increases/zero transitions.
+The grant observer compares wall time with suspend-inclusive boot time, so
+ordinary sleep alone does not trigger clock divergence.
 An error, invalid grant, clock divergence or unattributed increase over a known
 previous value pins the preceding 40 records per component into the bounded
 latest incident; error context has priority when trimming. A first observation,
 as after a broker restart, is no increase. A Parent broker call refused as
-`Busy` is a warning, not an error fault record. Counters expose suppression,
+`Busy` is a warning. Parent retries a busy grant status once on the worker
+before using the window's bounded backoff. Counters expose suppression,
 loss, rotation, invalid input and write/storage failures.
 
 Timing events retain bounded elapsed durations, never raw clocks, frame counters
@@ -174,6 +177,11 @@ Native PAM and fixed journal/syslog markers from the sign-in helper diagnose aut
 routing, repair, preparation and removal before the station starts. Stage success
 does not prove usable entry; routing repair never converts that failed attempt
 into an allowed sign-in.
+
+The current login helper records station identity checks for authentication,
+account, session and service. Only the exact stage, outcome and reason
+combinations from the root helper are accepted. Successful checks are
+informational. A failed SDDM route check remains distinct from an account failure.
 
 The [closed parser](../../broker/oh_no_parent_control/dependency_diagnostics.py)
 requires exact reviewed formats and producer provenance. It runs independently
@@ -355,6 +363,14 @@ recovery runs, without additional diagnostic queries or writer attribution.
 State/decision records are buffered until the recovery scope and retry scheduling
 finish; their emission timestamps/order can follow intervening broker events
 and do not represent the exact action timestamps/order.
+
+Export checks GNOME settings and Shell history only for children with a live
+GNOME pairing or a GNOME default when signed out. A Plasma panel waiting for
+the bus, Shell or layout gets an early retry. Repeated failures and confirmed
+recovery are recorded separately. A desktop D-Bus read failure during the
+usable-time pass records a closed reason and schedules one early recheck of
+the complete session list, preserving any earlier lock retry.
+
 Broker contention records the requested operation and an advisory, non-atomic
 snapshot of the holder's closed operation category and bounded elapsed duration;
 an unavailable holder stays unknown. Session-preparation events pair local
@@ -424,7 +440,10 @@ lifecycle context around indicator recreation; they attest neither completion
 nor the actor or reason for the lifecycle call. Custom mode names are excluded.
 
 Display collection uses fresh requesting-session Mutter state with a two-second
-timeout: bounded physical/logical dimensions, scales, primary boolean and status.
+timeout for dimensions, scales, primary monitor and status.
+On Plasma or when Mutter has no usable modes, the feedback window supplies
+a fresh GDK snapshot from the GTK thread. Scaled geometry estimates resolution,
+so this result is partial with unknown primary monitor and text scale.
 No connectors, serials, positions, mode IDs or screen contents survive. Reminder
 diagnostics distinguish configured thresholds, crossing and actor visibility/
 mapping/fullscreen/inhibition state; actor state is not physical-display proof.
@@ -593,7 +612,7 @@ the ordinary validated action.
 ### System information and collection state
 
 Projection permits reviewed OS/version/kernel/architecture, effective frontend
-timezone/offset, session type, runtime dependencies and aggregate local-account
+timezone/offset, session type, desktop, configured display manager, runtime dependencies and aggregate local-account
 counts. Numeric upstream package versions discard epochs/revisions/custom
 suffixes; exact distro package revision is unknowable. Closed lists constrain
 OS/dependency/architecture fields; timezone names use shipped IANA-derived
@@ -604,8 +623,11 @@ Fixed APT/RPM package lists use a ten-second read budget without dependency
 traversal or general software inventory. APT bindings are preferred when
 available, otherwise RPM; unsupported backends are unavailable, missing named
 packages partial. Only reviewed package names/numeric versions survive.
-On Ubuntu an installed SDDM or Plasma workspace satisfies its respective
-login manager or desktop alternative when GDM or GNOME Shell is absent.
+Ubuntu with SDDM and a Plasma session or installed Plasma Wayland package
+is reported as Kubuntu. The requesting desktop is separate, including when
+the request station runs GNOME Kiosk. The package list prefers SDDM and
+Plasma on that pairing and retains the selected alternatives in the ZIP.
+Earlier reports without desktop and login manager remain readable.
 The bundled editor version is separately included.
 
 A bounded local-passwd/AccountsService reader counts interactive local roles,

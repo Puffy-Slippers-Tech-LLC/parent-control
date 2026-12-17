@@ -270,11 +270,34 @@ def test_runtime_roots_track_declared_dependencies():
     assert set(info.RUNTIME_ROOTS) == declared
 
 
-def test_kubuntu_reports_installed_desktop_dependencies_without_gnome_shell():
+def test_kubuntu_reports_installed_desktop_dependencies_without_gnome_shell(monkeypatch, tmp_path):
+    from broker.oh_no_parent_control import desktops
     names = set(info.DIAGNOSTIC_PACKAGES) - {"gdm3", "gnome-shell"} | {"sddm", "plasma-session-wayland"}
     result = info.dependency_info({name: SimpleNamespace(installed=installed(name)) for name in names})
     assert result["status"] == "complete"
     assert {row["name"] for row in result["packages"]} == names | {"quill"}
+    # A dual-desktop installation must retain the selected pairing too.
+    cache = {name: SimpleNamespace(installed=installed(name)) for name in names | {"gdm3", "gnome-shell"}}
+    monkeypatch.setitem(sys.modules, "apt", SimpleNamespace(Cache=lambda **_: cache))
+    monkeypatch.setattr(info, "_bounded_read", lambda path: (
+        'ID=ubuntu\nVERSION_ID="26.04"' if str(path) == "/etc/os-release" else '{"version":"2.1"}'))
+    alias = tmp_path / "display-manager.service"
+    alias.symlink_to("sddm.service")
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", alias)
+    monkeypatch.setattr(info, "account_info", lambda _: sample_info()["accounts"])
+    monkeypatch.setattr(info, "display_info", Mock(side_effect=AssertionError("Mutter on Plasma")))
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE:" + SECRET)
+    system = info.collect_system_info(Mock())
+    report = with_system_info(build_bundle([]), system)
+    with ZipFile(BytesIO(validate_bundle(report))) as archive:
+        projected = json.loads(archive.read("system-info.json"))["system"]
+    assert projected["os"] == {"id": "kubuntu", "version": "26.04"}
+    assert projected["desktop"] == "plasma" and projected["login_manager"] == "sddm"
+    assert {row["name"] for row in projected["dependencies"]["packages"]} == names | {"quill"}
+    assert SECRET not in json.dumps(projected)
+    for key in ("desktop", "login_manager"):
+        with pytest.raises(ValueError):
+            with_system_info(build_bundle([]), {**system, key: SECRET})
 
 
 def test_bundled_quill_version_matches_shipped_notice():
@@ -438,6 +461,7 @@ def test_timezone_never_exports_raw_override(monkeypatch, override, name):
 
 
 def test_collector_discards_os_branding_and_environment(monkeypatch):
+    monkeypatch.setattr("broker.oh_no_parent_control.desktops.configured_login_manager", lambda: "gdm")
     def read(path, limit=65536):
         if str(path) == "/etc/os-release":
             return 'ID=ubuntu\nVERSION_ID="26.04"\nPRETTY_NAME=' + SECRET

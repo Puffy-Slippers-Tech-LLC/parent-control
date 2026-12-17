@@ -487,15 +487,24 @@ def compare_diagnostic_contents(archive, contents, windows):
     # Compare against the guest OS independently of the exported report.
     # The shared reader runs on both registered packaging targets.
     os_id = platform.freedesktop_os_release().get('ID')
-    require(os_id in ('ubuntu', 'fedora'))
+    require(os_id in ('ubuntu', 'kubuntu', 'fedora'))
+    sddm = Path('/etc/systemd/system/display-manager.service').resolve().name == 'sddm.service'
+    if os_id == 'ubuntu' and sddm:
+        os_id = 'kubuntu'
     # Fresh frontend collections always include the reviewed display section.
     # read_report below validates its closed fields and bounds; legacy reports
     # without displays remain readable by the product parser, outside this case.
     require(type(system) is dict and set(system) == {'schema', 'app_version', 'os', 'kernel',
-        'architecture', 'timezone', 'session_type', 'accounts', 'dependencies', 'displays'}
+        'architecture', 'timezone', 'session_type', 'accounts', 'dependencies', 'displays',
+        'desktop', 'login_manager'}
         and type(system['schema']) is int and system['schema'] == 1
         and system['os']['id'] == os_id and system['session_type'] == 'wayland'
         and system['app_version'] != 'unknown')
+    if sddm:
+        require(system['login_manager'] == 'sddm' and system['desktop'] == 'plasma'
+                and system['displays']['monitors']
+                and {'sddm', 'plasma-session-wayland'} <= {
+                    row['name'] for row in system['dependencies']['packages'] if row['status'] == 'installed'})
     require(set(info['health']) == {'accounts', 'timer', 'polkit', 'systemd', 'migration', 'storage'}
             and all(value in ('available', 'inactive', 'unavailable', 'incomplete', 'unknown')
                     for value in info['health'].values()))

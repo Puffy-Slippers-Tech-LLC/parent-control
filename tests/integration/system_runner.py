@@ -184,7 +184,9 @@ PLASMA_BROKER_STOP_CASE = 'test_plasma_broker_stop'
 PLASMA_CONFIRMATION_RETRY_CASE = 'test_plasma_confirmation_retry'
 PLASMA_EXPIRY_FOCUSES = (PLASMA_BROKER_STOP_CASE, PLASMA_CONFIRMATION_RETRY_CASE)
 PLASMA_EXPIRY_CASES = (PLASMA_EXPIRY_CASE, *PLASMA_EXPIRY_FOCUSES)
-PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES)
+SDDM_STATION_CASE = 'test_sddm_station_recovery'
+PLASMA_REPLACEMENT_CASE = 'test_plasma_replacement_timer_recovery'
+PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES, SDDM_STATION_CASE, PLASMA_REPLACEMENT_CASE)
 PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
                         POLICY_ORDER_CASE, SESSION_REPLACEMENT_CASE, BROKER_CRASH_CASE, BROKER_STOP_CASE,
@@ -2571,16 +2573,18 @@ class HistoryObservation:
 
 def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                           *, role='child', operation='fixture-desktop-entry', greeter='gdm', retained=False,
-                          refused=False):
-    """Enter a fixture desktop under the installed runner's live lease."""
+                          refused=False, station=None):
+    """Enter a fixture desktop, or take one request-station step, under the installed runner's live lease."""
     sys.path.insert(0, str(ROOT / 'tests/e2e'))
-    from desktop_session import fixture_desktop_plan, run_attached
+    from desktop_session import fixture_desktop_plan, fixture_station_plan, run_attached
     from provenance import VerifiedInputs
 
     require(re.fullmatch(r'[a-z][a-z0-9-]*', operation) and fixture_context is not None
-            and fixture_selection is not None, 'fixture-desktop:attached-inputs')
+            and fixture_selection is not None and (station is None or not retained),
+            'fixture-desktop:attached-inputs')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
-    plan = fixture_desktop_plan(role, greeter, retained=retained, refused=refused)
+    plan = (fixture_station_plan(station) if station is not None
+            else fixture_desktop_plan(role, greeter, retained=retained, refused=refused))
     if retained:
         from session_control import observe
         observe(vm, 'child-plasma-return-greeter' if greeter == 'sddm' else 'child-return-greeter')
@@ -3064,6 +3068,13 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         from calendar_fixture import prepare_ordinary_clock
 
         policy = case == PLASMA_POLICY_CASE
+        station = case == SDDM_STATION_CASE
+        # System 330's request-station steps at SDDM.
+        stations = {
+            'sddm-station-route-refused': 'refused',
+            'sddm-station-confined-entry': 'entry',
+            'sddm-station-exit': 'exit',
+        } if station else {}
         entries = ({
             'plasma-policy-child-initial': ('child', None),
             'plasma-policy-peer-initial': ('standard', None),
@@ -3071,6 +3082,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-policy-child-grant': ('child', 'child'),
             'plasma-policy-child-after-soft-end': ('child', 'child'),
         } if policy else {
+            'sddm-station-child-initial': ('child', None),
+            'sddm-station-child-next': ('child', None),
+        } if station else {
             'plasma-expiry-child-initial': ('child', None),
             'plasma-expiry-peer-initial': ('standard', 'child'),
             'plasma-expiry-child-retained': ('child', 'standard'),
@@ -3088,7 +3102,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-policy-live-key': 'child',
             'plasma-policy-peer-key': 'other',
             'plasma-policy-fresh-key': 'child',
-        } if policy else {
+        } if policy else {} if station else {
             'plasma-expiry-lock-outage': 'child',
             'plasma-expiry-lock-restarted': 'child',
             'plasma-expiry-reader-lock': 'child',
@@ -3096,6 +3110,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-confirmation-retry-lock': 'child',
         })
         suspend = ('plasma-expiry-suspend',) if case == PLASMA_EXPIRY_CASE else ()
+        if case == PLASMA_REPLACEMENT_CASE:
+            # System 331 opens no desktop; its root caller stands in for SDDM's helper.
+            entries, keys = {}, {}
 
         def enter(operation):
             if operation in suspend:
@@ -3120,6 +3137,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                             'plasma-expiry:locked-input-proof')
                 send_vnc_key(lease, 'shift')
                 return
+            if operation in stations:
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation=operation, greeter='sddm', station=stations[operation])
+                return
             role, source = entries[operation]
             if source is not None:
                 from session_control import observe
@@ -3134,7 +3155,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         # Keep one SSH session through SDDM entry and the expiry history's suspend.
         with vm.persistent_session(across_suspend=bool(suspend)):
             vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
-            request = fixture_desktop_request(vm, run, enter, *entries, *keys, *suspend, named=True)
+            request = fixture_desktop_request(vm, run, enter, *entries, *keys, *suspend, *stations, named=True)
             run_phase('session', on_output=request)
 
     run = lease.state['run']

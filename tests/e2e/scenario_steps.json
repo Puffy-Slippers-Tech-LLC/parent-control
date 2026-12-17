@@ -62,6 +62,31 @@
       "Jamie signs in and chooses Switch User; Riley returns to the same work."
     ]
   },
+  "E2E-075": {
+    "summary": "Check that the request station opens from SDDM only as the kiosk and shows the selected child's saved screen layout.",
+    "expected": "Selecting Riley changes the station's screen once to Riley's saved resolution and scale, and it stays on later visits. Jordan, without limits or a saved layout, leaves it unchanged and cannot submit, and selecting Riley again does not refresh it. The station's tile hides the password row, starts nothing when highlighted and keeps focus after Escape. Click, Enter and Space open only the kiosk, even with GNOME chosen; with Xfce chosen the station is refused.",
+    "steps": [
+      "Riley saves another screen layout in Plasma; Jamie turns on Riley's limit.",
+      "Open the station by clicking its tile, select Riley, Jordan and Riley again, and cancel.",
+      "Check the station's tile when remembered, after Escape, on an ordinary account and back.",
+      "Jamie signs in to Plasma and signs out.",
+      "Open the station with Enter and cancel.",
+      "Choose GNOME, open the station with Space and cancel.",
+      "Choose Xfce; the station is refused."
+    ]
+  },
+  "E2E-076": {
+    "summary": "Check that Plasma locks a child's unattended work when approved time runs out, and that the station's approval returns the child to it, or that the station saves, pauses and starts approved time while the child is away.",
+    "expected": "The unlocked desktop locks itself at the grant's end without signing out, refuses the child at zero, and Parent and the station read zero while another account's work continues. A cancelled approval adds nothing; a real one returns the child to the same work. Daily time is charged only while the desktop is in use, approved time runs down throughout, and its end with daily time left keeps the desktop usable. Or daily time waits with no daily-time pause offered; saved time stays the same, and approved for use now one timer holds daily time plus twenty minutes once with fifteen soft minutes. Pause timer saves what is left; with daily time then taken away, the child is refused until Use saved time starts it once, and on the same desktop the soft app opens while the hard one stays blocked.",
+    "steps": [
+      "Jordan opens work and locks; Jamie turns on Riley's limit with no time. Or Jamie gives thirty daily minutes and blocks two apps; Riley opens work and locks.",
+      "Jamie approves fifteen minutes from the station and reads Riley's time. Or save fifteen minutes with soft apps at the station and read them twice.",
+      "Riley opens work and leaves the desktop until it locks; the lock screen refuses Riley. Or cancel five more minutes for use now, then approve them.",
+      "Jordan continues the same work. Jamie and the station read zero; cancel one approval, then approve twenty minutes. Or pause the running time at the station.",
+      "Jamie gives thirty daily minutes; Riley returns to the same work. Or Jamie reads Riley's time and takes the daily time away.",
+      "Jamie reads daily time charged and then held; Riley stays on the desktop past the approved time's end; Jamie reads the result. Or Riley's password is refused; use the saved time; Riley returns to the same work, the soft app opens and the hard one is refused."
+    ]
+  },
   "E2E-068": {
     "summary": "Save and pause Riley's approved time, from Riley's desktop or while Riley is away, then use it.",
     "expected": "Pausing saves exactly the time that was left. With no daily time, it locks the screen and the kiosk starts the saved time. With daily time left, pausing on the desktop signs Riley out, and entering the desktop starts the saved time on top of daily time. While Riley is away, approved time that was not paused runs down and daily time waits. When daily time runs out, the desktop locks unless approved time is already running. Midnight renews daily time without locking the desktop, and approved time keeps its saved amount or its end time.",

@@ -404,7 +404,7 @@ sub named_app_set {
         && ($finish eq 'parent' || $finish eq 'gdm')
         && ($child eq 'child' || $child eq 'existing')
         && (($source eq 'gdm' && $entry eq 'fresh' && $window eq 'new')
-            || ($source eq 'desktop' && $entry eq 'same-user'
+            || ($source eq 'desktop' && ($entry eq 'same-user' || $entry eq 'open')
                 && $window eq 'retained'))
         && ref($apps) eq 'ARRAY' && @$apps && @$apps <= 4;
     my %used;
@@ -420,10 +420,11 @@ sub named_app_set {
     }
     my $section = $journey->scope($prefix);
     my $stage = $entry eq 'fresh' ? 'parent-selected' : 'entry-parent-retained';
+    # `open` starts in the caller's Parent window, already open on the child.
     if ($entry eq 'fresh') {
         $journey->consume_observation('parent-selected',
             onpc_parent::open_for_child($journey, $source, $entry, $window, $child));
-    } else {
+    } elsif ($entry ne 'open') {
         $section->consume_observation($stage,
             onpc_parent::open_for_child($section, $source, $entry, $window, $child, 'entry'));
     }

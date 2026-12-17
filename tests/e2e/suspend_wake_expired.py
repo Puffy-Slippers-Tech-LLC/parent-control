@@ -2,9 +2,16 @@
 from dataclasses import replace
 import time
 
-from app_restart_expired import AppRestartExpiredJourney, PLAN as EXPIRED, SETUP, RECOVERY
-from journey_blocks import desktop_entry, desktop_return, fresh_desktop, prefixed_stages
+from accessible_ui import KIOSK_BOUND_OPERATIONS
+from app_restart_expired import (AppRestartExpiredJourney, GRANT_SECONDS, PLAN as EXPIRED, RECOVERY,
+                                 RECOVERY_SECONDS, SETUP)
+from greeter_entry_cases import history, kubuntu_selected, run
+from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_activity_entry,
+                            native_activity_resume, native_usable_app, plasma_leave, plasma_locker_unlock,
+                            prefixed_stages, sddm_desktop, sddm_entries)
 from installed_journey import record_installed_journey
+from kubuntu_sddm_sign_in import parent_window, station_grant
+from named_app_set import APPS, named_app_set
 from native_fixtures import fixture_actions
 from private_artifacts import require
 from real_interval import wait_until
@@ -68,6 +75,74 @@ PLAN = replace(EXPIRED, prefix='suspend-wake-expired', worker_mode='suspend_wake
 )
 
 
+# Kubuntu: the same history on Plasma at SDDM. Jamie saves Riley's rules and
+# zero daily time, then a real ten-minute grant comes from the station. Each
+# leave locks the desktop and shows SDDM. After wake Riley's own lock screen
+# explains the denial and stays locked; a real approval then restores the work.
+RILEY_GRANT = dict(child='fixture-child', approver='fixture-parent', duration_seconds=GRANT_SECONDS,
+                   allow_soft=True)
+RILEY_RECOVERY = dict(child='fixture-child', approver='fixture-parent', duration_seconds=RECOVERY_SECONDS,
+                      allow_soft=False)
+KUBUNTU_SETUP = {
+    **parent_window(),
+    **named_app_set(source='desktop', entry='open', window='retained', child='child',
+                    apps=APPS, prefix='rules', finish='parent'),
+    'profile-before': 'ui:revoke-balances',
+    'profile-zero': 'ui:time-explanation-setup-zero-read',
+    **plasma_leave('parent', 'setup-leave'),
+    **prefixed_stages('profile-request', station_grant(RILEY_GRANT)),
+    **sddm_desktop('child', 'original-entry', 'fresh'),
+    'original-countdown': 'ui:child-countdown-present',
+    **native_activity_entry('original', child='child', desktop_observation=False),
+}
+KUBUNTU_BOUNDARY = {
+    **plasma_leave('child', 'original-leave'),
+    **sddm_desktop('parent', 'before-parent', 'retained'),
+    'before-policy': 'ui:revoke-saved-balances',
+    **plasma_leave('parent', 'boundary-parent-leave'),
+    **sddm_desktop('child', 'boundary-child', 'retained'),
+    'boundary-activity': 'ui:overlay-native-activity',
+    'boundary-countdown': 'ui:child-countdown-present',
+}
+KUBUNTU_SLEEP = {
+    'expiry-wait': 'system:child-entry-same',
+    'suspend-countdown': 'ui:child-countdown-present',
+    'suspend': 'system:child-entry-same',
+    'wake-session': 'system:child-entry-lock',
+    **plasma_locker_unlock('wake', 'time-denied'),
+    'return-greeter': 'system:child-plasma-return-greeter',
+    'retained-after': 'system:child-retained-locked',
+}
+KUBUNTU_RECOVERY = {
+    **sddm_desktop('parent', 'expired-parent', 'retained'),
+    'expired-policy': 'ui:revoke-saved-balances',
+    **plasma_leave('parent', 'expired-parent-leave'),
+    **station_grant(RILEY_RECOVERY),
+    **sddm_desktop('parent', 'recovered-parent', 'retained'),
+    'recovered-policy': 'ui:revoke-saved-balances',
+    **plasma_leave('parent', 'recovered-parent-leave'),
+    **sddm_desktop('child', 'recovered-child', 'retained'),
+    **{stage: RECOVERY[stage] for stage in ('recovered-countdown',)},
+    **native_activity_resume('resume', child='child'),
+    **{stage: RECOVERY[stage] for stage in ('hard-denied', 'soft-denied', 'retained-work',
+                                            'original-close', 'original-closed')},
+    **prefixed_stages('allowed', native_usable_app('command', child='child', role='A',
+                                                   desktop_observation=False)),
+}
+KUBUNTU_STEPS = (KUBUNTU_SETUP, KUBUNTU_BOUNDARY, KUBUNTU_SLEEP, KUBUNTU_RECOVERY)
+KUBUNTU_SCREENS = {stage: tag for step in KUBUNTU_STEPS for stage, tag in step.items()}
+KUBUNTU_PLAN = history('kubuntu-suspend-wake-expired', 'kubuntu_suspend_wake_expired', KUBUNTU_STEPS,
+    entries=sddm_entries(KUBUNTU_SCREENS), greeter_provider='sddm',
+    stage_actions={'parent-desktop': 'keep-ssh-session', 'expiry-wait': 'real-interval',
+                   'suspend': 'suspend-wake'},
+    kiosk_request=EXPIRED.kiosk_request,
+    kiosk_requests={stage: ('child', 'parent', GRANT_SECONDS, True) for stage, tag in KUBUNTU_SETUP.items()
+                    if stage.startswith('profile-request-') and tag[3:] in KIOSK_BOUND_OPERATIONS},
+    match_checks=EXPIRED.match_checks, access_checks=EXPIRED.access_checks,
+    activity_entries=PLAN.activity_entries, activity_checks=PLAN.activity_checks,
+    assertions_after=EXPIRED.assertions_after)
+
+
 class SuspendWakeExpiredJourney(AppRestartExpiredJourney):
     def __init__(self, context, progress, plan, *, actions=None):
         super().__init__(context, progress, plan, actions=actions)
@@ -125,6 +200,11 @@ def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-022/suspend-wake-expired'
+    if kubuntu_selected():
+        run(recorder, context, KUBUNTU_PLAN, SuspendWakeExpiredJourney, 3600,
+            {'real-interval': SuspendWakeExpiredJourney.wait_for_sleep,
+             'suspend-wake': SuspendWakeExpiredJourney.suspend})
+        return
     record_installed_journey(recorder, context, PLAN, timeout=3600,
         journey_type=SuspendWakeExpiredJourney,
         actions={**fixture_actions(include_refusal=False, profile='activity'),

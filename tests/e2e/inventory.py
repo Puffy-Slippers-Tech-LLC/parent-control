@@ -253,8 +253,13 @@ def _validate_inventory(document, *, root):
         require(isinstance(variants, list) and variants, 'scenario:empty-variants')
         combinations = set()
         for variant in variants:
-            fields(variant, ('coverage_id', 'id', 'owner', 'parameters', 'status', 'pending_reason', 'executable'),
+            fields(variant, ('coverage_id', 'id', 'owner', 'parameters', 'status', 'pending_reason', 'executable',
+                             *(('environment',) if 'environment' in variant else ())),
                    'variant:fields')
+            # A variant can run on fewer of its scenario's environments.
+            if 'environment' in variant:
+                strings(variant['environment'], 'variant:environment')
+                require(set(variant['environment']) < set(environments), 'variant:environment')
             number = variant['coverage_id']
             require(type(number) is int and number > 0, 'variant:coverage-id')
             require(token(variant['id']), 'variant:id')
@@ -352,7 +357,7 @@ def resolve_selection(document, scenario=None, *, coverage_id=None, ready_only=F
                                  'scenario_id': family['id'],
                                  'subcategory': family['subcategory'],
                                  'category': family['category'], 'owner': variant['owner'],
-                                 'environment': family['environment'],
+                                 'environment': variant.get('environment', family['environment']),
                                  'preconditions': family['preconditions'],
                                  'parameters': variant['parameters'], 'status': variant['status'],
                                  'pending_reason': variant['pending_reason'],

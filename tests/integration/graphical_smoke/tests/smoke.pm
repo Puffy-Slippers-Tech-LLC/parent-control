@@ -21,6 +21,9 @@ use onpc_parent_terminal ();
 use onpc_command_help ();
 use onpc_desktop_session ();
 use onpc_lifecycle ();
+use onpc_plasma_lifecycle ();
+use onpc_plasma_expiry_station ();
+use onpc_plasma_station_saved_time ();
 use onpc_kiosk_entry ();
 use onpc_public_desktop_selection ();
 use onpc_station_shortcuts ();
@@ -219,10 +222,41 @@ sub run {
             $ready->{kiosk_request});
         return;
     }
+    if ($ready->{kubuntu_station_entry_layout}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_station_entry_layout(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{kubuntu_greeter_sign_in}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
         onpc_sddm::run_greeter_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
+    # E2E-022 lifecycle histories on Kubuntu (onpc_plasma_lifecycle).
+    for my $mode (qw(reboot_active idle_active_expired suspend_wake_active suspend_wake_expired)) {
+        next unless $ready->{"kubuntu_$mode"};
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_plasma_lifecycle->can("run_$mode")->(\&exchange, $ready->{invocations},
+            $ready->{challenge_bindings}, $ready->{kiosk_request});
+        return;
+    }
+    # E2E-076 on Kubuntu (plasma_expiry_station.py).
+    if ($ready->{kubuntu_plasma_expiry_station}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_plasma_expiry_station::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
+    # E2E-076 saved time on Kubuntu (plasma_station_saved_time.py).
+    if ($ready->{kubuntu_plasma_station_saved_time}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_plasma_station_saved_time::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
         return;
     }
     if ($ready->{ubuntu_greeter_sign_in}) {
@@ -1831,6 +1865,13 @@ sub run {
         console('sut')->disable();
         exchange('setup-detached', undef);
         onpc_sddm::fixture_desktop(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
+    for my $step (qw(refused entry exit)) {
+        next unless $ready->{"fixture_sddm_station_$step"};
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::fixture_station(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step);
         return;
     }
     if ($ready->{fixture_child_desktop} || $ready->{fixture_standard_desktop}) {

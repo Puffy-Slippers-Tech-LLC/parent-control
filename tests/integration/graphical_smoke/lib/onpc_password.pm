@@ -290,6 +290,13 @@ sub enter_kiosk_mate_password {
             my $expired_restart = ($journey->{prefix} // '') =~ /\A(?:app-restart|sign-out-in|reboot|suspend-wake)-expired\z/
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
+            # E2E-022 on Kubuntu (onpc_plasma_lifecycle): station grants, scoped or not.
+            $expired_restart ||= ($journey->{prefix} // '') =~
+                    /\Akubuntu-(?:reboot-active|idle-active-expired|suspend-wake-(?:active|expired))(?:-(profile-request|request|recovery))?\z/
+                && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
+            # E2E-076 on Kubuntu (onpc_plasma_expiry_station): the first grant under `grant-`, the recovery unscoped.
+            $expired_restart ||= ($journey->{prefix} // '') =~ /\Akubuntu-plasma-expiry-station(?:-(grant))?\z/
+                && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
             my $expired_daily = ($journey->{prefix} // '') eq 'expired-daily-replacement'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) =~ /\Achild,parent,1200,[01]\z/;
@@ -363,6 +370,11 @@ sub enter_kiosk_mate_password {
             $saved_time ||= ($journey->{prefix} // '') =~ /\Asaved-time-(?:runs-out|midnight-saved)-save\z/
                 && ($journey->{stage_prefix} // '') eq 'save-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
+            # E2E-076 on Kubuntu (onpc_plasma_station_saved_time): 15 saved minutes under `save-`, five now unscoped.
+            $saved_time ||= ($journey->{prefix} // '') =~ /\Akubuntu-plasma-station-saved-time(?:-(save))?\z/
+                && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '')
+                && ref($request) eq 'ARRAY'
+                && join(',', @$request) eq (defined($1) ? 'child,parent,900,1' : 'child,parent,300,0');
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||

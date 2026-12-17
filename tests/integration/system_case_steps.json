@@ -2723,5 +2723,28 @@
       "Return to the same desktop through the login screen and repeat the comparison, then restore the rules and sign out."
     ],
     "expected": "Each entry closes only the child's blocked app before the sign-in check releases input, on the expected service, session type and desktop. Relaunch stays refused and both control apps keep running. An expired account is refused after native account validation without closing the app, changing the grant or unlocking the desktop."
+  },
+  "330": {
+    "summary": "Refuse the request station when its sign-in route is changed, then pause a child's daily time from the station on Plasma.",
+    "steps": [
+      "Sign the child in to Plasma with daily time ticking and no one-time grant, then lock the desktop and switch to the login screen.",
+      "Add a later SDDM setting that replaces the station's session command and press the station tile.",
+      "Remove that setting and press the station tile again.",
+      "From the open station, pause the child's daily time and confirm with the child's password.",
+      "Leave the station and sign the child in again straight away."
+    ],
+    "expected": "With the changed route the station's sign-in check refuses entry before any station session starts, and the login screen and the child's locked desktop stay as they were. Removing the setting restores the original configuration, and the station opens only its passwordless Wayland kiosk without Plasma. The pause returns success, ends the child's original desktop and keeps the station in front with a stopped daily balance. After the station closes, the login screen is usable and the child's new desktop opens."
+  },
+  "331": {
+    "summary": "Keep a child's saved time and an outside timer when a Plasma sign-in is interrupted, then replace that timer with one approval.",
+    "steps": [
+      "Save 15 minutes with soft apps for the child from the request station, then have another writer turn off native limits with its own cap and schedule.",
+      "Start the saved time through the sign-in service for SDDM and stop the broker right after it publishes the timer.",
+      "With the broker still stopped, set an outside timer that starts six minutes later, then let the broker start again, and restart it once more.",
+      "Wait for the outside timer to start, then request five more minutes from the station and cancel the parent's password prompt.",
+      "Request the five minutes again and approve them with the parent's password.",
+      "Restart the broker, withdraw the time and restart it again."
+    ],
+    "expected": "Recovery keeps the outside timer and exactly the saved and soft-app seconds, and the broker's temporary full-day settings keep limits on while the timer waits. Before it starts the timer adds no time; once running it counts as a deadline with no fixed credit, and the configured limit with the independent schedule replaces the temporary settings. The prompt names the replaced end and the soft-app time left. Cancelling changes nothing. The approval replaces the deadline with daily, saved and new time counted once, keeps the configured mode, cap and schedule, and neither restart nor the withdrawal brings back earlier time."
   }
 }

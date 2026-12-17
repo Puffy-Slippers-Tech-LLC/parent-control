@@ -598,6 +598,13 @@ class CodexProtocol(CodexWire):
                  'title': 'Task launcher', 'version': '1.0'},
                  'capabilities': {'experimentalApi': True}})
 
+    def send_chat(self, messages):
+        text = '\n\n'.join(messages)
+        if self.active_turn:
+            self.steer(text)
+        else:
+            self.start_turn(text)
+
     def start_turn(self, text):
         self.completed = False
         self.interrupted = False
@@ -822,9 +829,10 @@ class CodexGoalProtocol(CodexWire):
                  'input': [{'type': 'text', 'text': text}],
                  'model': self.request.model, 'effort': self.request.effort})
 
-    def steer(self, text):
+    def send_chat(self, messages):
+        text = '\n\n'.join(messages)
         if not self.limited:
-            super().steer(text)
+            self.steer(text)
             return
         self.limited = False
         self.rpc('turn/start', {'threadId': self.thread, 'input': self.chat_input(text)})

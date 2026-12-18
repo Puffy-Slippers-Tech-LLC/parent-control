@@ -146,7 +146,7 @@ model/effort overrides take precedence over the resolved profile. Missing or
 malformed configuration fails without hidden model defaults; native catalogue
 preflight still checks support.
 
-Profiles cover `fix-tests`, `execute-plan`, `sync-whatsnew`, `commit-skill-driver`,
+Profiles cover `fix-tests`, `execute-plan`, `sync-whatsnew`, `commit-skill-driver`, `gitpull`,
 `conflict-resolver`, `execution-plan-worker`, `execution-plan-monitor` and
 `backend-reviewer`. Resolve selections in the executing checkout after dispatch,
 not at module import time. Plan admission pins its coordinator profile; translation
@@ -399,6 +399,13 @@ Independent host/VM scopes can start while another scope is active if a
 fetch-only check confirms that their shared source already contains upstream.
 It never applies updates over a live controller. A waiting job can start only
 when source can be synchronized safely.
+
+`tools/gitpull` runs Git in each configured checkout in order. If Git refuses
+because a merge would overwrite tracked local changes, it uses the same recovery
+session with the configured `gitpull` bargain profile. Recovery runs on the host
+that owns the checkout. An SSH checkout needs the updated `tools/gitpull` to
+handle that refusal. After recovery, the tool checks branch and upstream identity,
+commit ancestry, and unaffected local work and staging before continuing.
 The bootstrap remains a placement-only handoff. When early synchronization changes HEAD,
 admission replaces the launcher interpreter before selection, retaining the verified
 destination and avoiding a second pull. Controller imports and newly launched jobs

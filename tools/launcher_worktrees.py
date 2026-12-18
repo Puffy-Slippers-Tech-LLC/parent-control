@@ -378,7 +378,7 @@ def _push_local(git, destination, target, save):
         raise ValueError('worktree propagation push failed: ' + (result.stderr or result.stdout).strip())
     _identity(git, destination, target)
     _idle(git, destination)
-    _verify_restored(git, destination, target)
+    verify_restored(git, destination, target)
     # Active edits were restored before push. Save them again through the same
     # transaction before merging the newly advanced remote. Keep earlier backup
     # identities until this new restoration succeeds, including across restart.
@@ -389,7 +389,7 @@ def _push_local(git, destination, target, save):
     retry = dict(path=target['path'], branch=target['branch'], upstream=target['upstream'],
                  head=_head(git, destination), phase='stash',
                  marker='onpc-propagation-' + uuid.uuid4().hex,
-                 active=_active_snapshot(git, destination), retired_stashes=backups)
+                 active=active_snapshot(git, destination), retired_stashes=backups)
     for flag in ('pull_only', 'push_after_pull'):
         if target.get(flag):
             retry[flag] = True
@@ -497,7 +497,7 @@ def reconcile_destination(root, run, state, head, *, git=git_output, check=False
         return result
 
 
-def _active_snapshot(git, root, paths=None):
+def active_snapshot(git, root, paths=None):
     if paths is None:
         paths = set(filter(None, git(root, 'diff', '--no-renames', '--name-only', '-z', 'HEAD').stdout.split('\0')))
         paths.update(filter(None, git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z',
@@ -519,7 +519,7 @@ def _active_snapshot(git, root, paths=None):
     return result
 
 
-def _verify_restored(git, root, target, *, reviewed=False):
+def verify_restored(git, root, target, *, reviewed=False):
     """Verify unaffected active work; a retained stash alone is not restoration."""
     if git(root, 'diff', '--name-only', '--diff-filter=U', '-z').stdout:
         raise RestorationRequired('Destination still has unresolved restoration conflicts; preserving its stash')
@@ -552,7 +552,7 @@ def _verify_restored(git, root, target, *, reviewed=False):
                 and stat.S_ISREG(file.lstat().st_mode)
                 and worktree_fingerprint(file) == value['content']):
             file.chmod(value['mode'])
-    actual = _active_snapshot(git, root, expected)
+    actual = active_snapshot(git, root, expected)
     mismatches = []
     for path, value in expected.items():
         fields = [field for field in ('content', 'index', 'mode')
@@ -732,7 +732,7 @@ def _propagate_once(root, run, state, commit, *, git=git_output, resolve=None,
                     upstream=_run(git, destination, 'rev-parse', '--abbrev-ref',
                                   '--symbolic-full-name', '@{upstream}'),
                     marker='onpc-propagation-' + uuid.uuid4().hex,
-                    active=_active_snapshot(git, destination))
+                    active=active_snapshot(git, destination))
                 save()
             _identity(git, destination, target)
             if target['phase'] in ('remote-refetch', 'remote-remerge'):
@@ -747,7 +747,7 @@ def _propagate_once(root, run, state, commit, *, git=git_output, resolve=None,
                     # active work. Resume from the descendant and today's edits.
                     # An existing stash instead retains its exact original base.
                     _idle(git, destination)
-                    target.update(head=head, active=_active_snapshot(git, destination))
+                    target.update(head=head, active=active_snapshot(git, destination))
                     save()
                 if not found and git(destination, 'status', '--porcelain', '--untracked-files=all').stdout:
                     _run(git, destination, 'stash', 'push', '-u', '-m', target['marker'])
@@ -796,7 +796,7 @@ def _propagate_once(root, run, state, commit, *, git=git_output, resolve=None,
             # Recheck even when HEAD is unchanged before pushing or retiring the
             # only recovery copy of active work.
             try:
-                _verify_restored(git, destination, target, reviewed=restoring or review)
+                verify_restored(git, destination, target, reviewed=restoring or review)
             except RestorationRequired as error:
                 if not target.get('stash') or not any(
                         oid == target['stash'] and subject.endswith(target['marker'])
@@ -806,11 +806,11 @@ def _propagate_once(root, run, state, commit, *, git=git_output, resolve=None,
                 save()
                 resolve(destination, 'restore', dict(target, previous_resolution=str(error)))
                 _identity(git, destination, target)
-                _verify_restored(git, destination, target, reviewed=True)
+                verify_restored(git, destination, target, reviewed=True)
                 review = True
             if restoring or review:
                 target.update(phase='push', restored_head=_head(git, destination),
-                              restored_active=_active_snapshot(git, destination, target.get('active', {})))
+                              restored_active=active_snapshot(git, destination, target.get('active', {})))
                 save()  # Keep the stash until verified restoration and push are recorded.
             if target['phase'] == 'push':
                 _idle(git, destination)
@@ -823,7 +823,7 @@ def _propagate_once(root, run, state, commit, *, git=git_output, resolve=None,
                 save()
             if target['phase'] == 'drop':
                 _identity(git, destination, target)
-                _verify_restored(git, destination, target)
+                verify_restored(git, destination, target)
                 head = _expect_head(git, destination, target['merged_head'], 'stash retirement')
                 if head != target['merged_head']:
                     target['preserve_stash'] = True
@@ -886,7 +886,7 @@ def resolve_conflicts(root, run, phase, details, *, git=git_output, selection=No
         if result.get('status') == 'resolved' and result.get('cleanup_complete') is True:
             if phase == 'restore':
                 try:
-                    _verify_restored(git, root, details, reviewed=True)
+                    verify_restored(git, root, details, reviewed=True)
                 except RestorationRequired as error:
                     details['previous_resolution'] = str(error)
                     continue

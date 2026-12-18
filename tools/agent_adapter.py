@@ -18,7 +18,7 @@ from typing import Iterator, Literal, NamedTuple, Protocol
 AGENT_VARIABLE = 'ONPC_LAUNCHER_AGENT'
 Role = Literal['backend_reviewer', 'monitor', 'worker', 'translator']
 ProfileRole = Literal['implementation', 'backend_reviewer', 'monitor',
-                      'worker', 'translator', 'commit_helper', 'conflict_resolver']
+                      'worker', 'translator', 'commit_helper', 'conflict_resolver', 'gitpull']
 
 # Shared policy text. Adapters render it through their native mechanisms.
 SESSION_GOAL = ('Simple, lean, robust, unified across distros and DEs; do not overengineer. Prefer solutions that simplify '
@@ -60,7 +60,7 @@ WORKFLOWS = {
     'implementation': 'execute-plan', 'translator': 'sync-whatsnew',
     'commit_helper': 'commit-skill-driver', 'conflict_resolver': 'conflict-resolver',
     'worker': 'execution-plan-worker', 'monitor': 'execution-plan-monitor',
-    'backend_reviewer': 'backend-reviewer',
+    'backend_reviewer': 'backend-reviewer', 'gitpull': 'gitpull',
 }
 
 

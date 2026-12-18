@@ -88,6 +88,7 @@ LIFECYCLE_CALLER = 'E2E-027/continuous'
 APP_SET_CALLER = 'check_e2e_compose_a_named_app_rule_set'
 REMINDER_SUBSETS = (*ACTIVITY_SUBSETS, 'game')
 REMINDER_CALLER = 'E2E-065/warnings-play-renewal-reboot'
+REMINDER_CALLERS = (REMINDER_CALLER, 'E2E-077/plasma-panel-toggle-and-request')
 
 
 def qualified_subsets(subsets=SUBSETS, *, caller=None, product_free=False):
@@ -97,7 +98,7 @@ def qualified_subsets(subsets=SUBSETS, *, caller=None, product_free=False):
              and caller in ACTIVITY_CALLERS and not product_free)
              and not (subsets == GAME_SUBSETS and caller in GAME_CALLERS and not product_free)
              and not (subsets == RILEY_GAME_SUBSETS and caller in RILEY_GAME_CALLERS and not product_free)
-             and not (subsets == REMINDER_SUBSETS and caller == REMINDER_CALLER and not product_free)
+             and not (subsets == REMINDER_SUBSETS and caller in REMINDER_CALLERS and not product_free)
              and not (subsets == LIFECYCLE_SUBSETS
                       and ((caller == LIFECYCLE_CALLER and product_free)
                            or (caller == APP_SET_CALLER and not product_free))))):

@@ -104,6 +104,11 @@ def test_plasma_replacement_timer_recovery(record_testsuite_property):
     verify(record_testsuite_property)
 
 
+def test_plasma_panel_activation_recovery(record_testsuite_property, plasma_desktop):
+    from system_plasma_panel import verify
+    verify(record_testsuite_property, plasma_desktop)
+
+
 _plasma_expiry_focuses = os.environ.get('ONPC_PLASMA_EXPIRY_FOCUSES', '').split(',')
 
 if 'test_plasma_broker_stop' in _plasma_expiry_focuses:

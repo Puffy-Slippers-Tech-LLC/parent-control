@@ -686,6 +686,8 @@ CASES = (
                  'Refuse a changed station route, then pause a child’s time from the station on Plasma'),
     CaseIdentity(331, 'session', 'test_plasma_replacement_timer_recovery',
                  'Keep saved time and an outside timer after an interrupted Plasma sign-in, then replace it once'),
+    CaseIdentity(332, 'session', 'test_plasma_panel_activation_recovery',
+                 'Add the Plasma countdown widget once its missing panel returns'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

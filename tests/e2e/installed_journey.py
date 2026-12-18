@@ -633,10 +633,10 @@ class InstalledJourney:
             from e2e_fixture_preparation import (ACTIVITY_CALLERS, ACTIVITY_SUBSETS,
                                                   GAME_CALLERS, GAME_SUBSETS,
                                                   RILEY_GAME_CALLERS, RILEY_GAME_SUBSETS,
-                                                  REMINDER_CALLER, REMINDER_SUBSETS,
+                                                  REMINDER_CALLERS, REMINDER_SUBSETS,
                                                   SUBSETS, qualified_subsets)
             reminders = (getattr(context, 'fixture_subsets', SUBSETS) == REMINDER_SUBSETS
-                and getattr(context, 'fixture_caller', None) == REMINDER_CALLER
+                and getattr(context, 'fixture_caller', None) in REMINDER_CALLERS
                 and not getattr(context, 'product_free', False))
             activity = (getattr(context, 'fixture_subsets', SUBSETS) == ACTIVITY_SUBSETS
                 and getattr(context, 'fixture_caller', None) in ACTIVITY_CALLERS

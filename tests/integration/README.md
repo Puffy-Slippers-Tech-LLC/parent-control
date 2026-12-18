@@ -1702,6 +1702,22 @@ with daily, saved and new time counted once. Restarts and a withdrawal must
 replay nothing. Write interleavings stay in the broker's host tests. It passed
 on Kubuntu 26.04 in task 013.
 
+### Plasma widget after a failed first activation
+
+System **332** (`session::test_plasma_panel_activation_recovery`) runs in the
+session phase on Kubuntu. The child signs in to Plasma with limits off. Plasma's
+scripting interface records the default panel's widgets and removes every
+panel, and the test reads that none returns. Parent's live enable must succeed
+and daily time must start counting while the
+[panel worker](../../broker/oh_no_parent_control/plasma_panel.py) reports a
+`core.plasma-panel` layout warning. The same interface then rebuilds the panel
+with its original widgets. Without another save or grant, the worker's next
+retry must add one loaded widget just before the clock, publish a positive
+countdown through the child's own endpoint and record `core.panel-recovered`.
+After the worker's 60-second check the same widget and layout remain. Limits are
+then turned off and the child signs out. Customer panel journeys stay in the
+Kubuntu E2E histories.
+
 ### Firefox at desktop entry
 
 System **323** runs in the enforcement area on Ubuntu and Kubuntu.

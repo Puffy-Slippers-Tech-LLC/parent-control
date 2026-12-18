@@ -322,6 +322,45 @@
       ]
     },
     {
+      "id": "E2E-077",
+      "subcategory": "general",
+      "title": "The Plasma countdown follows Parent, warns the child and opens one request window",
+      "category": "customer-journey",
+      "owners": ["countdown"],
+      "requirements": ["ONPC-CORE-TIME-001", "ONPC-CORE-TIME-003", "ONPC-CORE-TIME-013", "ONPC-COMP-CHILD-001", "ONPC-COMP-CHILD-002", "ONPC-COMP-CHILD-003", "ONPC-COMP-CHILD-004", "ONPC-COMP-CHILD-005", "ONPC-COMP-CHILD-007", "ONPC-COMP-CHILD-008", "ONPC-CORE-SAVED-003", "ONPC-CORE-SAVED-005"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md#child-panel-and-request-form", "docs/SystemDesign/Frontends.md#child-reminder-preferences", "docs/TestAutomation/E2E-Building-Blocks.md", "docs/TestAutomation/Application-UI-API.md#child-panel"],
+      "components": ["parent", "child", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM with its stock Plasma panel and clock, and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Riley signs in. Jamie, on another desktop, turns on Riley's limit with sixty minutes, reads the KDE Plasma notice and an App Limits rule, turns the limit off and, after Riley signs in again, back on; Riley's panel is read after each save."},
+          {"id": "step-2", "operation": "ui", "description": "Riley reads the countdown and its tooltip, locks and switches away and returns, moves the widget, opens its menu, dismisses it from another control and saves the final-minute animation choice."},
+          {"id": "step-3", "operation": "ui", "description": "Riley opens the request window from the panel, clicks the panel again while it is open and cancels. Riley opens it again and Jamie approves ten minutes with soft apps in KDE's password prompt; the countdown follows the game time and then usable time."},
+          {"id": "step-4", "operation": "ui", "description": "Riley saves a five-minute warning and crosses it in two ten-minute game-time intervals with the same full-screen activity, with the full-screen preference on and then off."},
+          {"id": "step-5", "operation": "ui", "description": "With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-5", "description": "Turning the limit on adds one working countdown just before the clock in Riley's live panel; Parent names KDE Plasma and the sign-in screen. Turning it off removes the countdown and the time limit, clears the grant and keeps sixty minutes and the app rule; a fresh sign-in has no countdown. Turning it on again adds one countdown and keeps the other widgets in order. The countdown and tooltip match usable time, hide while locked or away, keep a moved place and keep the animation choice after sign-in. One request window opens focused and full screen and stays the only one on a second click; Cancel and an approval each refresh the countdown, which follows game time and then usable time. The saved warning appears once in each interval, above the full-screen activity without taking its input when the preference is on, and only after leaving full screen when it is off. Pause timer's warning can be cancelled; confirming it signs Riley out to SDDM with daily time stopped and the grant and game time saved, and the next sign-in starts them once."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 9000,
+      "matrix": {"dimensions": {"panel": ["live-toggle"]}, "full_combinations": [], "rationale": "One continuous Kubuntu history with a healthy widget: live on/off/on saves, countdown and tooltip readings, one request window with repeated panel activation and a KDE Polkit approval, the child's own warning with the full-screen preference on and off, and Pause timer from the overlay. The failed first activation is system case 332; journeys without a working widget belong to task 022."},
+      "variants": [
+        {"coverage_id": 289, "id": "plasma-panel-toggle-and-request", "owner": "countdown", "parameters": {"panel": "live-toggle"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/plasma_panel_toggle.py", "test_id": "plasma-panel-toggle-and-request"}}
+      ]
+    },
+    {
       "id": "E2E-066",
       "subcategory": "general",
       "title": "Save a running grant at the kiosk and use it later",

@@ -108,6 +108,326 @@ BINDINGS['child-plasma-panels-absent'] = ('child', 'plasma-panels-absent')
 # KWin keeps it for the request station to apply.
 BINDINGS['child-plasma-display-layout'] = ('child', 'plasma-display-layout')
 LABELS['plasma-display-layout'] = 'Saving a different Plasma screen resolution and scale'
+# The child's connected panel holding the clock, its widget IDs in order and
+# the countdown's place: once one loaded countdown is there, once none is left
+# on any panel, or after moving the countdown to the panel's first place and
+# the product's next panel check, observed on the child's bus, has finished.
+PLASMA_PANEL_ACTIONS = ('plasma-panel-countdown', 'plasma-panel-plain', 'plasma-countdown-move')
+for _action in PLASMA_PANEL_ACTIONS:
+    BINDINGS['child-' + _action] = ('child', _action)
+LABELS['plasma-panel-countdown'] = 'Reading one countdown in the child’s Plasma panel and its neighbours'
+LABELS['plasma-panel-plain'] = 'Reading the child’s Plasma panel without a countdown'
+LABELS['plasma-countdown-move'] = ('Moving the countdown to the start of the child’s Plasma panel '
+                                   'and reading it after Plasma’s next check')
+# Native observations of the child's Plasma desktop, run as the child (see
+# PLASMA_WINDOWS_SCRIPT): turn on Qt accessibility for apps started later;
+# read the one request window, focused and fullscreen on the panel's output
+# in the current activity and desktop; press the panel's countdown again
+# while it is open, observing the fresh activation token delivered to it;
+# open the countdown menu through the panel API and close it by pressing the
+# stock clock, leaving no request window.
+PLASMA_WINDOW_ACTIONS = ('plasma-accessibility', 'plasma-request-window', 'plasma-request-again',
+                         'plasma-countdown-menu')
+for _action in PLASMA_WINDOW_ACTIONS:
+    BINDINGS['child-' + _action] = ('child', _action)
+LABELS['plasma-accessibility'] = 'Turning on Qt accessibility for the child’s next Plasma sign-in'
+LABELS['plasma-request-window'] = 'Reading the request window in KWin: one, focused and fullscreen'
+LABELS['plasma-request-again'] = 'Pressing the panel countdown again while the request window is open'
+LABELS['plasma-countdown-menu'] = 'Opening the countdown menu and closing it from the panel clock'
+# Every external name below is stock Plasma 6 (KWin scripting, plasmashell's
+# accessibility tree and the English Digital Clock); the product publishes
+# `child-request-button` as its Qt object name.
+PLASMA_WINDOWS_SCRIPT = r'''
+import hashlib, json, os, queue, re, subprocess, sys, threading, time
+import gi
+gi.require_version('Atspi', '2.0')
+from gi.repository import Atspi, Gio, GLib
+
+REQUEST = 'com.puffyslippers.OhNoParentControl.ChildRequest'
+OBSERVER = 'com.puffyslippers.OhNoParentControl.Test.Windows'
+PATH = '/com/puffyslippers/OhNoParentControl/Test/Windows'
+# A layer-shell surface in the "notification" scope is a notification window;
+# stackingOrder grows towards the top.
+JS = """
+%s
+const report = workspace.windowList().map(w => ({cls: w.resourceClass, pid: w.pid, id: String(w.internalId),
+  active: w === workspace.activeWindow, fullscreen: w.fullScreen, output: w.output ? w.output.name : null,
+  normal: w.normalWindow, dock: w.dock, popup: w.popupWindow, transient: w.transient,
+  minimized: w.minimized, activities: w.activities, desktops: (w.desktops || []).map(d => d.id),
+  notification: w.notification || w.criticalNotification, stacking: w.stackingOrder}));
+callDBus('%s', '%s', '%s', 'Report', JSON.stringify({windows: report, activity: workspace.currentActivity,
+  desktop: workspace.currentDesktop ? workspace.currentDesktop.id : null,
+  output: workspace.activeScreen ? workspace.activeScreen.name : null}));
+"""
+action, deadline = sys.argv[1], time.monotonic() + int(sys.argv[2])
+# plasma-leave-fullscreen: the one window, by KWin's internal ID, leaves fullscreen first.
+LEAVE = ("workspace.windowList().filter(w => String(w.internalId) === %s).forEach(w => { w.fullScreen = false; });"
+         % json.dumps(sys.argv[3]) if action == 'plasma-leave-fullscreen' else '')
+JS = JS % (LEAVE, OBSERVER, PATH, OBSERVER)
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+loop = GLib.MainLoop()
+reports = []
+
+
+class Refused(Exception):
+    pass
+
+
+def require(value, code):
+    if not value:
+        raise Refused(code)
+
+
+def call(name, path, interface, method, arguments, signature):
+    return bus.call_sync(name, path, interface, method, arguments, GLib.VariantType.new(signature),
+                         Gio.DBusCallFlags.NONE, 10000, None).unpack()
+
+
+def owner(name):
+    return call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetNameOwner',
+                GLib.Variant('(s)', (name,)), '(s)')[0]
+
+
+def wait(read, code):
+    while (value := read()) is None:
+        require(time.monotonic() < deadline, code)
+        time.sleep(.5)
+    return value
+
+
+def kwin():
+    """One windowList snapshot, reported by a one-off KWin script to this process only."""
+    reports.clear()
+    name = 'onpc-windows-%d' % os.getpid()
+    script = os.path.join(os.environ['XDG_RUNTIME_DIR'], name + '.js')
+    with open(script, 'w') as handle:
+        handle.write(JS)
+    try:
+        number = call('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting', 'loadScript',
+                      GLib.Variant('(ss)', (script, name)), '(i)')[0]
+        require(number >= 0, 'plasma-windows-script')
+        call('org.kde.KWin', '/Scripting/Script%d' % number, 'org.kde.kwin.Script', 'run', None, '()')
+        timer = GLib.timeout_add(max(1, int((deadline - time.monotonic()) * 1000)), loop.quit)
+        loop.run()
+        if reports:
+            GLib.source_remove(timer)
+    finally:
+        call('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting', 'unloadScript',
+             GLib.Variant('(s)', (name,)), '(b)')
+        os.unlink(script)
+    require(reports, 'plasma-windows-timeout')
+    return json.loads(reports[0])
+
+
+def reported(connection, sender, path, interface, method, parameters, invocation):
+    # Only KWin's own connection may report.
+    if sender == owner('org.kde.KWin'):
+        reports.append(parameters.unpack()[0])
+        loop.quit()
+    invocation.return_value(None)
+
+
+def started(pid):
+    return open('/proc/%d/stat' % pid).read().rsplit(') ', 1)[1].split()[19]
+
+
+def requests(state):
+    return [window for window in state['windows'] if window['cls'] == REQUEST
+            and window['normal'] and not window['transient']]
+
+
+def bound(state):
+    """The one request window, focused and fullscreen on the panel's output in this activity and desktop."""
+    windows = requests(state)
+    require(len(windows) <= 1, 'plasma-request-windows')
+    panels = {window['output'] for window in state['windows'] if window['dock'] and window['cls'] == 'plasmashell'}
+    require(len(panels) == 1, 'plasma-panel-output')
+    if not windows:
+        return None
+    window = windows[0]
+    if not (window['active'] and window['fullscreen'] and not window['minimized']):
+        return None
+    require(window['output'] == state['output'] == next(iter(panels))
+            and window['activities'] == [state['activity']] and window['desktops'] == [state['desktop']],
+            'plasma-request-binding')
+    identity = [open('/proc/sys/kernel/random/boot_id').read(), os.getuid(), window['id'],
+                window['pid'], started(window['pid'])]
+    return {'window': hashlib.sha256(json.dumps(identity).encode()).hexdigest(), 'output': window['output'],
+            'focused': True, 'fullscreen': True, 'activity_bound': True}
+
+
+def shell_panel():
+    """plasmashell's panel windows on this account's accessibility bus."""
+    desktop = Atspi.get_desktop(0)
+    shells = []
+    for index in range(desktop.get_child_count()):
+        application = desktop.get_child_at_index(index)
+        if application is None or application.get_name() != 'plasmashell':
+            continue
+        pid = application.get_process_id()
+        status = open('/proc/%d/status' % pid).read()
+        if re.search(r'^Uid:\s+%d\s' % os.getuid(), status, re.M) and open('/proc/%d/comm' % pid).read() == 'plasmashell\n':
+            shells.append(application)
+    require(len(shells) == 1, 'plasma-shell-accessibility')
+    return [child for index in range(shells[0].get_child_count())
+            if (child := shells[0].get_child_at_index(index)) is not None
+            and child.get_accessible_id() == 'QApplication.PanelView']
+
+
+def find(match):
+    found = []
+
+    def walk(node, depth):
+        for index in range(node.get_child_count() if depth < 32 else 0):
+            child = node.get_child_at_index(index)
+            if child is not None:
+                if match(child):
+                    found.append(child)
+                walk(child, depth + 1)
+    for panel in shell_panel():
+        walk(panel, 0)
+    require(len(found) == 1, 'plasma-panel-control')
+    states = found[0].get_state_set()
+    require(all(states.contains(getattr(Atspi.StateType, name)) for name in ('SHOWING', 'ENABLED', 'SENSITIVE')),
+            'plasma-panel-control-state')
+    return found[0]
+
+
+def press(node):
+    action = node.get_action_iface()
+    require(action is not None, 'plasma-panel-action')
+    names = [Atspi.Action.get_action_name(action, index) for index in range(Atspi.Action.get_n_actions(action))]
+    if 'Press' not in names:
+        print('plasma-panel-actions:', json.dumps(names), file=sys.stderr, flush=True)
+    # Qt can list a control's press twice, as its own action and as its
+    # role's; both perform the same one press.
+    require('Press' in names and Atspi.Action.do_action(action, names.index('Press')), 'plasma-panel-press')
+
+
+def countdown():
+    return find(lambda node: (node.get_accessible_id() or '').endswith('.child-request-button'))
+
+
+def clock():
+    return find(lambda node: node.get_accessible_id() == 'QApplication.PanelView.expandApplet'
+                and node.get_name() == 'Digital Clock')
+
+
+def activation():
+    """Press the countdown once and read the one activation it delivers to the open window."""
+    before = wait(lambda: bound(kwin()), 'plasma-request-window')
+    button = countdown()
+    monitor = subprocess.Popen(['/usr/bin/dbus-monitor', '--session',
+                                "type='method_call',interface='org.gtk.Application'"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    lines = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(line.rstrip('\n')) for line in monitor.stdout], daemon=True).start()
+    header = re.compile(r'method call time=\S+ sender=\S+ -> destination=(\S+) serial=\d+ path=\S+; '
+                        r'interface=org\.gtk\.Application; member=(\w+)$')
+
+    def line():
+        remaining = deadline - time.monotonic()
+        require(remaining > 0 and monitor.poll() is None, 'plasma-activation-timeout')
+        try:
+            return lines.get(timeout=min(remaining, 1))
+        except queue.Empty:
+            return None
+    try:
+        # dbus-monitor loses its own name once it is monitoring.
+        while (text := line()) is None or 'member=NameLost' not in text:
+            pass
+        destinations = {REQUEST, owner(REQUEST)}
+        press(button)
+        calls, current, token = [], None, None
+        settled = None
+        while settled is None:
+            text = line()
+            if text is not None:
+                match = header.match(text)
+                if match:
+                    current = match.groups() if match[1] in destinations else None
+                    if current:
+                        calls.append(current)
+                    token = None
+                elif current and text.strip() == 'string "activation-token"':
+                    token = ''
+                elif current and token == '' and (value := re.search(r'variant\s+string "([^"]+)"', text)):
+                    current = (*current, hashlib.sha256(value[1].encode()).hexdigest())
+                    calls[-1] = current
+                    token = None
+            if any(len(item) == 3 for item in calls):
+                settled = bound(kwin())
+        require(len(calls) == 1 and calls[0][1] == 'CommandLine' and len(calls[0]) == 3, 'plasma-activation-count')
+        require(settled == before and owner(REQUEST) in destinations, 'plasma-request-replaced')
+        return {**settled, 'token_sha256': calls[0][2], 'activations': 1}
+    finally:
+        monitor.kill()
+        monitor.wait()
+
+
+def menu():
+    """Open the countdown menu, then close it by pressing the clock, never opening a request."""
+    def shell_windows(state, popup):
+        return [window['id'] for window in state['windows'] if window['cls'] in ('plasmashell', 'org.kde.plasmashell')
+                and not window['dock'] and window['popup'] is popup and (popup or window['cls'] == 'org.kde.plasmashell')]
+    before = kwin()
+    require(not requests(before) and not shell_windows(before, True) and not shell_windows(before, False),
+            'plasma-menu-start')
+    call('com.puffyslippers.OhNoParentControl.ChildUI', '/com/puffyslippers/OhNoParentControl/ApplicationUI',
+         'com.puffyslippers.OhNoParentControl.ApplicationUI1', 'Call',
+         GLib.Variant('(ssss)', ('child-screen-time-indicator', 'child-countdown-menu', 'activate', '{}')), '(s)')
+    wait(lambda: True if len(shell_windows(kwin(), True)) == 1 else None, 'plasma-menu-shown')
+    target = clock()
+    press(target)
+
+    def dismissed():
+        state = kwin()
+        require(not requests(state), 'plasma-menu-request')
+        return True if not shell_windows(state, True) and len(shell_windows(state, False)) == 1 else None
+    wait(dismissed, 'plasma-menu-dismissed')
+    press(target)
+
+    def closed():
+        state = kwin()
+        require(not requests(state) and not shell_windows(state, True), 'plasma-menu-request')
+        return True if not shell_windows(state, False) else None
+    wait(closed, 'plasma-calendar-closed')
+    return {'menu_shown': True, 'dismissed': True, 'request_closed': True}
+
+
+def accessibility():
+    status = ('org.a11y.Bus', '/org/a11y/bus', 'org.freedesktop.DBus.Properties')
+    call(*status, 'Set', GLib.Variant('(ssv)', ('org.a11y.Status', 'IsEnabled', GLib.Variant('b', True))), '()')
+    require(call(*status, 'Get', GLib.Variant('(ss)', ('org.a11y.Status', 'IsEnabled')), '(v)')[0] is True,
+            'plasma-accessibility')
+    return {'accessibility': True}
+
+
+try:
+    if action == 'plasma-accessibility':
+        result = accessibility()
+    else:
+        info = Gio.DBusNodeInfo.new_for_xml("<node><interface name='%s'><method name='Report'>"
+                                            "<arg type='s' direction='in'/></method></interface></node>" % OBSERVER)
+        bus.register_object(PATH, info.interfaces[0], reported, None, None)
+        require(call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'RequestName',
+                     GLib.Variant('(su)', (OBSERVER, 4)), '(u)')[0] == 1, 'plasma-windows-observer')
+        Atspi.init()
+        result = {'plasma-request-window': lambda: wait(lambda: bound(kwin()), 'plasma-request-window'),
+                  'plasma-request-again': activation, 'plasma-countdown-menu': menu,
+                  # Raw KWin state for the reminder observer in accessible_ui.
+                  'plasma-windows-state': kwin, 'plasma-leave-fullscreen': kwin}[action]()
+except Refused as error:
+    result = {'refused': str(error)}
+print(json.dumps(result))
+'''
+PLASMA_COUNTDOWN = 'com.puffyslippers.ohnoParentControl'
+PLASMA_CLOCK = 'org.kde.plasma.digitalclock'
+PLASMA_LAYOUT_SCRIPT = ('print(JSON.stringify(panels().map(function (panel) { return {id: panel.id, '
+                        'screen: panel.screen, widgets: panel.widgets().map(function (widget) { '
+                        'return [widget.index, widget.id, widget.type, !!widget.version]; })}; })))')
+PLASMA_MOVE_SCRIPT = (f"panels().forEach(function (panel) {{ panel.widgets('{PLASMA_COUNTDOWN}')"
+                      ".forEach(function (widget) { widget.index = 0; }); })")
 LABELS['plasma-panels-remove'] = 'Removing the child’s Plasma panels'
 LABELS['plasma-panels-absent'] = 'Reading that the child’s Plasma panels stay removed'
 LABELS['plasma-logout'] = 'Signing out of the Plasma desktop'
@@ -130,7 +450,7 @@ TRANSITION_ACTIONS = frozenset(('switch-user', 'lock', 'return-greeter', 'prepar
                                'plasma-logout-retained', 'plasma-return-greeter', 'plasma-expiry-lock',
                                'plasma-retained-desktop', 'plasma-lock',
                                'plasma-panels-remove', 'plasma-panels-absent', 'plasma-display-layout',
-                               'enter-locked', 'enter-locked-from-parent',
+                               *PLASMA_PANEL_ACTIONS, *PLASMA_WINDOW_ACTIONS, 'enter-locked', 'enter-locked-from-parent',
                                'overview-open', 'overview-close', 'desktop-identity'))
 # GNOME can wait over a minute for a session client to finish. Leave room for
 # that shutdown and a slow guest; this polls the result without repeating input.
@@ -194,9 +514,9 @@ def package_path(binding='current'):
 def installed_package_version(name):
     """Bound public package metadata, with distro package-name translation."""
     require(name in ('oh-no-parent-control', 'gdm3', 'gnome-shell', 'mate-polkit',
-                     'nautilus', 'libgtk-4-1', 'gnome-text-editor', 'gcr'), 'package-name')
+                     'nautilus', 'libgtk-4-1', 'gnome-text-editor', 'gcr', 'polkit-kde-agent-1'), 'package-name')
     if package_format() == 'rpm':
-        name = {'gdm3': 'gdm', 'libgtk-4-1': 'gtk4', 'gcr': 'gcr3'}.get(name, name)
+        name = {'gdm3': 'gdm', 'libgtk-4-1': 'gtk4', 'gcr': 'gcr3', 'polkit-kde-agent-1': 'polkit-kde'}.get(name, name)
         argv = ['/usr/bin/rpm', '-q', '--queryformat', '%{EPOCHNUM}:%{VERSION}-%{RELEASE}', name]
     else:
         argv = ['/usr/bin/dpkg-query', '--show', '--showformat=${Version}', name]
@@ -572,6 +892,132 @@ def plasma_panels(uid, *, remove=False):
     require(count() == 0, 'plasma-panels-present')
     require(source_identity(sessions(deadline=deadline), uid) == source, 'plasma-source-changed')
     return {'panels': 0}
+
+
+def plasma_panel_layout(uid, action):
+    """Wait for the declared countdown state in the panel holding the clock, after any move.
+
+    Right after sign-in Plasma briefly reports its panel on no screen; a read
+    waits for one connected panel with the clock. Positions follow widget order.
+    """
+    require(action in PLASMA_PANEL_ACTIONS, 'plasma-panel-action')
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
+    account = pwd.getpwuid(uid)
+    identity = {'env': environment(account), 'user': uid, 'group': account.pw_gid,
+                'extra_groups': os.getgrouplist(account.pw_name, account.pw_gid)}
+
+    def script(text):
+        return plasma_bus_call('org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.evaluateScript',
+                               text, deadline=deadline, **identity)
+
+    def read():
+        printed = re.fullmatch(r"\('(\[.*\])(?:\\n)?',\)", script(PLASMA_LAYOUT_SCRIPT))
+        require(printed is not None, 'plasma-script')
+        panels = json.loads(printed[1])
+        clocks = [panel for panel in panels if panel['screen'] >= 0
+                  and any(widget[2] == PLASMA_CLOCK for widget in panel['widgets'])]
+        if len(clocks) != 1:
+            return None
+        widgets = sorted(clocks[0]['widgets'])
+        countdowns = [place for place, widget in enumerate(widgets) if widget[2] == PLASMA_COUNTDOWN]
+        # Never more than one countdown, on any panel, and never one that failed to load.
+        require(len(countdowns) == sum(widget[2] == PLASMA_COUNTDOWN for panel in panels
+                                       for widget in panel['widgets']) <= 1
+                and all(widgets[place][3] for place in countdowns), 'plasma-countdown-instances')
+        return {'panel': clocks[0]['id'], 'widgets': [widget[1] for widget in widgets],
+                'countdown': countdowns[0] if countdowns else None,
+                'clock': [widget[2] for widget in widgets].index(PLASMA_CLOCK)}
+
+    def wait(expected):
+        while (layout := read()) is None or not expected(layout['countdown']):
+            require(time.monotonic() < deadline, 'plasma-panel-state')
+            time.sleep(.5)
+        return layout
+
+    if action == 'plasma-countdown-move':
+        require(wait(lambda place: place is not None)['countdown'] != 0, 'plasma-countdown-first')
+        script(PLASMA_MOVE_SCRIPT)
+        wait(lambda place: place == 0)
+        plasma_verification(identity, deadline)
+    layout = wait({'plasma-panel-countdown': lambda place: place is not None,
+                   'plasma-panel-plain': lambda place: place is None,
+                   'plasma-countdown-move': lambda place: place == 0}[action])
+    require(source_identity(sessions(deadline=deadline), uid) == source, 'plasma-source-changed')
+    return layout
+
+
+def plasma_verification(identity, deadline):
+    """Wait for the product's next panel script on the child's bus and its successful reply.
+
+    Only the product's script prints `onpc-panel-ready`; this module's reads do
+    not, and none runs while the monitor does. Plasma answers the script after
+    any change it makes to the panel.
+    """
+    import queue
+    import threading
+    call_header = re.compile(r'method call time=\S+ sender=(\S+) -> destination=\S+ serial=(\d+) '
+                             r'path=/PlasmaShell; interface=org\.kde\.PlasmaShell; member=evaluateScript')
+    reply_header = re.compile(r'(method return|error) time=\S+ sender=\S+ -> destination=(\S+) '
+                              r'(?:serial=\d+|error_name=\S+) reply_serial=(\d+)')
+    monitor = subprocess.Popen(
+        ['/usr/bin/dbus-monitor', '--session',
+         "type='method_call',interface='org.kde.PlasmaShell',member='evaluateScript'",
+         "type='method_return'", "type='error'"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **identity)
+    lines = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(line) for line in monitor.stdout], daemon=True).start()
+    try:
+        header, body, product = None, [], None
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0 and monitor.poll() is None, 'plasma-verification-timeout')
+            try:
+                line = lines.get(timeout=min(remaining, 1))
+            except queue.Empty:
+                continue
+            if line[:1].isspace():
+                body.append(line)
+                continue
+            if header is not None and product is None and 'onpc-panel-ready' in ''.join(body):
+                product = header.groups()
+            header, body = call_header.match(line), []
+            reply = reply_header.match(line)
+            if product is not None and reply is not None and reply.groups()[1:] == product:
+                require(reply[1] == 'method return', 'plasma-verification-error')
+                return
+    finally:
+        monitor.kill()
+        monitor.wait()
+
+
+def plasma_windows(uid, action):
+    """Run one native window observation as the child on its unlocked Plasma desktop."""
+    require(action in PLASMA_WINDOW_ACTIONS, 'plasma-window-action')
+    deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
+    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
+    account = pwd.getpwuid(uid)
+    observed = subprocess.run(
+        ['/usr/bin/python3', '-I', '-c', PLASMA_WINDOWS_SCRIPT, action, str(int(deadline - time.monotonic()))],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TRANSITION_WAIT_SECONDS + 30,
+        env=environment(account), user=uid, group=account.pw_gid,
+        extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
+    lines = observed.stdout.splitlines()
+    try:
+        result = json.loads(lines[-1])
+    except (IndexError, ValueError):
+        print(observed.stderr[-4000:], file=sys.stderr, flush=True)
+        raise SessionError('session:plasma-windows-failed') from None
+    refused = result.get('refused') if type(result) is dict else None
+    if refused is not None:
+        print(observed.stderr[-4000:], file=sys.stderr, flush=True)
+    require(refused is None or re.fullmatch('[a-z-]{1,48}', refused), 'plasma-windows-failed')
+    require(refused is None, refused or '')
+    require(observed.returncode == 0, 'plasma-windows-failed')
+    require(source_identity(sessions(deadline=deadline), uid) == source, 'plasma-source-changed')
+    return result
 
 
 def plasma_display_layout(uid):
@@ -1246,6 +1692,12 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
     if action == 'plasma-display-layout':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_display_layout(account.pw_uid)}
+    if action in PLASMA_PANEL_ACTIONS:
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                **plasma_panel_layout(account.pw_uid, action)}
+    if action in PLASMA_WINDOW_ACTIONS:
+        return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                **plasma_windows(account.pw_uid, action)}
     if action == 'plasma-retained-desktop':
         # The same session returns unlocked; plasma_entry refuses any other one.
         marker = Path(RETAINED_PLASMA.format(uid=account.pw_uid))
@@ -1443,6 +1895,38 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
                 and layout['scale'] == 2 and result == {'operation': binding, 'outcome': 'passed',
                                                         'interface': 'system session', 'layout': layout},
                 'plasma-display-response')
+        return result
+    if action in PLASMA_WINDOW_ACTIONS:
+        base = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
+        if action == 'plasma-accessibility':
+            expected = {**base, 'accessibility': True}
+        elif action == 'plasma-countdown-menu':
+            expected = {**base, 'menu_shown': True, 'dismissed': True, 'request_closed': True}
+        else:
+            window, output, token = (result.get(key) if type(result) is dict else None
+                                     for key in ('window', 'output', 'token_sha256'))
+            require(type(window) is str and re.fullmatch('[0-9a-f]{64}', window)
+                    and type(output) is str and re.fullmatch('[A-Za-z0-9-]{1,32}', output),
+                    'plasma-window-response')
+            expected = {**base, 'window': window, 'output': output, 'focused': True, 'fullscreen': True,
+                        'activity_bound': True}
+            if action == 'plasma-request-again':
+                require(type(token) is str and re.fullmatch('[0-9a-f]{64}', token), 'plasma-window-response')
+                expected.update(token_sha256=token, activations=1)
+        require(result == expected, 'plasma-window-response')
+        return result
+    if action in PLASMA_PANEL_ACTIONS:
+        panel, widgets, place, clock = (result.get(key) if type(result) is dict else None
+                                        for key in ('panel', 'widgets', 'countdown', 'clock'))
+        require(type(widgets) is list and 0 < len(widgets) <= 64 and len(set(widgets)) == len(widgets)
+                and all(type(widget) is int and widget >= 0 for widget in widgets)
+                and type(panel) is int and type(clock) is int and 0 <= clock < len(widgets)
+                and (place is None if action == 'plasma-panel-plain' else type(place) is int
+                     and 0 <= place < len(widgets) and place != clock)
+                and (action != 'plasma-countdown-move' or place == 0)
+                and result == {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
+                               'panel': panel, 'widgets': widgets, 'countdown': place, 'clock': clock},
+                'plasma-panel-response')
         return result
     if selection:
         expected = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}

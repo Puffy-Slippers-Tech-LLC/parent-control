@@ -35,6 +35,8 @@ Window {
     }
     RowLayout {
         id: card
+        // Public automation ID, as in main.qml.
+        objectName: "child-time-notification"
         anchors { fill: parent; margins: 18 }
         spacing: 11
         LayoutMirroring.enabled: popup.reminder.rtl === true

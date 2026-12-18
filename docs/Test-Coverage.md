@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 128 | 117 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 152 | 11 | 11 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7518** | **280** | **128** | **124** | **265** | **272** | **272** |  |
+| Installed system | — | 128 | 118 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 152 | 12 | 12 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7518** | **280** | **130** | **125** | **265** | **272** | **272** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,9 +28,9 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">160</span>/<span style="color: gray">43</span>/203 |
+| customer-journey | <span style="color: green">161</span>/<span style="color: gray">43</span>/204 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">160</span>/<span style="color: gray">44</span>/204** |
+| **Total** | **<span style="color: green">161</span>/<span style="color: gray">44</span>/205** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -200,6 +200,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [286](#scenario-286) | The request station opens from SDDM with the child's screen layout | `E2E-075/kubuntu-station-entry-and-layout` | ready |
 | [287](#scenario-287) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: retained work) | `E2E-076/plasma-expiry-station-retained-work` | ready |
 | [288](#scenario-288) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: saved time) | `E2E-076/plasma-station-pause-and-saved-time` | ready |
+| [289](#scenario-289) | The Plasma countdown follows Parent, warns the child and opens one request window | `E2E-077/plasma-panel-toggle-and-request` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -2547,6 +2548,22 @@ Variant: return: saved time
 - Jordan returns, submits the draft again in the same work window and signs out. Jamie signs in and reads Riley's time, then locks. At the station Riley's Approved time is read, an approval of twenty minutes is cancelled at the password prompt and Approved time is read again; then twenty minutes are approved. Or at the station Riley's running time is read twice, Pause timer is used and Approved time is read again.
 - Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
 - Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at SDDM, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
+
+### Scenario 289
+
+**The Plasma countdown follows Parent, warns the child and opens one request window**
+
+Case: `E2E-077/plasma-panel-toggle-and-request` · Category: customer-journey · Status: **ready**
+
+Variant: panel: live toggle
+
+**Steps:**
+
+- Riley signs in. Jamie, on another desktop, turns on Riley's limit with sixty minutes, reads the KDE Plasma notice and an App Limits rule, turns the limit off and, after Riley signs in again, back on; Riley's panel is read after each save.
+- Riley reads the countdown and its tooltip, locks and switches away and returns, moves the widget, opens its menu, dismisses it from another control and saves the final-minute animation choice.
+- Riley opens the request window from the panel, clicks the panel again while it is open and cancels. Riley opens it again and Jamie approves ten minutes with soft apps in KDE's password prompt; the countdown follows the game time and then usable time.
+- Riley saves a five-minute warning and crosses it in two ten-minute game-time intervals with the same full-screen activity, with the full-screen preference on and then off.
+- With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again.
 
 <div style="color: gray">
 

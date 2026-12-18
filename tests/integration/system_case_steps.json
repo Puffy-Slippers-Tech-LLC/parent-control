@@ -2746,5 +2746,15 @@
       "Restart the broker, withdraw the time and restart it again."
     ],
     "expected": "Recovery keeps the outside timer and exactly the saved and soft-app seconds, and the broker's temporary full-day settings keep limits on while the timer waits. Before it starts the timer adds no time; once running it counts as a deadline with no fixed credit, and the configured limit with the independent schedule replaces the temporary settings. The prompt names the replaced end and the soft-app time left. Cancelling changes nothing. The approval replaces the deadline with daily, saved and new time counted once, keeps the configured mode, cap and schedule, and neither restart nor the withdrawal brings back earlier time."
+  },
+  "332": {
+    "summary": "Turn limits on while a child's Plasma desktop has no panel, then bring the panel back.",
+    "steps": [
+      "Sign the child in to Plasma with limits off, record the panel's widgets and remove every panel through Plasma's scripting interface.",
+      "Turn on the child's limit with sixty minutes as the parent and wait for the panel service's report.",
+      "Rebuild the original panel in the same desktop and wait for the countdown widget.",
+      "Wait for the panel service to check the widget again, then turn limits off and sign out."
+    ],
+    "expected": "Turning limits on succeeds and daily time starts counting while the widget cannot be added, and the broker reports the missing panel with a layout warning. Once the panel returns, the next retry adds one working countdown just before the clock with the original widgets around it, records the recovery and keeps that same widget after its next check, with no further save or grant."
   }
 }

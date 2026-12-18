@@ -1422,6 +1422,7 @@ sub shell_approve {
                 && $exit eq 'automatic'
             || onpc_password::game_permission_request($journey, 'overlay') && $exit eq 'automatic'
             || onpc_password::saved_time_daily_request($journey) && $exit eq 'automatic'
+            || onpc_password::plasma_panel_request($journey) && $exit eq 'automatic'
             || onpc_password::minecraft_access_request($journey) && $exit eq 'automatic'
             || onpc_password::lunar_access_request($journey) && $exit eq 'automatic'
             || ($journey->{prefix} // '') =~ /\Adelayed-approval-(?:first|second)\z/

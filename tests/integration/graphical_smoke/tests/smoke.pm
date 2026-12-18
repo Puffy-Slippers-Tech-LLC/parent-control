@@ -24,6 +24,7 @@ use onpc_lifecycle ();
 use onpc_plasma_lifecycle ();
 use onpc_plasma_expiry_station ();
 use onpc_plasma_station_saved_time ();
+use onpc_plasma_panel ();
 use onpc_kiosk_entry ();
 use onpc_public_desktop_selection ();
 use onpc_station_shortcuts ();
@@ -257,6 +258,14 @@ sub run {
         exchange('setup-detached', undef);
         onpc_plasma_station_saved_time::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
             $ready->{kiosk_request});
+        return;
+    }
+    # E2E-077 on Kubuntu (plasma_panel_toggle.py).
+    if ($ready->{kubuntu_plasma_panel} || $ready->{kubuntu_plasma_panel_toggle}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_plasma_panel::run($ready->{kubuntu_plasma_panel_toggle} ? 1 : 0, \&exchange, $ready->{invocations},
+            $ready->{challenge_bindings}, $ready->{kiosk_request});
         return;
     }
     if ($ready->{ubuntu_greeter_sign_in}) {

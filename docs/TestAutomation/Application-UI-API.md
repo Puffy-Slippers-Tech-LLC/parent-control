@@ -364,6 +364,12 @@ DOM selectors, supply HTML or bypass attachment/submission validation. It uses
 | `child-countdown-menu` | Open the ordinary context menu |
 | `child-countdown-animation-toggle` | Boolean get/set or toggle; same preference handler updates the actual menu control even without opening its popup |
 
+The Plasma widget also sets `child-request-button`, `child-countdown-menu`,
+`child-countdown-animation-toggle` and, on its reminder card,
+`child-time-notification` as Qt object names. Qt accessibility publishes each
+one as the last part of the control's accessible ID, so native observers can
+find the actual control when Qt accessibility was on at sign-in.
+
 Panel input refuses while locked, on the greeter, logically hidden within the
 product's own indicator, detached, or while a request is active. Shell hiding
 the surrounding panel during fullscreen play does not change logical availability.

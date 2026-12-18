@@ -761,7 +761,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
          parent_input=False, parent_standard_input=False, parent_about=False,
          parent_access=False, desktop_session_logout=False, desktop_session_switch=False,
          gdm_navigation=False, gdm_recipient=False, gdm_product_free=False,
-         sddm_sign_in=False,
+         sddm_sign_in=False, fedora_plasma_return=False,
          kiosk_entry=False, request_exit=False, parent_toggle=False,
          fresh_desktop=None, shell_search_results=False, parent_search_launch=False,
          shell_search=False, parent_terminal_provider=False,
@@ -1796,7 +1796,10 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
         targets = fixture_targets()
         require(selected().name in targets, 'fixtures:serial-target-not-qualified')
         fixture_selection = validate_input(fixture_selection, target=targets[selected().name])
-    if product_free_entry or gdm_product_free:
+    if fedora_plasma_return:
+        require(assets is None and provision_credentials and not any((serial, install, vt6_auth,
+                vt6_prompt, fixture_selection, sddm_sign_in)), 'smoke:plasma-return-prerequisites')
+    if product_free_entry or gdm_product_free or fedora_plasma_return:
         from vm_config import selected, fixture_targets
         require(selected().name in fixture_targets(),
                 'fixtures:e2e-product-free-target-not-qualified')
@@ -1867,6 +1870,8 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                                    sddm_sign_in, 'installed-sddm-sign-in-qualification')
         if gdm_product_free:
             result['scope'] = 'product-free-gdm-qualification'
+        if fedora_plasma_return:
+            result['scope'] = 'product-free-fedora-plasma-return'
         if fresh_desktop is not None:
             result['scope'] = 'fresh-' + fresh_desktop + '-desktop-qualification'
         if synthetic_files:
@@ -2945,6 +2950,10 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                 if real_interval:
                     from parent_setup_qualification import RealIntervalQualification
                     qualification_class = RealIntervalQualification
+                if fedora_plasma_return:
+                    from fedora_plasma_return import FedoraPlasmaReturn
+                    require(qualification_class is GdmCredentialQualification, 'smoke:plasma-return-branch')
+                    qualification_class = FedoraPlasmaReturn
                 qualification = qualification_class(directory, commands, ledger, collector, result, host_before,
                                               staged, credentials, serial, install, install_refusal, vt6_prompt,
                                               vt6_auth)

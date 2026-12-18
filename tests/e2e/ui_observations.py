@@ -974,6 +974,10 @@ OPERATION_LABELS.update({
 })
 OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its intended input'
                          for operation in accessible_ui.SDDM_GREETER_OPERATIONS})
+OPERATION_LABELS.update({operation: 'Checking the intended account and field in Plasma Login Manager'
+                         for operation in accessible_ui.PLASMALOGIN_OPERATIONS})
+OPERATION_LABELS.update({operation: 'Checking keyboard input in the child’s unsaved draft'
+                         for operation in accessible_ui.DRAFT_KEYBOARD})
 OPERATION_LABELS.update({
     'station-display-select-riley': 'Reading the station screen while selecting Riley',
     'station-display-select-jordan': 'Reading the station screen while selecting Jordan',
@@ -1892,7 +1896,7 @@ class UiObservations:
         require(not self.challenge_failed, 'ui:challenge-previous-failure')
         try:
             require(type(challenge) is dict and set(challenge) == {
-                'id', 'role', 'surface', 'check'} and challenge['surface'] in ('gdm', 'sddm', 'plasma-locker')
+                'id', 'role', 'surface', 'check'} and challenge['surface'] in ('gdm', 'sddm', 'plasmalogin', 'plasma-locker')
                 and challenge['role'] in ('parent', 'second-parent', 'other-child', 'child')
                 and challenge['check'] in ('qualified', 'rechecked')
                 and type(challenge['id']) is str and bool(challenge['id']), 'ui:challenge')
@@ -1906,13 +1910,13 @@ class UiObservations:
                 require(challenge['id'] not in self.challenges, 'ui:challenge-replay')
                 if surface != 'gdm':
                     require(self.last_operation in (
-                        (f"sddm-{challenge['role']}-username-set",) if surface == 'sddm' else
+                        (f"{surface}-{challenge['role']}-username-set",) if surface in ('sddm', 'plasmalogin') else
                         ('plasma-locker-child-woken', 'plasma-locker-child-held')), 'ui:challenge-order')
                 self.challenges.add(challenge['id'])
             else:
                 require(pending is not None and pending[0] == identity, 'ui:challenge-order')
             result = self.observe(operation)
-            stamp = (result.get('sddm_recipient') if surface == 'sddm' else
+            stamp = (result[surface + '_recipient'] if surface in ('sddm', 'plasmalogin') else
                      result['plasma']['challenge'] if surface == 'plasma-locker' else None)
             if not first:
                 require(pending[1] == stamp, 'ui:challenge-recipient-changed')
@@ -2144,14 +2148,19 @@ class UiObservations:
                     and (not self.boot_guard or proof == self.boot_guard), 'ui:boot-changed')
             self.boot_proof = proof
         expected = {'operation': operation, 'outcome': 'passed', 'interface': 'ApplicationUI+external-provider'}
-        if operation == 'sddm-greeter-ready':
-            provider = result.get('sddm_provider')
+        if operation in accessible_ui.DRAFT_KEYBOARD:
+            stamp = result.get('draft_id')
+            require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp), 'ui:draft-identity')
+            expected['draft_id'] = stamp
+        if operation in ('sddm-greeter-ready', 'plasmalogin-greeter-ready'):
+            key = operation.split('-')[0] + '_provider'
+            provider = result.get(key)
             require(type(provider) is dict and provider.keys() == {'version', 'locale', 'keyboard'}
                     and type(provider['version']) is str
                     and re.fullmatch(r'[A-Za-z0-9.+:~-]{1,128}', provider['version'])
                     and provider['locale'] == 'en_US.UTF-8' and provider['keyboard'] == [['xkb', 'us']],
-                    'ui:sddm-provider-response')
-            expected['sddm_provider'] = provider
+                    'ui:greeter-provider-response')
+            expected[key] = provider
         if operation in accessible_ui.SDDM_SESSION_OPERATIONS:
             require(result.get('sddm_session') ==
                     accessible_ui.SDDM_SESSIONS[accessible_ui.SDDM_SESSION_OPERATIONS[operation]],
@@ -2184,11 +2193,16 @@ class UiObservations:
                 and (display['before'] != display['after']) == changes == (display['announcements'] > 0),
                 'ui:station-display-response')
             expected['station_display'] = display
-        if operation in accessible_ui.SDDM_GREETER_OPERATIONS and '-recipient' in operation:
-            stamp = result.get('sddm_recipient')
+        if operation in ('plasmalogin-manual-username', 'plasmalogin-child-username-set'):
+            require(result.get('entry_focus') in ('username', 'password'), 'ui:greeter-focus-response')
+            expected['entry_focus'] = result['entry_focus']
+        if ('-recipient' in operation and
+                operation in accessible_ui.SDDM_GREETER_OPERATIONS | accessible_ui.PLASMALOGIN_OPERATIONS):
+            key = operation.split('-')[0] + '_recipient'
+            stamp = result.get(key)
             require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp),
-                    'ui:sddm-recipient-response')
-            expected['sddm_recipient'] = stamp
+                    'ui:greeter-recipient-response')
+            expected[key] = stamp
         if operation in accessible_ui.PLASMA_LOCKER_OPERATIONS:
             value = result.get('plasma')
             step = operation.removeprefix('plasma-locker-child-')

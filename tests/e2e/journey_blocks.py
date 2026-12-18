@@ -535,8 +535,8 @@ def observed_text(entry, binding):
     }
 
 
-def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
-    """Stock SDDM manual-username entry with both recipient proofs.
+def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='sddm'):
+    """Manual-username entry with both recipient proofs on a Plasma greeter.
 
     `name` prefixes a repeated entry; `session` first chooses that desktop in
     SDDM's session menu. `cancel` returns from the typed account name to the
@@ -548,6 +548,8 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
     """
     from accessible_ui import SDDM_SESSIONS
     name = role if name is None else name
+    require(provider == 'sddm' or provider == 'plasmalogin' and role == 'child'
+            and session is None and result == 'desktop', 'journey:plasma-provider')
     require(role in ('parent', 'child', 'other-child') and type(name) is str
             and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
             and result in ('desktop', 'cancel', 'wrong', 'refused', 'time-denied')
@@ -555,16 +557,16 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop'):
     routes = 'standard' if role == 'other-child' else role
     stages = ({f'{name}-prepare': f'system:desktop-{routes}-{session}-sddm-prepare'}
               if result == 'refused' else {})
-    stages[f'{name}-greeter'] = 'ui:sddm-greeter-ready'
+    stages[f'{name}-greeter'] = f'ui:{provider}-greeter-ready'
     if session is not None:
         stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
                        f'{name}-session': f'ui:sddm-session-{session}'})
-    stages.update({f'{name}-username': 'ui:sddm-manual-username',
-                   f'{name}-username-set': f'ui:sddm-{role}-username-set'})
+    stages.update({f'{name}-username': f'ui:{provider}-manual-username',
+                   f'{name}-username-set': f'ui:{provider}-{role}-username-set'})
     if result == 'cancel':
         return {**stages, f'{name}-cancel': f'ui:sddm-{role}-cancel'}
-    stages.update({f'{name}-recipient': f'ui:sddm-{role}-recipient',
-                   f'{name}-recipient-rechecked': f'ui:sddm-{role}-recipient-rechecked'})
+    stages.update({f'{name}-recipient': f'ui:{provider}-{role}-recipient',
+                   f'{name}-recipient-rechecked': f'ui:{provider}-{role}-recipient-rechecked'})
     if result == 'refused':
         stages[f'{name}-desktop-refused'] = f'system:desktop-{routes}-{session}-sddm-refused'
     if result in ('wrong', 'refused', 'time-denied'):
@@ -618,31 +620,37 @@ def sddm_challenges(entries):
 def sddm_entries(screens):
     """(role, name) of every password entry of `sddm_sign_in` and `plasma_locker_unlock` in `screens`."""
     return tuple((match[1], stage.removesuffix('-recipient')) for stage, tag in screens.items()
-                 if (match := re.fullmatch(r'ui:(?:sddm|plasma-locker)-(parent|child|other-child)-recipient', tag)))
+                 if (match := re.fullmatch(r'ui:(?:sddm|plasmalogin|plasma-locker)-(parent|child|other-child)-recipient', tag)))
 
 
-def sddm_desktop(role, name, entry):
-    """From SDDM's account list `role` signs in to a `fresh` Plasma desktop or the `retained` one.
+def sddm_desktop(role, name, entry, *, provider='sddm'):
+    """From the greeter `role` signs in to a `fresh` Plasma desktop or the `retained` one.
 
     The guard first reads that no session, or exactly one locked one, waits.
     `onpc_plasma_lifecycle::enter` performs the same entry.
     """
     require(entry in ('fresh', 'retained'), 'journey:sddm-desktop')
     routes = 'standard' if role == 'other-child' else role
-    return {f'{name}-entry-guard': f'system:{routes}-entry-{entry}', **sddm_sign_in(role, name),
-            f'{name}-desktop': f'system:{routes}-plasma-' + ('desktop' if entry == 'fresh' else 'retained-desktop')}
+    desktop = 'plasma' if provider == 'sddm' else provider
+    return {f'{name}-entry-guard': f'system:{routes}-entry-{entry}',
+            **sddm_sign_in(role, name, provider=provider),
+            f'{name}-desktop': f'system:{routes}-{desktop}-' + ('desktop' if entry == 'fresh' else 'retained-desktop')}
 
 
-def plasma_leave(role, name, *, logout=False):
-    """Lock the unlocked Plasma desktop and show SDDM's account list; the session stays.
+def plasma_leave(role, name, *, logout=False, provider='sddm'):
+    """Lock the unlocked Plasma desktop and show the greeter while keeping the session.
 
     With `logout` the account signs out to SDDM instead, while other desktops
     stay locked. `onpc_plasma_lifecycle::leave` observes the same stages.
     """
+    require(provider == 'sddm' or provider == 'plasmalogin' and role == 'child' and not logout,
+            'journey:plasma-provider')
     routes = 'standard' if role == 'other-child' else role
     if logout:
         return {f'{name}-logout': f'system:{routes}-plasma-logout-retained'}
-    return {f'{name}-lock': f'system:{routes}-plasma-lock', f'{name}-return': f'system:{routes}-plasma-return-greeter'}
+    desktop = 'plasma' if provider == 'sddm' else provider
+    return {f'{name}-lock': f'system:{routes}-{desktop}-lock',
+            f'{name}-return': f'system:{routes}-{desktop}-return-greeter'}
 
 
 def fresh_desktop(account, expected='success', *, product_free=False):

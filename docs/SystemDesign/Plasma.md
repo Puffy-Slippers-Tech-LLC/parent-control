@@ -1152,8 +1152,9 @@ Keep Fedora's native Wayland greeter. Kubuntu
 [needed an X11 greeter](#usage-expiry-and-retained-input), but Fedora
 [can allocate another virtual terminal](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L255-L266)
 and [restored keyboard input on both guests](#fedora-kde-observations).
-Repeat with a password-protected account before product changes and again
-through expiry and a station grant on the installed product. Verify the
+The [password-protected return](../TestAutomation/E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
+also passed on both stock systems. Repeat through expiry and a station
+grant on the installed product. Verify the
 session identity and type into the same unsaved document with the VM
 keyboard. A visible desktop alone cannot establish usable input.
 
@@ -1282,9 +1283,15 @@ start time. VM keystrokes changed the same unsaved field from `a` to
 `ab` and then `abc`. This exercises the normal return path. It cannot
 rule out a stale launch command after a failed sign-in.
 
+On 18 December 2026, password sign-in and return on both guests preserved
+the same child session, leader and start time. The VM keyboard appended
+`b` after `a` in the same unsaved field without refocusing it.
+The [focused check](../TestAutomation/E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
+ran with SELinux enforcing and the product absent.
+
 Both guests also had GDM, GNOME Shell and GNOME Classic installed.
 The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.
-Clean KDE dependencies, password sign-in and return, direct unlock,
+Clean KDE dependencies, direct unlock,
 station confinement and installed enforcement still need
 [qualification](#fedora-kde-qualification).

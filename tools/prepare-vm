@@ -33,7 +33,7 @@ def arguments(argv=None):
     parser.add_argument('--installapps', action='store_true',
                         help='after the baseline, install the apps for the VM tags (see tools/installapps)')
     parser.add_argument('--baseline-only', action='store_true',
-                        help='prepare manual guest maintenance without a product build or app snapshot')
+                        help='prepare only the baseline without a product build or app snapshot')
     # Without --mode, --installapps is tools/installapps; this flag is its option.
     parser.add_argument('--overwrite-baseline', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--vm', default='all',
@@ -53,8 +53,8 @@ def arguments(argv=None):
         parser.error('')
     if args.overwrite_baseline and (args.mode or not args.installapps):
         parser.error('--overwrite-baseline belongs to tools/installapps.')
-    if args.baseline_only and (args.mode != 'manual' or args.installapps):
-        parser.error('--baseline-only requires --mode manual without --installapps.')
+    if args.baseline_only and (not args.mode or args.installapps):
+        parser.error('--baseline-only requires --mode without --installapps.')
     # Worker, remote and root-helper options, in the helper's fixed order.
     args.operation = [*(['--mode', args.mode] if args.mode else []),
                       *(['--installapps'] if args.installapps else []),

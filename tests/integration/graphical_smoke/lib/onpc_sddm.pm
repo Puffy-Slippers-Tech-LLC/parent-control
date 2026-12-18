@@ -17,11 +17,14 @@ my %usernames = (parent => 'onpc-parent-jamie', child => 'onpc-child-riley',
     'other-child' => 'onpc-child-jordan');
 
 sub _consume_input_receipt {
-    my ($journey, $stage) = @_;
+    my ($journey, $stage, $read_focus) = @_;
     my $receipt = $journey->invoke($stage);
-    die 'sddm:input-receipt' unless keys(%$receipt) == 1;
+    die 'sddm:input-receipt' unless $read_focus
+        ? keys(%$receipt) == 2 && ($receipt->{entry_focus} // '') =~ /\A(?:username|password)\z/
+        : keys(%$receipt) == 1;
     $journey->consume_observation($stage, $receipt);
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
+    return $receipt->{entry_focus} // 'username';
 }
 
 # Stock SDDM exposes a manual username field with focus and text readback.
@@ -32,8 +35,9 @@ sub _consume_input_receipt {
 # (`time-denied`), or that list after cancelling the entry.
 # Consumes and returns the final stage's observation.
 sub sign_in {
-    onpc_progress::operation('Signing in through the declared SDDM challenge');
+    onpc_progress::operation('Signing in through the declared Plasma greeter');
     my ($journey, $role, $name, $session, $result) = @_;
+    my $provider = $journey->{provider} // 'sddm';
     $name //= $role;
     $result //= 'desktop';
     die 'sddm:sign-in-binding' unless (@_ == 2 || @_ == 5) && ref($journey) eq 'onpc_journey'
@@ -42,6 +46,8 @@ sub sign_in {
         && $result =~ /\A(?:desktop|cancel|wrong|refused|time-denied)\z/
         && ($result ne 'refused' || defined($session));
     my $id = "$name-login";
+    die 'plasma:sign-in-binding' unless $provider eq 'sddm' || ($provider eq 'plasmalogin'
+        && $role eq 'child' && !defined($session) && $result eq 'desktop');
     if ($result ne 'cancel') {
         my $binding = $journey->{challenges}{$id};
         die 'sddm:sign-in-binding' unless ref($binding) eq 'ARRAY'
@@ -52,22 +58,24 @@ sub sign_in {
     $journey->seen("$name-prepare") if $result eq 'refused';
     _consume_input_receipt($journey, "$name-greeter");
     # Wake the greeter's auto-hidden controls with one nonprinting key.
-    testapi::send_key('shift');
+    testapi::send_key('shift') if $provider eq 'sddm';
     if (defined($session)) {
         _consume_input_receipt($journey, "$name-session-focus");
         testapi::send_key('spc'); # Opens the focused session menu.
         _consume_input_receipt($journey, "$name-session");
         testapi::send_key('shift');
     }
-    _consume_input_receipt($journey, "$name-username");
+    my $read_focus = $provider eq 'plasmalogin';
+    my $focus = _consume_input_receipt($journey, "$name-username", $read_focus);
     # The Qt field exposes no editable text interface.
-    testapi::type_string($usernames{$role});
-    _consume_input_receipt($journey, "$name-username-set");
+    testapi::type_string($usernames{$role}) if $focus eq 'username';
+    die 'plasma:entry-focus-changed'
+        unless _consume_input_receipt($journey, "$name-username-set", $read_focus) eq $focus;
     if ($result eq 'cancel') {
         return $journey->consume_observation("$name-cancel", $journey->invoke("$name-cancel"));
     }
-    testapi::send_key('ret'); # Moves focus to the password field.
-    onpc_password::enter_sign_in_challenge($journey, $id, 'sddm', $result eq 'wrong' ? ('wrong') : ());
+    testapi::send_key('ret') if $focus eq 'username'; # Move to the password field.
+    onpc_password::enter_sign_in_challenge($journey, $id, $provider, $result eq 'wrong' ? ('wrong') : ());
     testapi::send_key('ret');
     if ($result eq 'desktop') {
         return $journey->consume_observation("$name-desktop", $journey->seen("$name-desktop"));
@@ -525,6 +533,23 @@ sub _journey {
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
     return $journey;
+}
+
+sub run_fedora_return {
+    die 'plasma:return-plan' unless @_ == 3;
+    my $journey = _journey('fedora-plasma-return', @_, 2);
+    $journey->{provider} = 'plasmalogin';
+    $journey->seen('fresh-entry-guard');
+    sign_in($journey, 'child', 'fresh', undef, 'desktop');
+    $journey->seen($_) for qw(open-work work-opened);
+    _key($journey, 'focus-draft', 'end');
+    _key($journey, 'start-draft', 'a');
+    _consume_input_receipt($journey, 'unsaved');
+    $journey->seen($_) for qw(switch-lock switch-return return-entry-guard);
+    sign_in($journey, 'child', 'return', undef, 'desktop');
+    _key($journey, 'resume', 'b');
+    _consume_input_receipt($journey, 'continued');
+    $journey->finish();
 }
 
 sub run {

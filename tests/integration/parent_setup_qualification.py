@@ -135,7 +135,7 @@ class ParentJourneyQualification(smoke.Qualification):
             with self.ledger.measure('preparation'):
                 lease.prepare()
                 self.attach_installed_snapshot(lease)
-                product_free = isinstance(self, (GdmProductFreeQualification,
+                product_free = isinstance(self, (ProductFreeGreeterQualification,
                                                ProductFreeEntryQualification))
                 host_key = smoke.runner.bootstrap(
                     self.commands, lease, self.directory, guestfs,
@@ -1459,14 +1459,16 @@ class KeyringStandardDesktopQualification(FreshDesktopQualification):
         return KeyringDesktopJourney(context, progress)
 
 
-class GdmProductFreeQualification(ParentJourneyQualification):
-    """Qualify Parent navigation without restoring or installing the product."""
+class ProductFreeGreeterQualification(ParentJourneyQualification):
+    """Use the prepared greeter without restoring or installing the product."""
 
     observation_only = True
 
     def prepare_context(self, context):
         context.product_free = True
 
+
+class GdmProductFreeQualification(ProductFreeGreeterQualification):
     @staticmethod
     def journey(context, progress):
         from gdm_product_free import GdmProductFreeJourney

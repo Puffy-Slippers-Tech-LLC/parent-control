@@ -176,7 +176,7 @@ class JourneyPlan:
     ordinary_daytime: bool = False
 
     def __post_init__(self):
-        require(self.greeter_provider in ('gdm', 'sddm'), self.prefix + ':greeter-provider')
+        require(self.greeter_provider in ('gdm', 'sddm', 'plasmalogin'), self.prefix + ':greeter-provider')
         require(type(self.work_texts) is dict and all(
             stage in self.screen_tags and self.screen_tags[stage].removeprefix('ui:') in accessible_ui.WORK_OPERATIONS
             and type(state) is tuple and len(state) == 2
@@ -394,7 +394,7 @@ class JourneyPlan:
                     self.prefix + ':challenge-plan')
             surface = self.challenge_surface(first)
             recipient = accessible_ui.greeter_recipient_operation(surface, role)
-            focus = ((f'sddm-{role}-username-set',) if surface == 'sddm' else
+            focus = ((f'{surface}-{role}-username-set',) if surface in ('sddm', 'plasmalogin') else
                      ('plasma-locker-child-woken', 'plasma-locker-child-held') if surface == 'plasma-locker' else
                      ('gdm-focused', 'gdm-product-free-focused') if role == 'parent' else
                      ('gdm-second-parent-focused',) if role == 'second-parent' else
@@ -425,6 +425,7 @@ class JourneyPlan:
         """A history may switch display managers or unlock Plasma; each recipient names its own."""
         tag = self.screen_tags[first]
         return ('sddm' if tag.startswith('ui:sddm-') else
+                'plasmalogin' if tag.startswith('ui:plasmalogin-') else
                 'plasma-locker' if tag.startswith('ui:plasma-locker-') else 'gdm')
 
     def challenge_at(self, stage):
@@ -581,8 +582,7 @@ def prepare_product_free_setup(context, transport, guard, *, observer=None):
     if observer is not None:
         observer('before', preparation_context)
     if transfer is None:
-        # GDM-only navigation consumes no movable bytes and selects no native
-        # input. The accepted clean baseline remains the entire preparation.
+        # Greeter qualifications without movable inputs use only the clean baseline.
         if observer is not None:
             observer('empty', preparation_context)
         guard()
@@ -699,7 +699,7 @@ class InstalledJourney:
         self.failure_collected = True
         for command in (
             ['journalctl', '-b', '--no-pager', '-n', '600',
-             '--unit=gdm.service', '--unit=sddm.service', '--unit=display-manager.service',
+             '--unit=gdm.service', '--unit=sddm.service', '--unit=plasmalogin.service', '--unit=display-manager.service',
              '--unit=systemd-logind.service'],
             ['journalctl', '-b', '--no-pager', '-n', '600',
              '--grep=avc:|apparmor=|onpc_kiosk|onpc-kiosk|oh-no-parent-control'],
@@ -1160,6 +1160,8 @@ class InstalledJourney:
                 self.capture_protection = None
             if 'grid_outcome' in observed.get('ui', {}):
                 reply['grid_outcome'] = observed['ui']['grid_outcome']
+            if 'entry_focus' in observed.get('ui', {}):
+                reply['entry_focus'] = observed['ui']['entry_focus']
             if 'shortcut' in observed.get('ui', {}):
                 reply['shortcut_outcome'] = observed['ui']['shortcut']['outcome']
             if tag in ('ui:gdm-child-denied-return-ready', 'ui:gdm-child-denied-return-state'):

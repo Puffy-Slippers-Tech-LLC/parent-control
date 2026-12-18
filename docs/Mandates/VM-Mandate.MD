@@ -672,7 +672,9 @@ the existing case or unfinished brief, linked here.
   warnings and confirmation. Both baseline modes require the VM off and retain
   all tool safety checks; see
   [VM prerequisites](../../tests/integration/Environment.md).
-  Both modes then prepare the current online app snapshot using the standalone
+  For product-free investigation, [`--baseline-only`](../../tests/integration/Environment.md#baseline-only-maintenance)
+  stops after the powered-off baseline capture. Mode authorization is unchanged.
+  By default both modes then prepare the current online app snapshot using the standalone
   app-snapshot implementation and restore the powered-off baseline. One exclusive
   VM lock covers baseline work, package building, app preparation and final restore;
   nested stages borrow that process's lock without releasing the enclosing lease.

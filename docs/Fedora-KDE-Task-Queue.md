@@ -4,7 +4,7 @@
 
 | Done | ID | Task | Requires | Scope | Estimate |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | 001 | [Check that children can return to their work on Fedora](Fedora-KDE-Tasks/001.md) | Baseline | Native sign-in, retained input and session identity before product changes | 2–4 h |
+| [x] | 001 | Check that children can return to their work on Fedora | Baseline | Native sign-in, retained input and session identity before product changes | Password return and typing passed on Fedora 44 and 45 |
 | [ ] | 002 | [Share the rules for entering a Plasma desktop](Fedora-KDE-Tasks/002.md) | 001 | Manager identity, fresh entry and retained-session evidence | 2–4 h |
 | [ ] | 003 | [Check the account before spending saved time](Fedora-KDE-Tasks/003.md) | 002 | Effective PAM ordering, renewal and cancellation | 2–4 h |
 | [ ] | 004 | [Share how the two packages set up Plasma](Fedora-KDE-Tasks/004.md) | 002, 003 | One installer for the desktop hooks, ownership and activation | 2–3 h |

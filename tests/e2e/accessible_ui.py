@@ -380,6 +380,10 @@ CHILD_DESKTOP_OPERATIONS |= OVERLAY_OPERATIONS | NATURAL_EXPIRY_OPERATIONS | fro
 CHILD_DESKTOP_OPERATIONS |= NATURAL_REMINDER_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= RILEY_SNAP_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= RILEY_FLATPAK_OPERATIONS
+DRAFT_KEYBOARD = {'fixture-draft-focus': '', 'fixture-draft-ready': '',
+                  'fixture-draft-edited': 'a', 'fixture-draft-continued': 'ab'}
+CHILD_DESKTOP_OPERATIONS |= frozenset(DRAFT_KEYBOARD)
+OPERATIONS |= frozenset(DRAFT_KEYBOARD)
 CHILD_DESKTOP_OPERATIONS |= RILEY_NATIVE_DESKTOP_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= OVERLAY_LANGUAGE_OPERATIONS - {'overlay-language-wrong-entry'}
 OVERLAY_NATIVE_OPERATIONS = frozenset('overlay-native-' + suffix for suffix in (
@@ -1085,6 +1089,12 @@ SDDM_GREETER_OPERATIONS = frozenset({
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
+PLASMALOGIN_OPERATIONS = frozenset({
+    'plasmalogin-greeter-ready', 'plasmalogin-manual-username', 'plasmalogin-child-username-set',
+    'plasmalogin-child-recipient', 'plasmalogin-child-recipient-rechecked',
+})
+GREETER_OPERATIONS |= PLASMALOGIN_OPERATIONS
+OPERATIONS |= PLASMALOGIN_OPERATIONS
 # Plasma's application launcher (Alt+F1): the administrator's ready desktop,
 # the open launcher's focused empty search and the selected Parent result.
 # Parent then names the running platform in its experimental notice.
@@ -1105,6 +1115,9 @@ CHILD_DESKTOP_OPERATIONS |= PLASMA_LOCKER_OPERATIONS
 
 
 def greeter_recipient_operation(surface, role):
+    if surface == 'plasmalogin':
+        require(role == 'child', 'ui:challenge-provider')
+        return 'plasmalogin-child-recipient'
     if surface == 'sddm':
         recipient = f'sddm-{role}-recipient'
         require(recipient in SDDM_GREETER_ACCOUNTS, 'ui:challenge-provider')
@@ -14773,12 +14786,14 @@ class AccessibleUI:
         self.kiosk_exit_target(with_window=True, overlay=overlay)
         self.close_id('kiosk-request-window')
 
-    def sddm_greeter_frame(self):
-        """Pin one native SDDM owner on the active greeter's accessibility bus."""
+    def plasma_greeter_frame(self, provider):
+        """Pin one native login manager on the active greeter's accessibility bus."""
         deadline = time.monotonic() + 10
-        require(session_control.sddm_greeter(session_control.sessions(
-                deadline=deadline, desktop_metadata=True)) == self.sddm_binding,
-                'ui:sddm-session-changed')
+        require(session_control.plasma_greeter(session_control.sessions(
+                deadline=deadline, desktop_metadata=True), provider) == self.plasma_binding,
+                'ui:greeter-session-changed')
+        executable = Path('/usr/bin/sddm-greeter-qt6' if provider == 'sddm'
+                          else '/usr/libexec/plasma-login-greeter')
         desktop = self.api.get_desktop(0)
         if desktop is None:
             return None
@@ -14787,7 +14802,7 @@ class AccessibleUI:
         apps = [desktop.get_child_at_index(index) for index in range(count)]
         require(all(node is not None for node in apps), 'ui:incomplete-tree')
         owners = [node for node in apps if node.get_role_name() == 'application'
-                  and node.get_name() == 'sddm-greeter-qt6']
+                  and node.get_name() == executable.name]
         require(len(owners) <= 1, 'ui:sddm-ambiguous-owner')
         if not owners:
             return None
@@ -14796,7 +14811,7 @@ class AccessibleUI:
         require(type(pid) is int and pid > 1, 'ui:sddm-process')
         process = Path('/proc') / str(pid)
         require(process.stat().st_uid == os.getuid()
-                and (process / 'exe').readlink() == Path('/usr/bin/sddm-greeter-qt6'),
+                and (process / 'exe').readlink() == executable,
                 'ui:sddm-process')
         frames = [node for node in self.nodes(owner, strict=True, protect_text=True)
                   if node.get_role_name() == 'frame' and self.showing(node)
@@ -14804,9 +14819,9 @@ class AccessibleUI:
         require(len(frames) <= 1, 'ui:sddm-ambiguous-frame')
         return (frames[0], process) if frames else None
 
-    def sddm_greeter_operation(self, operation):
+    def plasma_greeter_operation(self, operation, provider):
         def surface():
-            result = self.sddm_greeter_frame()
+            result = self.plasma_greeter_frame(provider)
             if result is None:
                 return None
             frame, process = result
@@ -14921,9 +14936,9 @@ class AccessibleUI:
                 while True:
                     current_sessions = no_station_session(before)
                     greeter = None if current_sessions is None else session_control.sddm_greeter(current_sessions)
-                    if greeter is not None and greeter != self.sddm_binding:
+                    if greeter is not None and greeter != self.plasma_binding:
                         return {'refusal': 'greeter-restarted'}
-                    if greeter == self.sddm_binding:
+                    if greeter == self.plasma_binding:
                         # A replaced greeter can vanish during this read; keep observing.
                         try:
                             result = surface()
@@ -15016,7 +15031,7 @@ class AccessibleUI:
                          and props['User'] == str(account.pw_uid) and props['Class'] in ('user', 'user-early')]
                 require(len(owned) <= 1 and all(props['Active'] == 'no' and props['LockedHint'] == 'yes'
                                                 for props in owned), 'ui:sddm-desktop-opened')
-                require(session_control.sddm_greeter(current) == self.sddm_binding, 'ui:sddm-session-changed')
+                require(session_control.sddm_greeter(current) == self.plasma_binding, 'ui:sddm-session-changed')
                 messages = [node.get_name() for node in result[2] if node.get_role_name() == 'label'
                             and node.get_name() in SDDM_REFUSAL_MESSAGES]
                 return {'message': messages[0] if len(messages) == 1 else '', 'retained': bool(owned)}
@@ -15031,18 +15046,19 @@ class AccessibleUI:
             require(state is None or listed['retained'] == state['retained'], 'ui:sddm-session-changed')
             return state or listed
 
-        if operation == 'sddm-greeter-ready':
+        if operation == provider + '-greeter-ready':
             _, process, _ = self.wait(surface, operation)
             locale = [item[5:].decode('ascii') for item in (process / 'environ').read_bytes().split(b'\x00')
                       if item.startswith(b'LANG=')]
             require(locale == ['en_US.UTF-8'] and greeter_keyboard_sources() == [['xkb', 'us']],
-                    'ui:sddm-locale-keyboard')
-            version = subprocess.check_output(['/usr/bin/dpkg-query', '--show', '--showformat=${Version}',
-                                               'sddm'], text=True, timeout=5).strip()
-            require(re.fullmatch(r'[A-Za-z0-9.+:~-]{1,128}', version), 'ui:sddm-version')
+                    'ui:greeter-locale-keyboard')
+            query = (['/usr/bin/dpkg-query', '--show', '--showformat=${Version}', 'sddm'] if provider == 'sddm'
+                     else ['/usr/bin/rpm', '-q', '--queryformat', '%{VERSION}-%{RELEASE}', 'plasma-login-manager'])
+            version = subprocess.check_output(query, text=True, timeout=5).strip()
+            require(re.fullmatch(r'[A-Za-z0-9.+:~-]{1,128}', version), 'ui:greeter-version')
             return {'version': version, 'locale': locale[0], 'keyboard': [['xkb', 'us']]}
 
-        manual = operation == 'sddm-manual-username'
+        manual = operation == provider + '-manual-username'
         if manual:
             def manual_button():
                 result = surface()
@@ -15054,7 +15070,8 @@ class AccessibleUI:
             act(self.wait(manual_button, 'sddm-other-entry'), 'Press', 'ui:sddm-other-action')
 
         recipient = not manual and not operation.endswith('-username-set')
-        expected = '' if manual else session_control.ACCOUNTS[SDDM_GREETER_ACCOUNTS[operation]]
+        account = ('child' if provider == 'plasmalogin' else
+                   None if manual else SDDM_GREETER_ACCOUNTS[operation])
 
         def verified_fields():
             result = surface()
@@ -15069,27 +15086,47 @@ class AccessibleUI:
             username, password = unique(nodes, 'text'), unique(nodes, 'password text')
             if not usable(username, 'EDITABLE') or not usable(password, 'EDITABLE'):
                 return None
-            focus = password if recipient else username
+            # Plasma Login Manager can remember the locked user's name on
+            # Other… and focus the password directly. Never append or submit
+            # a name on that form. Verify it just as strictly as a typed one.
+            preset = provider == 'plasmalogin' and self.has_state(password, self.api.StateType.FOCUSED)
+            focus = password if recipient or preset else username
             if not self.has_state(focus, self.api.StateType.FOCUSED):
                 return None
-            require(not self.has_state(username if recipient else password, self.api.StateType.FOCUSED),
-                    'ui:sddm-ambiguous-focus')
+            if provider == 'plasmalogin':
+                # Qt can also mark the enclosing StackView focused. Accept
+                # only the shared, non-interactive parent of these two fields.
+                pane = username.get_parent()
+                require(pane is not None and pane == password.get_parent()
+                        and pane.get_role_name() == 'layered pane' and pane.get_text_iface() is None,
+                        'ui:greeter-manual-form')
+                action = pane.get_action_iface()
+                require(action is None or action.get_n_actions() == 0, 'ui:greeter-manual-form')
+                require(not any(node not in (focus, pane) and self.has_state(node, self.api.StateType.FOCUSED)
+                                for node in nodes), 'ui:greeter-ambiguous-focus')
+            else:
+                require(not self.has_state(username if recipient else password, self.api.StateType.FOCUSED),
+                        'ui:sddm-ambiguous-focus')
             identity, secret = username.get_text_iface(), password.get_text_iface()
             require(identity is not None and secret is not None, 'ui:sddm-text-interface')
             count = self.api.Text.get_character_count(identity)
+            expected = '' if manual and not preset else session_control.ACCOUNTS[account]
             require(count == len(expected) and (not count or
                     self.api.Text.get_text(identity, 0, count) == expected), 'ui:sddm-wrong-recipient')
             require(self.api.Text.get_character_count(secret) == 0, 'ui:sddm-password-not-empty')
-            require(session_control.sddm_greeter(session_control.sessions(
-                    deadline=time.monotonic() + 10, desktop_metadata=True)) == self.sddm_binding,
-                    'ui:sddm-session-changed')
+            require(session_control.plasma_greeter(session_control.sessions(
+                    deadline=time.monotonic() + 10, desktop_metadata=True), provider) == self.plasma_binding,
+                    'ui:greeter-session-changed')
+            if not recipient:
+                return 'password' if preset else 'username'
             # Send only an opaque stamp. The controller compares the same
             # greeter process and field on its two fresh recipient reads.
             since = (process / 'stat').read_text().rsplit(') ', 1)[1].split()[19]
-            return hashlib.sha256(repr((self.sddm_binding, process.name, since, password.path)).encode()).hexdigest()
+            stamp = self.plasma_binding, process.name, since, username.path, password.path
+            return hashlib.sha256(repr(stamp).encode()).hexdigest()
 
         proof = self.wait(verified_fields, operation)
-        return proof if recipient else None
+        return proof if recipient or provider == 'plasmalogin' else None
 
     def provider_action(self, node, name, code):
         """One named native-provider action; never repeated when its effect is uncertain."""
@@ -15927,6 +15964,43 @@ class AccessibleUI:
                              'error': ('flatpak-policy-denied' if flatpak else
                                        'permission-denied' if permission_errno == errno.EACCES
                                        else 'operation-not-permitted')})
+
+    def keyboard_draft(self, operation):
+        """Bind each VM key and its result to Riley's same unsaved Flatpak entry."""
+        from fixture_ui import FixtureUI
+        self.require_child_overlay_session()
+        fixture = FixtureUI(self, 'flatpak', require=require)
+        if operation == 'fixture-draft-focus':
+            self.native_app_snapshot('No submitted draft', kind='flatpak', role='A')
+            fixture.focus_draft()
+        expected = 'ONPC fixture draft' + DRAFT_KEYBOARD[operation]
+
+        def read():
+            self.require_child_overlay_session()
+            observation = self.read_snapshot()
+            window = self.snapshot_owned_target(fixture.scope, observation=observation, check_prompt=True)
+            if window is None or not self.has_state(window, self.api.StateType.ACTIVE):
+                return None
+            self.flatpak_app_owner(window, 'A', 'primary')
+            current = FixtureUI(self, 'flatpak', require=require, window=window, observation=observation)
+            field = current.target('draft')
+            if not self.has_state(field, self.api.StateType.FOCUSED):
+                return None
+            require(self.has_state(field, self.api.StateType.SENSITIVE)
+                    and self.has_state(field, self.api.StateType.EDITABLE), 'ui:draft-not-editable')
+            require(current.text('submitted') == 'No submitted draft', 'ui:draft-submitted')
+            if current.text('draft') != expected:
+                return None
+            if operation != 'fixture-draft-focus':
+                text = field.get_text_iface()
+                if (self.api.Text.get_caret_offset(text) != len(expected)
+                        or self.api.Text.get_n_selections(text) != 0):
+                    return None
+            pid = window.get_process_id()
+            since = (Path('/proc') / str(pid) / 'stat').read_text().rsplit(') ', 1)[1].split()[19]
+            return hashlib.sha256(repr((pid, since, window.bus, window.path, field.path)).encode()).hexdigest()
+
+        return self.wait(read, operation, prompt_in_predicate=True)
 
     def native_app_snapshot(self, submitted, *, pending=False, with_window=False,
                             instance='primary', role=None, child=CHILD, implicit_instance=False, kind='native', moves=0,
@@ -17232,6 +17306,8 @@ class AccessibleUI:
             value = self.game_operation(operation, child=child)
             if value is not None:
                 result['game_mode' if operation in ('game-windowed-level', 'game-fullscreen-level') else 'activity'] = value
+        elif operation in DRAFT_KEYBOARD:
+            result['draft_id'] = self.keyboard_draft(operation)
         elif operation in SNAP_APP_OPERATIONS | FLATPAK_APP_OPERATIONS:
             value = self.snap_app_operation(operation)
             if value is not None:
@@ -17314,10 +17390,13 @@ class AccessibleUI:
                 self.return_initial_notice()
             else:
                 result['initial'] = self.cancel_initial_language()
-        elif operation in SDDM_GREETER_OPERATIONS:
-            value = self.sddm_greeter_operation(operation)
-            if operation == 'sddm-greeter-ready':
-                result['sddm_provider'] = value
+        elif operation in SDDM_GREETER_OPERATIONS | PLASMALOGIN_OPERATIONS:
+            provider = operation.split('-', 1)[0]
+            value = self.plasma_greeter_operation(operation, provider)
+            if operation == provider + '-greeter-ready':
+                result[provider + '_provider'] = value
+            elif operation in ('plasmalogin-manual-username', 'plasmalogin-child-username-set'):
+                result['entry_focus'] = value
             elif operation in SDDM_SESSION_OPERATIONS:
                 result['sddm_session'] = value
             elif operation in SDDM_ENTRY_RESULTS:
@@ -17326,7 +17405,7 @@ class AccessibleUI:
                 if value is not None:
                     result['sddm_station'] = value
             elif value is not None:
-                result['sddm_recipient'] = value
+                result[provider + '_recipient'] = value
         elif operation in PLASMA_LOCKER_OPERATIONS:
             result['plasma'] = self.plasma_locker_operation(operation)
         elif operation in GREETER_OPERATIONS:
@@ -18392,7 +18471,8 @@ def require_active_launch_session(*, unlocked=False):
                         'ui:launch-session')
                 active.append(props)
     require(len(active) == 1, 'ui:launch-session')
-    plasma = session_control.PLASMA_DESKTOP.items() <= active[0].items()
+    plasma = (active[0].get('Service') in ('sddm', 'plasmalogin')
+              and active[0].get('Type') == 'wayland' and active[0].get('Desktop') == 'KDE')
     if unlocked:
         try:
             locked = session_control.screen_saver_active(uid, plasma=plasma)
@@ -18714,8 +18794,8 @@ def observation_environment(account, operation):
     return session_environment(account)
 
 
-def sddm_greeter_binding(*, station_exit=False):
-    # After a boot, file-access policy hashing can delay SDDM by minutes.
+def plasma_greeter_binding(provider, *, station_exit=False):
+    # After a boot, file-access policy hashing can delay the greeter by minutes.
     deadline = time.monotonic() + 300
     # A station that has just approved a request closes itself after a pause.
     station = str(pwd.getpwnam(KIOSK_USERNAME).pw_uid) if station_exit else None
@@ -18726,15 +18806,15 @@ def sddm_greeter_binding(*, station_exit=False):
         if current is None:
             time.sleep(.2)
             continue
-        binding = session_control.sddm_greeter(current)
+        binding = session_control.plasma_greeter(current, provider)
         if binding is not None:
             # SwitchToGreeter can surface the list before station logout finishes.
             if station and any(p['User'] == station and session_control.local_graphical(p)
                                for p in current.values()):
                 time.sleep(.2)
                 continue
-            require(subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'sddm.service'],
-                    stdin=subprocess.DEVNULL, timeout=5).returncode == 0, 'ui:sddm-service-inactive')
+            require(subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', provider + '.service'],
+                    stdin=subprocess.DEVNULL, timeout=5).returncode == 0, 'ui:greeter-service-inactive')
             return binding
         # A desktop that Pause timer signs out stays in front for the broker's
         # accounting window until it closes; observe until SDDM takes over.
@@ -18743,13 +18823,13 @@ def sddm_greeter_binding(*, station_exit=False):
         time.sleep(.2)
     if foreground is not None:
         name = pwd.getpwuid(int(foreground['User'])).pw_name
-        print(json.dumps({'event': 'sddm-foreground-refused', 'class': foreground['Class'],
+        print(json.dumps({'event': provider + '-foreground-refused', 'class': foreground['Class'],
                           'state': foreground['State'], 'locked': foreground['LockedHint'],
                           'role': next((role for role, account in CHILD_ACCOUNTS.items() if account == name),
                                        'parent' if name in APPROVER_ACCOUNTS.values() else 'other')},
                          sort_keys=True), file=sys.stderr, flush=True)
-        raise UiError('ui:sddm-wrong-foreground')
-    raise UiError('ui:timeout:sddm-greeter')
+        raise UiError('ui:' + provider + '-wrong-foreground')
+    raise UiError('ui:timeout:' + provider + '-greeter')
 
 
 def enable_qt_accessibility():
@@ -19164,14 +19244,15 @@ def main():
         require(greeter_return_binding(time.monotonic() + 5) == GREETER_RETURN_BINDING,
                 'ui:greeter-binding-changed')
     greeter = sys.argv[1] in GREETER_OPERATIONS
-    sddm = sys.argv[1] in SDDM_GREETER_OPERATIONS
+    plasma_provider = ('sddm' if sys.argv[1] in SDDM_GREETER_OPERATIONS else
+                       'plasmalogin' if sys.argv[1] in PLASMALOGIN_OPERATIONS else None)
     kiosk = sys.argv[1] in KIOSK_SESSION_OPERATIONS or sys.argv[1] == 'station-default-entry'
     require(os.geteuid() == 0, 'ui:fixture-identity')
     branch_owner = None
-    sddm_binding = None
-    if sddm:
-        sddm_binding = sddm_greeter_binding(station_exit=sys.argv[1] == 'sddm-station-returned')
-        account = pwd.getpwuid(sddm_binding[1])
+    plasma_binding = None
+    if plasma_provider:
+        plasma_binding = plasma_greeter_binding(plasma_provider, station_exit=sys.argv[1] == 'sddm-station-returned')
+        account = pwd.getpwuid(plasma_binding[1])
     elif sys.argv[1] in STATION_BRANCH_OPERATIONS:
         account, branch_owner = greeter_account(
             station_branch=True,
@@ -19226,7 +19307,7 @@ def main():
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi, GLib
     Atspi.set_timeout(2000, 5000)
-    if sddm or sys.argv[1] in PLASMA_LOCKER_OPERATIONS:
+    if plasma_provider or sys.argv[1] in PLASMA_LOCKER_OPERATIONS:
         # Apps and the lock screen started afterwards publish their trees.
         enable_qt_accessibility()
 
@@ -19249,7 +19330,7 @@ def main():
         # reacquisition and the deadline; nested UI waits cannot renew it.
         ui.timeout = 0
     ui.branch_owner = branch_owner
-    ui.sddm_binding = sddm_binding
+    ui.plasma_binding = plasma_binding
     ui.native_ignore_binding = native_ignore_binding
     ui.management_parent = MANAGEMENT_PARENTS[management_parent or 'parent']
     ui.overlay_request = overlay_request

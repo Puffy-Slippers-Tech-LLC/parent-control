@@ -284,8 +284,8 @@ def main(argv=None):
     if not (args.mode or args.installapps) or args.overwrite_baseline and (
             args.mode or not args.installapps):
         parser.error('use --mode [--installapps] or --installapps [--overwrite-baseline]')
-    if args.baseline_only and (args.mode != 'manual' or args.installapps):
-        parser.error('--baseline-only requires --mode manual without --installapps')
+    if args.baseline_only and (not args.mode or args.installapps):
+        parser.error('--baseline-only requires --mode without --installapps')
     try:
         uid = int(os.environ.get('PKEXEC_UID', '0'))
         if not (os.geteuid() == os.getegid() == 0 and uid > 0):

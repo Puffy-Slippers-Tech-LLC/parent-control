@@ -169,6 +169,12 @@ sub run {
         onpc_gdm::credential_qualification(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
+    if ($ready->{fedora_plasma_return}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_fedora_return(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{sddm_sign_in}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

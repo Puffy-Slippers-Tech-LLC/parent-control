@@ -487,7 +487,8 @@ bypass any VM, ownership, lease or validation check.
   runs no-app prerequisites, shuts down and creates `onpc_baseline`, replacing
   an existing baseline if present. It does not run the system update step.
 
-Both modes then build the current package as the invoking administrator, prepare
+Unless [baseline-only maintenance](#baseline-only-maintenance) was selected,
+both modes then build the current package as the invoking administrator, prepare
 the current online app snapshot through the same implementation as
 `tools/prepare-appsnapshot`, and restore `onpc_baseline`. The VM finishes off.
 If the checkout version advances between package construction and app capture,
@@ -582,11 +583,13 @@ pinning is refreshed by host preparation); no product activation or data migrati
 
 ## Baseline-only maintenance
 
-For a manually provisioned guest used for OS investigation, `tools/prepare-vm
---vm NAME --mode manual --baseline-only` runs the same manual guest and
-snapshot preparation with fixture inputs built independently of the product.
-It leaves the prepared guest powered off and refreshes the UUID pin. The
-manual authorization and snapshot replacement rules still apply.
+For product-free OS investigation, `tools/prepare-vm --vm NAME --mode auto --baseline-only`
+restores and updates the accepted guest. With explicit authorization,
+`--mode manual --baseline-only` prepares the current guest instead. Both
+build fixture inputs independently of the product, stop after capturing the
+powered-off baseline and refresh the UUID pin. The usual
+[mode and snapshot replacement rules](../../docs/Mandates/VM-Mandate.MD#vm-host-setup-and-baseline)
+apply. This option excludes `--installapps`.
 Use `tools/test-vm --vm NAME start` and `exec` for owned guest investigation,
 then `stop` to restore the baseline.
 [Maintenance commands](../../docs/Approval-Tools.md#the-configured-test-vms)

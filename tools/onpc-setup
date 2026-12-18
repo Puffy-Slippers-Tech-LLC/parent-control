@@ -56,13 +56,13 @@ def command(root, argv):
         mode = argv[1:3] if argv[1:2] == ['--mode'] else []
         flags = argv[1 + len(mode):]
         allowed = ('--installapps', *(
-            ('--baseline-only',) if mode == ['--mode', 'manual'] and '--installapps' not in flags
+            ('--baseline-only',) if mode and '--installapps' not in flags
             else () if mode else ('--overwrite-baseline',)), '--y')
         if (mode and mode[1:] not in (['auto'], ['manual'])
                 or not mode and '--installapps' not in flags
                 or flags != [flag for flag in allowed if flag in flags]):
             raise ValueError('setup-helper: prepare-vm requires --mode auto|manual [--installapps], '
-                             '--mode manual --baseline-only, '
+                             '--mode auto|manual --baseline-only, '
                              'or --installapps [--overwrite-baseline], with optional --y')
         mode_args = argv[1:]
     elif len(argv) != 1 or argv[0] not in OPERATIONS:

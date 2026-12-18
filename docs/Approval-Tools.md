@@ -513,7 +513,7 @@ including lists, `all-enabled` and `all`. Omitting `--vm` selects `all` eligible
 online VMs for baseline preparation in both modes; app-snapshot preparation
 uses the same eligibility rule. Both VM and host enabled flags must be true.
 The flag preserves all authorization, lease, ownership and validation checks.
-For OS investigation, `--mode manual --baseline-only` uses the same scoped
+For OS investigation, `--baseline-only` uses the selected mode's scoped
 preparation and pin refresh with fixture inputs built independently of the product.
 [Baseline-only maintenance](../tests/integration/Environment.md#baseline-only-maintenance)
 Standalone app snapshots are always online; there is no `--mode` parameter.
@@ -918,7 +918,8 @@ use `backup_root` from the trusted registry and the existing setup authorization
 see [VM disaster recovery](../tests/integration/Environment.md#vm-disaster-recovery).
 Only `prepare-vm`
 requires fixed arguments, in order: `--mode auto` or `--mode manual`, optionally
-followed by `--installapps` and `--y`; or `--installapps`, optionally followed by
+followed by one of `--installapps` or `--baseline-only` and optional `--y`, or
+`--installapps`, optionally followed by
 `--overwrite-baseline` and `--y` (the `tools/installapps` form). Arbitrary paths
 and other arguments are refused. Its
 dedicated Polkit action defaults to denial and grants active local members
@@ -931,8 +932,8 @@ requesting interaction before invoking the helper, and never fall back to generi
 [VM mandate](Mandates/VM-Mandate.MD#vm-host-setup-and-baseline) owns mode
 authorization, selector scope, warnings and preparation lifetime. Auto restores
 the accepted baseline and updates the supported guest distribution; manual
-prepares the current disk state. Both capture `onpc_baseline` after validation,
-prepare the current online app snapshot through shared app-snapshot code, and
+prepares the current disk state. Both capture `onpc_baseline` after validation.
+Unless `--baseline-only` stops there, they prepare the current online app snapshot and
 restore the baseline with the VM off. One exclusive VM lease covers all stages;
 package building runs as the authenticated unprivileged caller.
 The dispatcher uses fixed modules relative to the invoking repository root and a

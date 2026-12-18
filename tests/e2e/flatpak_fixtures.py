@@ -33,7 +33,7 @@ def guest_read(action, source):
     import session_control
     import baseline_flatpaks as fixtures
     require = session_control.require
-    require(os.geteuid() == 0 and action in ('read', 'refuse'), 'flatpak-authority')
+    require(os.geteuid() == 0 and action in ('read', 'read-child', 'refuse'), 'flatpak-authority')
     parent = pwd.getpwnam(session_control.ACCOUNTS['parent'])
     require(parent.pw_uid >= 1000 and grp.getgrnam(session_control.administrator_group()).gr_gid
             in os.getgrouplist(parent.pw_name, parent.pw_gid), 'flatpak-administrator')
@@ -43,7 +43,9 @@ def guest_read(action, source):
         except session_control.SessionError:
             return {'wrong_entry_refused': True}
         require(False, 'flatpak-refusal-entry')
-    recipient = session_control.source_session(session_control.sessions(), parent.pw_uid)
+    uid = (pwd.getpwnam(session_control.ACCOUNTS['child']).pw_uid
+           if action == 'read-child' else parent.pw_uid)
+    recipient = session_control.source_session(session_control.sessions(), uid)
     marker = json.loads(fixtures.read(Path('/etc/oh-no-parent-control-test-baseline.json')))
     fixtures.require(marker['preparation_script_sha256'] == source, 'stale-baseline')
     # A user installation or override could shadow the declared system scope
@@ -59,7 +61,7 @@ def guest_read(action, source):
             fixtures.require(not os.path.lexists(root / 'overrides' / name), 'user-override')
     saved = fixtures.record()
     result = fixtures.verify(saved['manifest'], source=source)
-    require(session_control.source_session(session_control.sessions(), parent.pw_uid) == recipient,
+    require(session_control.source_session(session_control.sessions(), uid) == recipient,
             'flatpak-recipient-changed')
     return result
 
@@ -94,13 +96,14 @@ class FlatpakFixtures(PackagedFixtures):
             require(value == {'wrong_entry_refused': True}, 'flatpak:refusal')
             return value
 
-    def verify(self):
+    def verify(self, *, child=False):
         require(not self.used, 'flatpak:replay')
         self.used = True
+        action = 'read-child' if child else 'read'
         with operation('Reading the system Flatpak runtime, apps, confinement and launchers'):
-            first = self.read('read')
+            first = self.read(action)
             require(set(first) == set(flatpak_assets.declarations())
-                    and self.read('read') == first, 'flatpak:independent-readback')
+                    and self.read(action) == first, 'flatpak:independent-readback')
             return {'installed_apps': 3, 'independent_readback': True,
                     'scope': 'system', 'confinement': 'flatpak', 'installed': first}
 

@@ -148,6 +148,9 @@ class JourneyPlan:
     settings_checks: dict = field(default_factory=dict)
     invocations: tuple = ()
     assertions_after: dict = field(default_factory=dict)
+    # Non-customer families: a stage's observation recorded as intervention,
+    # backend or other-user evidence (and used by its assertion) instead of screen.
+    evidence_kinds: dict = field(default_factory=dict)
     challenges: dict = field(default_factory=dict)
     greeter_provider: str = 'gdm'
     reboot_transition: tuple = ()
@@ -232,6 +235,9 @@ class JourneyPlan:
                         for value in self.assertions_after.values())
                 and len(set(self.assertions_after.values())) == len(self.assertions_after),
                 self.prefix + ':assertion-plan')
+        require(set(self.evidence_kinds) <= set(self.screen_tags)
+                and set(self.evidence_kinds.values()) <= {'intervention', 'backend', 'other-user'},
+                self.prefix + ':evidence-plan')
         used = set()
         stages = list(self.screen_tags)
         activity_tags = {'ui:' + operation for operation, (_binding, closed)
@@ -1298,9 +1304,10 @@ def record_installed_journey(recorder, context, plan, *, timeout=1800, actions=N
             recorder.continuity(boot=boot)
         artifact(stage, 'action-trace', observed)
         recorder.checkpoint('observation')
-        if stage in plan.assertions_after:
-            ref = artifact(stage + '-result', 'screen', observed)
-            recorder.assertion(plan.assertions_after[stage], artifact_ids=[ref])
+        if stage in plan.assertions_after or stage in plan.evidence_kinds:
+            ref = artifact(stage + '-result', plan.evidence_kinds.get(stage, 'screen'), observed)
+            if stage in plan.assertions_after:
+                recorder.assertion(plan.assertions_after[stage], artifact_ids=[ref])
         if stage in plan.advance_after:
             enter(plan.advance_after[stage])
             recorder.continuity(boot=boot)

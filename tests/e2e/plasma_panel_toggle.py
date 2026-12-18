@@ -12,7 +12,7 @@ The case (`PLAN`) then follows the countdown and its menu, the request window,
 two approvals whose game time ends with Riley's own warning over a full-screen
 game, and Pause timer from the overlay; `PANEL_PLAN` qualifies its first
 three journeys without fixture apps. The failed first activation is system
-case 332; journeys without a working widget belong to Kubuntu task 022.
+case 332; journeys without a working widget are E2E-078 and E2E-079.
 `onpc_plasma_panel::run` performs the same stages.
 """
 
@@ -385,8 +385,12 @@ class PlasmaPanelJourney(AllowanceJourney):
                     and request['duration_seconds'] == REQUEST[2] and request['allow_soft'] is REQUEST[3],
                     'plasma-panel:request-choices')
 
-    def check_approved_time(self, stage, ui):
-        """Daily time ticks first while the approved minutes wait whole; once paused nothing ticks."""
+    def check_approved_time(self, stage, ui, *, redeemed=False):
+        """Daily time ticks first while the approved minutes wait whole; once paused nothing ticks.
+
+        A `redeemed` saved grant runs to an end on the broker's whole-second
+        clock, so its first read may show one second less.
+        """
         value = ui['saved_time']['time'] if stage == 'pause-kept' else ui['saved_time']
         timer = 'saved' if stage.startswith('saved-') else 'fixed'
         require(value['child'] == 'fixture-child' and value['state'] == 'ready' and value['timer_state'] == timer
@@ -398,7 +402,8 @@ class PlasmaPanelJourney(AllowanceJourney):
         result = {'daily_seconds': total - grant, 'grant_seconds': grant, 'game_seconds': game}
         if stage != 'pause-read':
             before, before_grant, before_game, bounds, _guest = self.running
-            require(grant == before_grant and game == before_game, 'plasma-panel:approved-time-grant')
+            require(before_grant - (1 if redeemed else 0) <= grant <= before_grant and game == before_game,
+                    'plasma-panel:approved-time-grant')
             if stage == 'pause-reread':
                 # Cancelling the warning kept the timer running.
                 result.update(check_running_decrease((before, bounds), total, self.ui.read_bounds))

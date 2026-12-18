@@ -180,12 +180,13 @@ sub lunar_access_request {
 
 # The finite overlay requests of cases 271, 275 and 276.
 # plasma_panel_toggle: ten minutes with soft apps from Riley's Plasma panel,
-# approved in each of the two reminder intervals.
+# approved in each of the two reminder intervals; plasma_widget_absence: the
+# same request once, unscoped, from the window opened by command.
 sub plasma_panel_request {
     my ($journey) = @_;
-    return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey'
-        && ($journey->{prefix} // '') =~ /\A(?:kubuntu-plasma-panel|plasma-panel-toggle-and-request)-(first|second)\z/;
-    return ($journey->{stage_prefix} // '') eq "$1-" && ref($journey->{overlay_request}) eq 'ARRAY'
+    return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey' && ($journey->{prefix} // '') =~
+        /\A(?:(?:kubuntu-plasma-panel|plasma-panel-toggle-and-request)-(first|second)|kubuntu-limits-without-widget)\z/;
+    return ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '') && ref($journey->{overlay_request}) eq 'ARRAY'
         && join(',', @{$journey->{overlay_request}}) eq 'child,parent,600,1';
 }
 
@@ -306,6 +307,9 @@ sub enter_kiosk_mate_password {
                 && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
             # E2E-076 on Kubuntu (onpc_plasma_expiry_station): the first grant under `grant-`, the recovery unscoped.
             $expired_restart ||= ($journey->{prefix} // '') =~ /\Akubuntu-plasma-expiry-station(?:-(grant))?\z/
+                && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
+            # E2E-079 on Kubuntu (onpc_plasma_widget_absence): the first grant under `limit-`, the recovery unscoped.
+            $expired_restart ||= ($journey->{prefix} // '') =~ /\Akubuntu-limits-after-widget-crash(?:-(limit))?\z/
                 && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
             my $expired_daily = ($journey->{prefix} // '') eq 'expired-daily-replacement'
                 && ($journey->{stage_prefix} // '') eq ''

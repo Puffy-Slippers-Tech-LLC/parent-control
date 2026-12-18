@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `f45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6821 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6822 | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 305 | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 378 | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 118 | 113 | 113 | 119 | 119 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 152 | 12 | 12 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7518** | **280** | **130** | **125** | **265** | **272** | **272** |  |
+| E2E | — | 152 | 14 | 14 | 152 | 153 | 153 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7519** | **280** | **132** | **127** | **265** | **272** | **272** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -29,8 +29,10 @@ The host inventory counts parametrized Python cases and executable script entrie
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
 | customer-journey | <span style="color: green">161</span>/<span style="color: gray">43</span>/204 |
+| environment-boundary | <span style="color: green">1</span>/<span style="color: gray">0</span>/1 |
+| fault-recovery | <span style="color: green">1</span>/<span style="color: gray">0</span>/1 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">161</span>/<span style="color: gray">44</span>/205** |
+| **Total** | **<span style="color: green">163</span>/<span style="color: gray">44</span>/207** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -201,6 +203,8 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [287](#scenario-287) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: retained work) | `E2E-076/plasma-expiry-station-retained-work` | ready |
 | [288](#scenario-288) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: saved time) | `E2E-076/plasma-station-pause-and-saved-time` | ready |
 | [289](#scenario-289) | The Plasma countdown follows Parent, warns the child and opens one request window | `E2E-077/plasma-panel-toggle-and-request` | ready |
+| [333](#scenario-333) | Plasma limits, requests and saved time work with the countdown widget uninstalled | `E2E-078/kubuntu-limits-without-widget` | ready |
+| [334](#scenario-334) | Plasma limits hold while the countdown's shell is crashed, and one countdown returns with it | `E2E-079/kubuntu-limits-after-widget-crash` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -2564,6 +2568,36 @@ Variant: panel: live toggle
 - Riley opens the request window from the panel, clicks the panel again while it is open and cancels. Riley opens it again and Jamie approves ten minutes with soft apps in KDE's password prompt; the countdown follows the game time and then usable time.
 - Riley saves a five-minute warning and crosses it in two ten-minute game-time intervals with the same full-screen activity, with the full-screen preference on and then off.
 - With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again.
+
+### Scenario 333
+
+**Plasma limits, requests and saved time work with the countdown widget uninstalled**
+
+Case: `E2E-078/kubuntu-limits-without-widget` · Category: environment-boundary · Status: **ready**
+
+Variant: widget: uninstalled
+
+**Steps:**
+
+- Riley signs in once to turn on accessibility for the next sign-in and signs out. With everyone signed out, only the countdown widget's installed files are hidden; the product package and request app stay installed.
+- Riley signs in to a panel without the widget and opens S with limits off. Jamie turns on Riley's limit with an hour and saves H Hard and S Soft. Riley returns: S has closed, H and S are refused and the work opens. Jordan opens S.
+- Riley opens the request window by command and Jamie approves ten minutes with soft apps in KDE's password prompt. H is refused and S opens. When game time ends the desktop locks; Riley returns from SDDM, S is closed and both are refused.
+- With daily time ticking Riley opens Approved time by command, reads it twice and confirms Pause timer. At SDDM the station reads the saved time twice. Riley signs in again, reads Approved time and finds H and S refused, still without the widget.
+
+### Scenario 334
+
+**Plasma limits hold while the countdown's shell is crashed, and one countdown returns with it**
+
+Case: `E2E-079/kubuntu-limits-after-widget-crash` · Category: fault-recovery · Status: **ready**
+
+Variant: widget: crashed
+
+**Steps:**
+
+- Riley signs in and out. Jordan opens the work fixture, submits its draft and locks. Jamie turns on Riley's limit with no daily time, saves H Hard and S Soft and locks.
+- Riley asks the station for twenty minutes without soft apps and Jamie approves; Jamie reads Riley's time and signs out. Riley signs in to one working countdown, opens the work and finds H refused.
+- Plasma's automatic restart is held and only Riley's shell is killed. The same work takes another submit and S is refused. Left alone, the desktop locks itself; its lock screen refuses Riley's password, and the shell stays gone.
+- Jordan submits the same work again and signs out. Jamie reads Riley's time at zero; the station's approval gives Riley twenty minutes and Jamie reads them. Riley returns to the same work without a shell and S is refused. Releasing the hold restarts the shell and Riley reads the countdown.
 
 <div style="color: gray">
 

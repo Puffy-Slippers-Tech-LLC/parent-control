@@ -48,6 +48,7 @@ def inputs(root, *, product_failure_signal=False):
         'tests/integration/system_kiosk_confinement.py',
         'tests/integration/system_kiosk_lease_variation.py',
         'tests/integration/system_kiosk_feedback.py',
+        'tests/integration/plasma_widget_fault.py', 'tests/integration/product_logs.py',
         'tests/integration/system_wellbeing_qualification.py',
         'tests/integration/wellbeing_probe.py', *failure_helpers)]])
 

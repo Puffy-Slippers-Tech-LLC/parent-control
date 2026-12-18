@@ -1311,7 +1311,8 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                               'task_overrides': {record['task_id']: record['coordinator']
                                                  for record in records if 'coordinator' in record}}))
             return 0
-        from vm_selection import execution_selection, execution_binding, check_binding, save_binding, vm_config, VARIABLE, BATCH
+        from vm_selection import (execution_selection, execution_binding, check_binding, host_selector,
+                                  save_binding, vm_config, VARIABLE, BATCH)
         binding = None
         initial = {}
         initial_info = {}
@@ -1325,7 +1326,7 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                 selector = args.vm
                 if host is not None and vm_config.is_pool_selector(
                         selector, vm_config.read_document(validate_agent=False)):
-                    _, selector = vm_config.extract_selector(vm_config.filter_vm_hosts(['--vm', selector], host))
+                    selector = host_selector(selector, host)
                 execution_selection(selector)
                 check_binding(selected, execution_binding(), stopping=args.stop or args.cancel_stop)
             if args.tasks is not None:
@@ -1342,9 +1343,7 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
             nonlocal initial_remaining, binding, spec
             if spec.vm or args.vm:
                 host = vm_config.default_vmhost(selector=args.vm)
-                selection = ['--vm', args.vm] if args.vm is not None else []
-                _, selector = vm_config.extract_selector(vm_config.filter_vm_hosts(selection, host))
-                execution_selection(selector)
+                execution_selection(host_selector(args.vm, host))
                 if host is not None:
                     # Retain the filter for controls. Watch also saves the caller's original arguments.
                     owner_args[:0] = [vm_config.VMHOST_OPTION, host]

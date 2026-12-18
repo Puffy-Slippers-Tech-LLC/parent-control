@@ -398,8 +398,20 @@ def profile_family(document, profile_name):
     raise ValueError(f'VM profile {profile_name} does not match a configured family')
 
 
+def registered_row(document, vm_id):
+    profiles = vm_config.vm_profiles(document)
+    for family in document['families']:
+        for row in family['vms']:
+            if str(vm_config.resolve_vm_entry(row, family, profiles)['id']) == vm_id:
+                return family, row
+    raise ValueError(f'VM ID is not registered: {vm_id}')
+
+
 def plan(document, vm_id, host_name, profile_name):
-    """Resolve one requested VM and its registry row without changing anything."""
+    """Resolve one requested VM and its registry row without changing anything.
+
+    Without a profile, the registered VM keeps its row: profile, host and overrides.
+    """
     if len(vm_id) > vm_config.MAX_NAME_LENGTH or not re.fullmatch(r'[1-9][0-9]*', vm_id):
         raise ValueError(f'VM ID must be a positive decimal integer of at most '
                          f'{vm_config.MAX_NAME_LENGTH} digits')
@@ -407,11 +419,13 @@ def plan(document, vm_id, host_name, profile_name):
         raise ValueError('configure provisioning hosts in config/environment.json')
     hosts = vm_config.host_registry(document)
     registered = vm_config.parse_configuration(document)[1]
-    family = profile_family(document, profile_name)
     profiles = vm_config.vm_profiles(document)
-    entry = dict(id=int(vm_id))
-    if profile_name != family['parent_config']:
-        entry['parent_config'] = profile_name
+    if profile_name is None:
+        family, entry = registered_row(document, vm_id)
+    else:
+        family, entry = profile_family(document, profile_name), dict(id=int(vm_id))
+        if profile_name != family['parent_config']:
+            entry['parent_config'] = profile_name
     if host_name is not None:
         entry['host'] = vm_config.validate_name(host_name)
     effective = vm_config.resolve_vm_entry(entry, family, profiles)
@@ -452,8 +466,8 @@ def displaced_vm(vm, existing):
     return None
 
 
-def survey(ids, host_name, profile_name, root=ROOT):
-    """Find every VM the request would overwrite and confirm them all at once."""
+def survey(ids, host_name, profile_name, root=ROOT, *, yes=False):
+    """Find every VM the request would overwrite and confirm them all at once, unless yes."""
     document = vm_config.read_document(root / 'config/environment.json', validate_agent=False)
     plans = [plan(document, vm_id, host_name, profile_name) for vm_id in ids]
     owner = tool_host(root, document).name
@@ -487,11 +501,12 @@ def survey(ids, host_name, profile_name, root=ROOT):
                             f'{candidate.host.name}:{candidate.disk_anchor}')
         selected.append((vm, dict(registry=vm_location(existing), target=vm_location(vm),
                                   resources=target, previous=previous_resources)))
-    if rows:
-        first = plans[0]
-        confirm('Overwrite these existing VMs?\n' + '\n'.join(rows) + '\n'
-                f'New entries use host {first.vm.host.name}, family {first.family["family"]}, '
-                f'enabled={"true" if first.vm.enabled else "false"}.')
+    if rows and not yes:
+        if profile_name is not None:
+            first = plans[0]
+            rows.append(f'New entries use host {first.vm.host.name}, family {first.family["family"]}, '
+                        f'enabled={"true" if first.vm.enabled else "false"}.')
+        confirm('Overwrite these existing VMs?\n' + '\n'.join(rows))
     return selected
 
 
@@ -589,9 +604,8 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
         request.update(overwrite_uuid=overwrite['resources']['uuid'],
                        overwrite_disk=overwrite['resources']['disk'])
         if existing is not None:
-            group = vm_config.family_selectors(document)[existing.family.casefold()]
-            group['vms'] = [row for row in group['vms']
-                            if vm_config.resolve_vm_entry(row, group, profiles)['name'] != existing.name]
+            group, row = registered_row(document, vm_id)
+            group['vms'].remove(row)
         family['vms'].append(entry)
         for group in document['families']:
             group['vms'].sort(key=lambda row: vm_config.resolve_vm_entry(row, group, profiles)['id'])
@@ -683,7 +697,9 @@ def batch(args, selected, action, root=ROOT):
 
     def run(vm, overwrite):
         command = ['/usr/bin/python3', '-IBu', str(root / 'tools/newvm'), '--id', vm.id,
-                   '--vmconfig', args.vmconfig, '--confirmed-overwrite', json.dumps(overwrite)]
+                   '--confirmed-overwrite', json.dumps(overwrite)]
+        if args.vmconfig is not None:
+            command += ['--vmconfig', args.vmconfig]
         if args.vmhost is not None:
             command += [vm_config.VMHOST_OPTION, args.vmhost]
         if args.blank:
@@ -749,29 +765,47 @@ def dispatch():
             raise ValueError('newvm: selected VM belongs to another host')
         install_and_prepare(ROOT, vm, identity(sys.argv[3]))
         return 0
+    from vm_selection import SELECTOR_HELP, host_selector
+
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('--id', required=True, metavar='IDS', type=vm_ids,
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--vm', metavar='SELECTOR',
+                        help='Recreate registered VMs as a batch, each with its registered profile and '
+                             'host (no --vmconfig or --vmhost): ' + SELECTOR_HELP.replace(' (default)', ''))
+    target.add_argument('--id', metavar='IDS', type=vm_ids,
                         help='Positive decimal VM ID used to resolve the VM name from its profile; '
                              'a range such as 401-409 or a list such as 401,402,403 creates a batch '
                              'that runs concurrently and shows one live line per VM')
     parser.add_argument(vm_config.VMHOST_OPTION, metavar='HOST',
                         help='Override the host inherited from the VM profile')
-    parser.add_argument('--vmconfig', required=True, metavar='PROFILE',
-                        help='VM profile in config/environment.json that determines the VM family')
+    parser.add_argument('--vmconfig', metavar='PROFILE',
+                        help='VM profile in config/environment.json that determines the VM family; '
+                             'required with --id')
     parser.add_argument('--blank', action='store_true',
                         help='Create a powered-off blank VM with the configured ISO inserted')
+    parser.add_argument('--y', action='store_true',
+                        help='Overwrite existing VMs without y/n confirmation; '
+                             'use for authorized launcher/session work')
     # A batch worker receives the overwrites its parent already confirmed.
     parser.add_argument('--confirmed-overwrite', type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.vm is not None:
+        if args.vmconfig is not None or args.vmhost is not None:
+            parser.error('--vm uses the registered profile and host of each VM; '
+                         'omit --vmconfig and --vmhost')
+        _, vms = vm_config.execution(host_selector(args.vm, use_defaults=True))
+        args.id = [vm.id for vm in vms]
+    elif args.vmconfig is None and args.confirmed_overwrite is None:
+        parser.error('--id requires --vmconfig')
     if args.confirmed_overwrite is not None:
         if len(args.id) != 1:
             parser.error('a batch worker creates exactly one VM')
         create(args.id[0], args.vmhost, args.vmconfig, overwrite=args.confirmed_overwrite,
                blank=args.blank)
         return 0
-    selected = survey(args.id, args.vmhost, args.vmconfig)
+    selected = survey(args.id, args.vmhost, args.vmconfig, yes=args.y)
     action = 'created' if args.blank else 'installed and prepared'
-    if len(selected) > 1:
+    if args.vm is not None or len(selected) > 1:
         return batch(args, selected, action)
     create(args.id[0], args.vmhost, args.vmconfig, overwrite=selected[0][1], blank=args.blank)
     print(f'\033[32mnewvm: SUCCESS: VM {args.id[0]} {action}; powered off\033[0m', flush=True)

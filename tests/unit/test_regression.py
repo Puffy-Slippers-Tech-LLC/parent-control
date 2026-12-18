@@ -84,6 +84,7 @@ def test_e2e_subcategory_routes_only_matching_workers(tmp_path, monkeypatch, qua
         monkeypatch.setattr(vm_selection.vm_config, 'registry', lambda: {worker.name: worker})
         monkeypatch.setattr(vm_selection, 'execution_selection', lambda selector: (1, [worker]))
         monkeypatch.setattr(vm_selection, 'selected', lambda: worker)
+        monkeypatch.setattr(vm_selection.vm_config, 'selected', lambda **kwargs: worker)
         monkeypatch.setattr(vm_test_queue.test_source, 'startup', lambda *args: nullcontext())
 
         def execute(root, run, owner, kind, command):

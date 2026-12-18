@@ -130,7 +130,9 @@ PLASMA_WINDOW_ACTIONS = ('plasma-accessibility', 'plasma-request-window', 'plasm
                          'plasma-countdown-menu')
 for _action in PLASMA_WINDOW_ACTIONS:
     BINDINGS['child-' + _action] = ('child', _action)
-LABELS['plasma-accessibility'] = 'Turning on Qt accessibility for the child’s next Plasma sign-in'
+# The administrator's launcher is public from the parent's next sign-in.
+BINDINGS['parent-plasma-accessibility'] = ('parent', 'plasma-accessibility')
+LABELS['plasma-accessibility'] = 'Turning on Qt accessibility for the next Plasma sign-in'
 LABELS['plasma-request-window'] = 'Reading the request window in KWin: one, focused and fullscreen'
 LABELS['plasma-request-again'] = 'Pressing the panel countdown again while the request window is open'
 LABELS['plasma-countdown-menu'] = 'Opening the countdown menu and closing it from the panel clock'

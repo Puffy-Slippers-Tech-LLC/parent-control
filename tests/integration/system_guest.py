@@ -541,16 +541,34 @@ def pam_service_path(name):
     return local if local.exists() else Path('/usr/lib/pam.d') / name
 
 
-def pam_service_state(display_pam='gdm-password'):
+PLASMA_PAM_SERVICES = ('sddm', 'sddm-autologin', 'sddm-greeter', 'kde', 'kde-fingerprint',
+                       'kde-smartcard', 'kde-face', 'kde-u2f')
+
+
+def sddm_active():
+    """Kubuntu pairs SDDM with Plasma; GDM keeps the GNOME route."""
+    return unit_properties(DISPLAY, 'Id')['Id'] == 'sddm.service'
+
+
+def display_pam_services():
+    """The active manager's normal sign-in service first; SDDM adds Plasma's lockers."""
+    return PLASMA_PAM_SERVICES if sddm_active() else ('gdm-password',)
+
+
+def pam_service_state():
     """Measure the original service bytes and local/vendor selection independently.
 
     These fixed, root-owned files are read before installation and again after
-    removal. Product restoration records are deliberately not the oracle.
+    removal. Product restoration records are deliberately not the oracle. A
+    locker service the system ships no rules for is recorded as absent.
     """
     services = {}
-    for name in (display_pam, 'systemd-user'):
+    for name in (*display_pam_services(), 'systemd-user'):
         path = pam_service_path(name)
         source = 'local' if path.parent == Path('/etc/pam.d') else 'vendor'
+        if name.startswith('kde') and not path.exists():
+            services[name] = {'source': 'absent'}
+            continue
         try:
             descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(descriptor, 'rb') as stream:
@@ -567,7 +585,7 @@ def pam_service_state(display_pam='gdm-password'):
     return services
 
 
-def before_install(display_pam='gdm-password'):
+def before_install():
     marker = guard()
     status = run(['rpm', '-qa', '--queryformat', '%{NAME}\n'] if package_path().suffix == '.rpm'
                  else ['dpkg-query', '-W', '-f=${Package}\t${db:Status-Abbrev}\n'])
@@ -578,14 +596,19 @@ def before_install(display_pam='gdm-password'):
     (PAYLOAD / 'before.json').write_text(json.dumps({
         'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
         'package_sha256': marker['package_sha256'], 'baseline_sha256': marker['baseline_sha256'],
-        'pam_services': pam_service_state(display_pam),
+        'pam_services': pam_service_state(),
     }))
     print('onpc-system: stage=pre-install outcome=passed', flush=True)
 
 
-def install(display_pam='gdm-password', *, recommends=False):
-    before_install(display_pam)
-    install_package(recommends=recommends)
+def install(*, kiosk_examples=False):
+    before_install()
+    install_package(recommends=kiosk_examples)
+    if kiosk_examples:
+        # Exercise the session menu users get from a normal Kubuntu install.
+        sessions = Path('/usr/share/wayland-sessions')
+        for example in ('gnome-kiosk-script-wayland', 'org.gnome.Kiosk.SearchApp.Session'):
+            require((sessions / f'{example}.desktop').is_file(), f'setup:missing-session:{example}')
 
 
 def sample_install_trust(stop, samples):
@@ -1386,13 +1409,7 @@ def install_setup(*, kiosk_examples=False):
     marker = guard()
     require(sha(PAYLOAD / 'selected-inputs.json') == marker['selected_inputs_sha256'],
             'selected-inputs-digest')
-    display_manager = unit_properties(DISPLAY, 'Id')['Id']
-    install('sddm' if display_manager == 'sddm.service' else 'gdm-password', recommends=kiosk_examples)
-    if kiosk_examples:
-        # Exercise the session menu users get from a normal Kubuntu install.
-        sessions = Path('/usr/share/wayland-sessions')
-        for example in ('gnome-kiosk-script-wayland', 'org.gnome.Kiosk.SearchApp.Session'):
-            require((sessions / f'{example}.desktop').is_file(), f'setup:missing-session:{example}')
+    install(kiosk_examples=kiosk_examples)
 
 
 def install_suite():
@@ -1496,6 +1513,8 @@ def main(argv=None):
             upgrade(match_activation=True)
         elif argv == ['install-setup', '--kiosk-examples']:
             install_setup(kiosk_examples=True)
+        elif argv == ['install', '--kiosk-examples']:
+            install(kiosk_examples=True)
         else:
             require(argv in (['guard'], ['before-install'], ['install'],
                              ['install-previous'], ['upgrade'], ['install-setup'],

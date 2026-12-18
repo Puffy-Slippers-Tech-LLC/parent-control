@@ -15,7 +15,7 @@ import sys
 import system_guest as guest
 
 
-SERVICES = ('gdm-password', 'login', 'sshd', 'su-l')
+SERVICES = ('gdm-password', 'sddm', 'login', 'sshd', 'su-l')
 USERS = {'ordinary': 'onpc-parent-jamie', 'other': 'onpc-child-jordan',
          'kiosk': 'oh-no-parent-control'}
 INTERFACE = 'org.freedesktop.Accounts.User'
@@ -23,6 +23,22 @@ DEDICATED = ('oh-no-parent-control', 'wayland')
 PAM_PERM_DENIED = 6
 PAM_AUTH_ERR = 7
 DURABLE_SERVICES = ('gdm-password', 'systemd-user')
+
+
+def display_service():
+    """The active login manager's normal sign-in service: GDM's or SDDM's."""
+    return guest.display_pam_services()[0]
+
+
+def admission_service():
+    """A service whose account step alone takes and checks the station lease.
+
+    SDDM's account step also needs its station authentication, which only the
+    real SDDM helper can satisfy. Synthetic callers there use the shared login
+    account gate, which takes the same admission lease.
+    """
+    display = display_service()
+    return 'login' if display == 'sddm' else display
 
 
 def empty_token_conversation(user, *, token=b''):
@@ -177,7 +193,7 @@ def held_worker():
         guest.require(os.read(0, 1) == b'', 'kiosk-admission:held-release-protocol')
         root_uids(os.getpid())
 
-    result = pam_account('gdm-password', 'kiosk', hold=hold)
+    result = pam_account(admission_service(), 'kiosk', hold=hold)
     print(json.dumps(result, sort_keys=True), flush=True)
     guest.require(result == {'account': 0, 'end': 0}, 'kiosk-admission:held-end-status')
 
@@ -464,10 +480,13 @@ def verify_gates(record):
     # su-l's ordinary positive follows the kiosk refusal below. Each probe has
     # a fresh PAM handle; the post-refusal control also detects collateral
     # denial, so no duplicate ordinary-before probe is needed.
-    for service in SERVICES:
-        if service != 'su-l':
-            probe(service, 'ordinary', 0, service + '.ordinary-before', record)
-    probe('gdm-password', 'kiosk', 0, 'dedicated-before', record)
+    display = display_service()
+    for service in (display, 'login', 'sshd'):
+        probe(service, 'ordinary', 0, service + '.ordinary-before', record)
+    if display == 'sddm':
+        # Without SDDM's own station authentication its account step refuses.
+        probe(display, 'kiosk', PAM_PERM_DENIED, 'station-unauthenticated', record)
+    probe(admission_service(), 'kiosk', 0, 'dedicated-before', record)
     # The actual child-invoked su-l route is qualified separately. These
     # callbacks protect its native predicate, not terminal/SSH execution.
     probe('su-l', 'kiosk', PAM_PERM_DENIED, 'su-l.denied', record)

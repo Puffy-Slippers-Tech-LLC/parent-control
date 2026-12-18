@@ -1035,6 +1035,15 @@ The reboot endpoint checks selected session/PAM composition and both ordinary
 roles' real execution and scope controls with Fedora SELinux enforcement enabled.
 It supplies no removed private-policy or execution-fence proof. Deliberate reachable
 escape-route checks remain with their independently allocated histories.
+On Kubuntu the history probes SDDM's `sddm` service in place of `gdm-password`.
+Its second fault refuses the exact
+`systemd-tmpfiles --create /usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf`
+that begins the owned SDDM/Plasma activation after distro PAM activation. At
+that pause no SDDM drop-in exists and installed readiness refuses. The station
+keeps its native password lock throughout, so no passwordless fixture applies.
+After the reboot the controller opens the station from its SDDM tile and exits
+to the greeter through the guarded request-station route, in place of GDM's
+empty-token probe.
 
 `enforcement` → `test_kiosk_execution_confinement` includes checks of the installed
 `gdm-password`, `login` and `sshd` account stacks through libpam's `pam_start`
@@ -1099,6 +1108,52 @@ reconstructing a dependent history cannot pull in selected system-5 behavior.
 The family queue therefore schedules one installation history while retaining
 each dependent history's readiness. See the
 [installed-package reboot observation](#installed-package-reboot-observation).
+On Kubuntu the history captures and restores the SDDM and native KScreenLocker
+PAM services and checks GNOME extension state only where GNOME's schema exists.
+Like a computer in use, the child first signs in to Plasma once at SDDM. The
+package is then installed with its recommendations, so both GNOME Kiosk example
+sessions stay installed throughout.
+Removal must drop the owned SDDM drop-in, session command, Plasma environment
+scripts, locker socket and policy, and session-gate overrides. An administrator's
+locker configuration and the distribution's Plasma files survive. An edited
+`/etc/pam.d/kde` is the representative Plasma-owned conflict. Synthetic station
+admission and the held lease use the shared `login` account gate, which takes
+the same lease; SDDM's own account step must refuse without SDDM's station
+authentication. After the removal and purge reboots, the controller signs the
+child in at SDDM with a password, with the session menu untouched. Plasma must
+open rather than a now visible example. Before the purge SDDM remembers the
+gated copy, which removal points back to the original entry. Desktop health then requires
+Plasma's screen saver service in place of GDM automatic sign-in, GNOME Shell
+and the separate password probe.
+After removal the parent turns on Qt accessibility and signs in again. The
+package is reinstalled from that open desktop, which must stay in front. Its
+Plasma launcher then finds Parent as the top result and opens it once; Close
+dismisses the restart notice. Before the reinstall reboot the child opens the
+Child App: Close on the restart notice keeps the boot, and Reboot now from the
+reopened app restarts to a usable SDDM greeter.
+On DEB targets removal also seeds Hard for the Firefox Snap, as in
+[system 323](#firefox-at-desktop-entry): the child's launch is denied and
+another child's allowed. Removal must retire the kernel pins and per-account
+markers and allow the child's launch again.
+After the reinstall reboot on Kubuntu the dpkg trigger must watch every
+KScreenLocker service that Kubuntu's packages ship. Each `/etc/pam.d/kde*`
+wrapper must name its native rules. The examples stay installed and hidden from
+SDDM's menu, and the station tile is selected for the Breeze-based theme.
+The controller signs the child and parent into Plasma, locks both and returns
+to the greeter. The child's live session has stock Kubuntu look and feel, as
+does a fresh account, while an explicit personal choice is kept. The parent's
+sign-out brings the child's lock screen forward. Its password box stays open
+for over five minutes, then a real password unlocks the same session. Parent
+then names Kubuntu as experimental. SDDM's remembered entry name stays the same. Only then is the paused balance with soft-app time
+seeded, because a child's sign-in would start it. The station is then opened
+from its tile, and its lease must be held. The same package is reinstalled.
+Configuration must close the station and release the lease. Both locked
+desktops must be retained, and the greeter must be reachable. SDDM may hand
+the seat to a retained desktop, whose lock screen returns to the greeter.
+Saved choices and the exact balance must be unchanged before a fresh station
+entry and exit. The station's user manager then stops before the purge.
+After the purge reinstall an administrator's `/etc/sddm.conf` theme must
+survive a further reinstall and removal, with no station tile selected.
 
 `removal::test_aborted_cleanup_rollback_retry` is the focused aborted-cleanup
 rollback and owned-retry history. List it with

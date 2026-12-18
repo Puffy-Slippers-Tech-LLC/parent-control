@@ -1085,6 +1085,12 @@ SDDM_GREETER_OPERATIONS = frozenset({
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
+# Plasma's application launcher (Alt+F1): the administrator's ready desktop,
+# the open launcher's focused empty search and the selected Parent result.
+# Parent then names the running platform in its experimental notice.
+PLASMA_LAUNCHER_OPERATIONS = frozenset({'plasma-launcher-ready', 'plasma-launcher-search',
+                                        'plasma-launcher-result'})
+OPERATIONS |= PLASMA_LAUNCHER_OPERATIONS | {'parent-platform-notice'}
 # The child's Plasma lock screen (provider exception: KScreenLocker exposes Qt
 # object names, not product IDs). Read it ready before the wake key, wake it,
 # hold the same password box, check the recipient twice, then press Unlock
@@ -3885,7 +3891,10 @@ class AccessibleUI:
                 if surface == 'parent':
                     require(self.snapshot_owned_target('parent-window', observation=observation) is None,
                             'ui:restart-policy-available')
-                    self.standard_shell_desktop(no_prompt=True)
+                    if plasma_active():
+                        self.plasma_desktop_observation(no_prompt=True)
+                    else:
+                        self.standard_shell_desktop(no_prompt=True)
                 else:
                     title = self.snapshot_owned_target('kiosk-result-title', observation=observation)
                     action = self.snapshot_owned_target('kiosk-result-action', observation=observation)
@@ -15331,6 +15340,78 @@ class AccessibleUI:
         require(len(owners) <= 1, 'ui:shell-provider-owner')
         return (owners[0] if owners else None), nodes, snapshot, facts
 
+    def plasma_launcher(self, stage):
+        """Plasma's launcher, bound to the one plasmashell application owner.
+
+        `ready`: the administrator's unlocked desktop, launcher closed. `search`:
+        the open launcher's focused, empty search field. `result`: the field
+        holds the full query and Parent's one result is the top result, which
+        Enter opens. A timeout names fixed counts, roles and states only.
+        """
+        require(stage in ('ready', 'search', 'result'), 'ui:plasma-launcher-binding')
+        require(not self.input_uncertain, 'ui:uncertain-input')
+        self.desktop_result(PARENT, 'success')
+
+        def read(focused=True):
+            owner = self.plasma_owner(lambda process: Path(os.fsdecode(
+                (process / 'cmdline').read_bytes().split(b'\0')[0])).name == 'plasmashell')
+            if owner is None:
+                self.search_status = 'shell-owner-missing'
+                return False
+            snapshot, facts = {}, {}
+            nodes = list(self.nodes(owner[0], strict=True, protect_text=True, snapshot=snapshot, facts=facts))
+            require(nodes and not any(self.has_state(node, self.api.StateType.DEFUNCT) for node in nodes),
+                    'ui:incomplete-tree')
+            scoped = [node for node in nodes if facts[node]['showing']]
+            editable = [node for node in scoped if facts[node]['role'] in ('text', 'entry')
+                        and self.has_state(node, self.api.StateType.EDITABLE)]
+            fields = [node for node in editable if self.has_state(node, self.api.StateType.FOCUSED)]
+            results = [node for node in scoped if facts[node]['name'] == PRODUCT
+                       and facts[node]['role'] not in ('text', 'entry', 'label')]
+            # Plasma marks no current result; Enter opens the top one, in tree order.
+            items = [node for node in scoped if facts[node]['role'] == 'list item']
+            selected = [node for node in results if items and node == items[0]]
+            # Fixed roles and state names only, never field text or other names.
+            named = [node for node in scoped if PRODUCT in (facts[node]['name'] or '')]
+            states = ['+'.join([facts[node]['role'], *sorted(
+                name for name in ('FOCUSABLE', 'FOCUSED', 'SELECTABLE', 'SELECTED', 'SENSITIVE', 'ACTIVE')
+                if self.has_state(node, getattr(self.api.StateType, name)))])
+                for node in (editable + named)[:6]]
+            status = (f'editable={len(editable)}:fields={len(fields)}:items={len(items)}'
+                      f':named={len(named)}:results={len(results)}'
+                      f':selected={len(selected)}:states={",".join(states)}')
+            self.search_status = status
+            if stage == 'ready':
+                return not fields
+            if len(editable) != 1 or (focused and not fields):
+                return False
+            matches = self.shell_query_matches(editable[0], PRODUCT if stage == 'result' else '')
+            self.search_status = status + ':' + self.search_status
+            return editable[0] if matches and (stage == 'search' or len(results) == len(selected) == 1) else False
+
+        if stage == 'search':
+            # The opened launcher's one empty field; Plasma may not give it focus by itself.
+            field = self.wait_search(lambda: read(focused=False), 'plasma-launcher-search')
+            if not self.has_state(field, self.api.StateType.FOCUSED):
+                component = field.get_component_iface()
+                require(component is not None, 'ui:search-focus-unavailable')
+                self.input_uncertain = True
+                require(component.grab_focus(), 'ui:search-focus-refused')
+                self.wait_search(read, 'plasma-launcher-search-focus')
+                self.input_uncertain = False
+        else:
+            self.wait_search(read, 'plasma-launcher-' + stage)
+
+    def parent_platform_notice(self):
+        """Parent's notice names the running platform as experimental."""
+        def read():
+            title = self.snapshot_owned_target('parent-platform-notice-title', check_prompt=True)
+            return None if title is None else title.getText()
+
+        text = self.wait(read, 'parent-platform-notice', prompt_in_predicate=True)
+        require(re.fullmatch(r'Kubuntu \d+\.\d+ — Experimental Compatibility', text or ''),
+                'ui:parent-platform-notice')
+
     def shell_search_field(self):
         owner, nodes, snapshot, facts = self.shell_search_snapshot()
         self.search_status = 'shell-owner-missing'
@@ -17414,6 +17495,10 @@ class AccessibleUI:
         elif operation == 'child-command-launch':
             self.require_child_overlay_session(bound_child)
             self.launch_child_command(child=bound_child)
+        elif operation in PLASMA_LAUNCHER_OPERATIONS:
+            self.plasma_launcher(operation.removeprefix('plasma-launcher-'))
+        elif operation == 'parent-platform-notice':
+            self.parent_platform_notice()
         elif operation in SAVED_TIME_OPERATIONS:
             result['saved_time'] = self.saved_time_operation(operation)
         elif operation == 'overlay-request-select':

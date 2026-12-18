@@ -214,6 +214,7 @@ def test_installed_admission_restores_owned_routing_after_failure(
     monkeypatch.setattr(helper, 'set_routing', set_routing)
     monkeypatch.setattr(helper.guest, 'run', Mock(return_value='usepam yes\npamservicename sshd'))
     monkeypatch.setattr(helper.guest, 'package_path', Mock(return_value=Path('package.deb')))
+    monkeypatch.setattr(helper, 'display_service', Mock(return_value='gdm-password'))
     monkeypatch.setattr(helper.Path, 'is_file', Mock(return_value=True))
     stages = []
 

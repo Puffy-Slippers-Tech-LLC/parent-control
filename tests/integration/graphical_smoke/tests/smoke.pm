@@ -1883,6 +1883,14 @@ sub run {
         onpc_sddm::fixture_station(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step);
         return;
     }
+    for my $step (qw(locker launcher parent-notice activation-modal)) {
+        (my $mode = "fixture_plasma_$step") =~ tr/-/_/;
+        next unless $ready->{$mode};
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::fixture_plasma(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step);
+        return;
+    }
     if ($ready->{fixture_child_desktop} || $ready->{fixture_standard_desktop}) {
         die 'desk:ambiguous-fixture-entry' if $ready->{fixture_child_desktop}
             && $ready->{fixture_standard_desktop};

@@ -99,13 +99,13 @@ class NativeFixtures:
                                                  APP_SET_CALLER, LIFECYCLE_SUBSETS,
                                                  SUBSETS, GAME_SUBSETS, GAME_CALLERS,
                                                  RILEY_GAME_SUBSETS, RILEY_GAME_CALLERS,
-                                                 REMINDER_SUBSETS, REMINDER_CALLER,
+                                                 REMINDER_SUBSETS, REMINDER_CALLERS,
                                                  asset_hashes, qualified_subsets)
             prepared = getattr(self.verified, 'fixture_prepared', None)
             require(type(prepared) is dict, 'fixtures:readiness-required')
             subsets = qualified_subsets(prepared.get('subsets', SUBSETS),
                 caller=prepared.get('caller'), product_free=prepared.get('product_free', False))
-            reminders = subsets == REMINDER_SUBSETS and prepared.get('caller') == REMINDER_CALLER
+            reminders = subsets == REMINDER_SUBSETS and prepared.get('caller') in REMINDER_CALLERS
             selected_activity = (self.profile == 'activity' and (reminders or subsets == ACTIVITY_SUBSETS
                                  and prepared.get('caller') in ACTIVITY_CALLERS))
             selected_child = (self.profile == 'baseline-child' and (

@@ -186,7 +186,9 @@ PLASMA_EXPIRY_FOCUSES = (PLASMA_BROKER_STOP_CASE, PLASMA_CONFIRMATION_RETRY_CASE
 PLASMA_EXPIRY_CASES = (PLASMA_EXPIRY_CASE, *PLASMA_EXPIRY_FOCUSES)
 SDDM_STATION_CASE = 'test_sddm_station_recovery'
 PLASMA_REPLACEMENT_CASE = 'test_plasma_replacement_timer_recovery'
-PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES, SDDM_STATION_CASE, PLASMA_REPLACEMENT_CASE)
+PLASMA_PANEL_CASE = 'test_plasma_panel_activation_recovery'
+PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES, SDDM_STATION_CASE, PLASMA_REPLACEMENT_CASE,
+                        PLASMA_PANEL_CASE)
 PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
                         POLICY_ORDER_CASE, SESSION_REPLACEMENT_CASE, BROKER_CRASH_CASE, BROKER_STOP_CASE,
@@ -3113,6 +3115,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         if case == PLASMA_REPLACEMENT_CASE:
             # System 331 opens no desktop; its root caller stands in for SDDM's helper.
             entries, keys = {}, {}
+        elif case == PLASMA_PANEL_CASE:
+            # System 332 changes only the child's live panels after one fresh sign-in.
+            entries, keys = {'plasma-panel-child-initial': ('child', None)}, {}
 
         def enter(operation):
             if operation in suspend:

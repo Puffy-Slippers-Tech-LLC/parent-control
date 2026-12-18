@@ -161,6 +161,7 @@ OPERATION_LABELS = {
     'overlay-saved-retry': 'Trying again after the child form’s time status was unavailable',
     'overlay-allowance-pause': 'Opening the logout confirmation from the daily allowance',
     'overlay-allowance-logout-confirm': 'Logging out the child desktop from Approved time',
+    'overlay-allowance-logout-cancel': 'Keeping the child desktop from the logout confirmation',
     'overlay-saved-pause': 'Pausing the timer from the child form',
     'overlay-saved-deadline-explanation': 'Checking the midnight explanation on the child desktop',
     'overlay-saved-pause-first': 'Checking in the child form why the timer must be paused before saving',
@@ -1061,8 +1062,8 @@ def saved_time_result(operation, value):
                 and value['confirmation'] == ('pause-and-logout' if allowance else 'pause-and-lock')
                 and type(value['remaining_seconds']) is int and 0 < value['remaining_seconds'] <= 2 * 86400,
                 'ui:saved-time-pause')
-    elif action in ('lock-cancel', 'retry'):
-        result = 'cancelled' if action == 'lock-cancel' else 'retried'
+    elif action in ('lock-cancel', 'logout-cancel', 'retry'):
+        result = 'retried' if action == 'retry' else 'cancelled'
         require(type(value) is dict and set(value) == {result, 'time'}
                 and value[result] is True, 'ui:saved-time-' + action)
         saved_time_state(value['time'], surface)

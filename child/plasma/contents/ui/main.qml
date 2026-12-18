@@ -158,12 +158,16 @@ PlasmoidItem {
         arguments: [String(Plasmoid.id)]
     })
 
+    // Each objectName is the control's public automation ID, which Qt
+    // publishes at the end of its accessible ID.
     Controls.Menu {
         id: options
+        objectName: "child-countdown-menu"
         // Qt draws a menu inside its own window by default. The panel's window
         // gets no clicks made elsewhere, so they could not close the menu.
         popupType: Controls.Popup.Window
         Controls.MenuItem {
+            objectName: "child-countdown-animation-toggle"
             text: root.view.animationText || ""
             checkable: true
             checked: root.view.animation === true
@@ -214,6 +218,7 @@ PlasmoidItem {
 
         Templates.Button {
             id: button
+            objectName: "child-request-button"
             anchors.centerIn: parent
             width: root.vertical ? root.buttonThickness : parent.width
             height: root.vertical ? parent.height : root.buttonThickness

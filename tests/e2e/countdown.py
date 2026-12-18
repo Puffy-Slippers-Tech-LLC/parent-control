@@ -38,18 +38,22 @@ def check_countdown_balance(countdown, *, seconds, precision_seconds,
     A two-minute comparison uses the public remaining-time value directly, with
     no additional rounding or sampling allowance. Request journeys admit that
     tolerance only for additions of at least five minutes.
+    With `max_elapsed_seconds=None` the measured interval alone bounds the
+    charge, however long the steps between both reads took.
     """
     require(isinstance(countdown, CountdownObservation) and countdown.present,
             'countdown:presence-required')
     require(type(seconds) is int and 0 < seconds < 86400
             and type(precision_seconds) is int and 1 <= precision_seconds <= 60
             and type(observed_monotonic_ns) is int and observed_monotonic_ns > 0
-            and type(max_elapsed_seconds) is int and 0 < max_elapsed_seconds <= 300
+            and (max_elapsed_seconds is None
+                 or type(max_elapsed_seconds) is int and 0 < max_elapsed_seconds <= 300)
             and type(sampling_seconds) is int and 0 <= sampling_seconds <= 60
             and type(tolerance_seconds) is int and tolerance_seconds in (0, 120),
             'countdown:balance-binding')
     elapsed = (countdown.observed_monotonic_ns - observed_monotonic_ns) / 1_000_000_000
-    require(0 < elapsed <= max_elapsed_seconds, 'countdown:elapsed-bound')
+    require(0 < elapsed and (max_elapsed_seconds is None or elapsed <= max_elapsed_seconds),
+            'countdown:elapsed-bound')
     if tolerance_seconds:
         require(type(countdown.seconds) is int, 'countdown:balance-binding')
         low = high = countdown.seconds

@@ -75,6 +75,17 @@
       "Choose Xfce; the station is refused."
     ]
   },
+  "E2E-077": {
+    "summary": "Check that Riley's Plasma countdown follows Jamie's live saves, shows the right time, warns Riley, opens one request window and saves the timer when Riley pauses it.",
+    "expected": "Turning the limit on adds one working countdown just before the clock; turning it off removes it, the time limit and any approved time and keeps the hour and app rules; turning it on again adds one countdown and keeps the other widgets. The countdown matches usable time and keeps a moved place and the animation choice. One request window opens and stays the only one; an approval refreshes the countdown. Riley's saved warning appears once in each interval, over the full-screen activity or after leaving it. Pause timer signs Riley out with the time saved, and the next sign-in starts it once.",
+    "steps": [
+      "Riley signs in. Jamie, on another desktop, turns on Riley's limit with an hour, reads the KDE Plasma notice and the app rules, turns the limit off and, after Riley signs in again, back on; Riley's panel is read after each save.",
+      "Riley reads the countdown and its tooltip, locks and switches away and returns, moves the widget, opens its menu, dismisses it from another control and saves the final-minute animation choice.",
+      "Riley opens the request window from the panel, clicks the panel again while it is open and cancels. Riley opens it again and Jamie approves ten minutes with soft apps in KDE's password prompt; the countdown follows the game time and then usable time.",
+      "Riley saves a five-minute warning and crosses it in two ten-minute game-time intervals with the same full-screen activity, with the full-screen preference on and then off.",
+      "With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again."
+    ]
+  },
   "E2E-076": {
     "summary": "Check that Plasma locks a child's unattended work when approved time runs out, and that the station's approval returns the child to it, or that the station saves, pauses and starts approved time while the child is away.",
     "expected": "The unlocked desktop locks itself at the grant's end without signing out, refuses the child at zero, and Parent and the station read zero while another account's work continues. A cancelled approval adds nothing; a real one returns the child to the same work. Daily time is charged only while the desktop is in use, approved time runs down throughout, and its end with daily time left keeps the desktop usable. Or daily time waits with no daily-time pause offered; saved time stays the same, and approved for use now one timer holds daily time plus twenty minutes once with fifteen soft minutes. Pause timer saves what is left; with daily time then taken away, the child is refused until Use saved time starts it once, and on the same desktop the soft app opens while the hard one stays blocked.",

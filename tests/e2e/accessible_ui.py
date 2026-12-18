@@ -350,6 +350,8 @@ PARENT_NATIVE_OPERATIONS = frozenset('parent-native-' + suffix for suffix in (
     'desktop', 'command-launch', 'activity-launch', 'opened', 'submit', 'resubmit', 'submitted', 'activity', 'close', 'closed'))
 OPERATIONS |= PARENT_NATIVE_OPERATIONS
 COUNTDOWN_OPERATIONS = frozenset({'child-countdown-present', 'child-countdown-absent'})
+# com.puffyslippers.OhNoParentControl.Plasma.service starts it.
+PLASMA_PANEL_SERVICE = b'/usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/plasmaService.js'
 COUNTDOWN_FINAL_LOCK_OPERATION = 'child-countdown-final-lock'
 COUNTDOWN_SESSION_OPERATIONS = frozenset('child-countdown-session-' + state
     for state in ('pin', 'locked', 'greeter', 'restored'))
@@ -1200,7 +1202,8 @@ CHILD_DESKTOP_OPERATIONS |= OVERLAY_REMINDER_OPERATIONS
 BINDING_REMINDER_OPERATIONS = {
     f'binding-reminder-{binding}-{action}': (surface, child, action)
     for binding, surface, child, actions in (
-        ('overlay', 'overlay', CHILD, ('open', 'create', 'delete', 'save', 'cancel')),
+        ('overlay', 'overlay', CHILD, ('open', 'create', 'delete', 'save', 'cancel', 'delete-all',
+                                       'create-five-minute-warning', 'fullscreen-false')),
         ('jordan-overlay', 'overlay', EXISTING_CHILD, ('open', 'cancel')),
         ('riley', 'kiosk', CHILD, ('open', 'edit', 'delete', 'delete-all', 'create-warning',
                                     'create-final-warning', 'language-de', 'language-en',
@@ -1585,6 +1588,7 @@ SAVED_TIME_OPERATIONS = {
     'overlay-saved-lock-confirm': ('overlay', 'lock-confirm', None),
     'overlay-allowance-pause': ('overlay', 'allowance-pause', None),
     'overlay-allowance-logout-confirm': ('overlay', 'allowance-logout-confirm', None),
+    'overlay-allowance-logout-cancel': ('overlay', 'allowance-logout-cancel', None),
 }
 SAVED_TIME_ACTIONS = {'pause': 'kiosk-approved-pause', 'use_saved': 'kiosk-approved-use-saved',
                       'use_allowance': 'kiosk-approved-use-allowance',
@@ -8374,11 +8378,22 @@ class AccessibleUI:
         require(owner is not None, 'ui:shell-provider-owner')
         pid = owner.get_process_id()
         require(type(pid) is int and pid > 0, 'ui:shell-provider-owner')
-        environment = dict(item.split(b'=', 1) for item in
-                           Path('/proc/' + str(pid) + '/environ').read_bytes().split(b'\0')
-                           if b'=' in item)
+        kde = not greeter and self._prompt_application_kind(owner.get_name()) == 'kde-polkit'
+        # KDE's agent is a systemd user service that refuses reads of its
+        # environment; it starts with the user manager's.
+        environ = (subprocess.run(['/usr/bin/systemctl', '--user', 'show-environment'], capture_output=True,
+                                  check=True, timeout=10).stdout.replace(b'\n', b'\0') if kde
+                   else Path('/proc/' + str(pid) + '/environ').read_bytes())
+        environment = dict(item.split(b'=', 1) for item in environ.split(b'\0') if b'=' in item)
         locale = (environment.get(b'LC_ALL') or environment.get(b'LC_MESSAGES')
                   or environment.get(b'LANG') or b'C').decode('ascii')
+        if kde:
+            # KWin uses the account's own kxkbrc layouts when set, otherwise
+            # the system layouts from locale1; this fixture sets none.
+            config = Path(pwd.getpwuid(os.getuid()).pw_dir, '.config', 'kxkbrc')
+            require(not config.exists() or 'Use=true' not in config.read_text(), 'ui:kde-keyboard-layouts')
+            return validate_shell_metadata({'version': session_control.installed_package_version('polkit-kde-agent-1'),
+                                            'locale': locale, 'keyboard': greeter_keyboard_sources()})
         version = session_control.installed_package_version('gnome-shell')
         # Shell's InputSourceManager uses locale1 for the greeter, not the
         # account's desktop GSettings (which can legitimately be empty).
@@ -8828,10 +8843,14 @@ class AccessibleUI:
         try:
             client = with_catalog.client('child-panel')
             # The same-user bus credential is necessary but not sufficient to
-            # associate this endpoint with the child's graphical Shell.
+            # associate this endpoint with the child's panel: GNOME Shell, or
+            # on Plasma the product's panel service.
             process = Path('/proc') / str(client.pid)
+            argv = (process / 'cmdline').read_bytes().split(b'\0')
             require(process.stat().st_uid == uid
-                    and (process / 'exe').resolve().name == 'gnome-shell', 'ui:countdown-panel-owner')
+                    and ((process / 'exe').resolve().name == 'gnome-shell'
+                         or argv[:3] == [b'/usr/bin/gjs', b'-m', PLASMA_PANEL_SERVICE]),
+                    'ui:countdown-panel-owner')
             process_start = (process / 'stat').read_text().rpartition(')')[2].split()[19]
             ids = {'child-screen-time-indicator', 'child-request-button', 'child-remaining-time',
                    'child-request-tooltip', 'child-countdown-menu', 'child-countdown-animation-toggle'}
@@ -8902,7 +8921,7 @@ class AccessibleUI:
         current = session_control.sessions()
         source = session_control.source_identity(current, uid)
         for attempt in range(2):
-            locked = session_control.screen_saver_active(uid)
+            locked = session_control.session_locked(source, uid)
             confirmed = session_control.sessions()
             require(session_control.source_identity(confirmed, uid) == source
                     and all(current[source][key] == confirmed[source][key]
@@ -9060,8 +9079,10 @@ class AccessibleUI:
         observations still have to establish their independent results.
         """
         if history:
-            require(type(record) is dict and set(record) == {
+            # `prepared`: the journey already opened the fullscreen game and moved twice.
+            require(type(record) is dict and set(record) - {'prepared'} == {
                     'records', 'language', 'fullscreen', 'close_previous_game'}
+                    and record.get('prepared', True) is True
                     and record['language'] in ('en', 'de')
                     and (record['fullscreen'] is None or type(record['fullscreen']) is bool)
                     and type(record['close_previous_game']) is bool
@@ -9073,7 +9094,8 @@ class AccessibleUI:
             records = record['records']
             require([(row['value'], row['unit'], row['text']) for row in records] in (
                 [(1, 'minute', ''), (15, 'second', '')],
-                [(15, 'second', 'Save your game now')]), 'ui:reminder-history-records')
+                [(15, 'second', 'Save your game now')],
+                [(300, 'second', 'Save your game now')]), 'ui:reminder-history-records')
             binding = record
             record = records[0]
         else:
@@ -9087,27 +9109,30 @@ class AccessibleUI:
                 and record['text'] == 'Save your game now'), 'ui:natural-reminder-binding')
         require(not self.input_uncertain, 'ui:uncertain-input')
         require(fullscreen is None or type(fullscreen) is bool, 'ui:natural-reminder-mode')
-        game_application = game_before = None
+        game_application = game_before = native = None
         if fullscreen is not None:
             # Complete all game input with setup time remaining. The warning
             # interval only observes the already-fullscreen game and banner.
             if history and binding['close_previous_game']:
                 for operation in ('game-resumed-close', 'game-closed'):
                     self.game_operation(operation, child=CHILD)
-            for operation in ('game-fullscreen-command', 'game-opened', 'game-fullscreen-level'):
-                self.game_operation(operation, child=CHILD)
-            # Command entry normally ends its observer process with input
-            # consumed. Here the successful launch and independent owned
-            # window/mode result authorize a distinct move in this process.
-            # A failed launch or result never reaches this boundary.
-            self.input_uncertain = False
-            for operation in ('game-move', 'game-moved', 'game-resume', 'game-resumed'):
-                self.game_operation(operation, child=CHILD)
+            if not binding.get('prepared'):
+                for operation in ('game-fullscreen-command', 'game-opened', 'game-fullscreen-level'):
+                    self.game_operation(operation, child=CHILD)
+                # Command entry normally ends its observer process with input
+                # consumed. Here the successful launch and independent owned
+                # window/mode result authorize a distinct move in this process.
+                # A failed launch or result never reaches this boundary.
+                self.input_uncertain = False
+                for operation in ('game-move', 'game-moved', 'game-resume', 'game-resumed'):
+                    self.game_operation(operation, child=CHILD)
             game_before = self.game_operation('game-resumed-activity', child=CHILD)
             game_root = self.snapshot_owned_target('onpc-fixture-game-primary', check_prompt=True)
             require(game_root is not None, 'ui:fullscreen-reminder-game-lost')
             game_application = game_root.get_application()
             self._reminder_game_state(game_application, 2, 'Fullscreen')
+            if plasma_active():
+                native = PlasmaReminderWindows(game_application.get_process_id(), fullscreen)
         session, locked = self.natural_expiry_session()
         require(not locked, 'ui:natural-reminder-locked-entry')
         require(self.application_ui is not None, 'ui:natural-reminder-observer-lost')
@@ -9138,7 +9163,8 @@ class AccessibleUI:
             require(started <= observed_ns <= received, 'ui:natural-reminder-clock')
             latest = last['sequence'] if last is not None else 0
             if initial is None:
-                minimum = 120 if history and len(records) == 2 else 300
+                first = records[0]['value'] * (60 if records[0]['unit'] == 'minute' else 1)
+                minimum = 120 if history and len(records) == 2 else max(300, first + 30)
                 if (minimum == 120 and not locked and 120 <= seconds <= 600
                         and (seconds >= 295 or warning is not None)):
                     # The five-minute default can still be due, as when soft-app
@@ -9164,7 +9190,10 @@ class AccessibleUI:
                         'ui:natural-reminder-replaced')
                 record = records[len(emissions)]
                 threshold = record['value'] * (60 if record['unit'] == 'minute' else 1)
-                self._check_reminder_content(last, record, threshold, language, fullscreen)
+                # Plasma's game is still fullscreen: the observer leaves it only after this.
+                require(native is None or last['fullscreen'], 'ui:fullscreen-reminder-game-state')
+                self._check_reminder_content(last, record, threshold, language, fullscreen,
+                                             plasma_shown=native and native.shown())
                 delivery_ns = last['monotonic_us'] * 1000
                 previous_ns, previous_seconds = previous_sample
                 require(previous_ns < delivery_ns <= observed_ns,
@@ -9191,10 +9220,14 @@ class AccessibleUI:
                 # surface and game checks verify usability and continuity.
                 require(session_observed - previous_end <= 15_000_000_000,
                         'ui:natural-reminder-observation-gap')
-                lock = self.natural_expiry('child-natural-expiry-lock-ready')
+                # Plasma's lock screen is read by the journey's following locker stages.
+                lock = ({'session_sha256': session, 'state': 'locked', 'lock': {'surface': 'plasma-locker'}}
+                        if native is not None else self.natural_expiry('child-natural-expiry-lock-ready'))
                 require(lock['session_sha256'] == session and lock['state'] == 'locked',
                         'ui:natural-reminder-session-changed')
-                if history and fullscreen is not None:
+                if native is not None:
+                    visibility = native.result(emission['read_bounds'][0])
+                elif history and fullscreen is not None:
                     visibility = self._fullscreen_reminder_result(
                         session, emission, game_application, game_before, fullscreen, history=history)
                 return {'record': binding, 'initial': initial, 'emission': emission,
@@ -9213,8 +9246,15 @@ class AccessibleUI:
                         'ui:natural-reminder-replaced')
                 require(warning['delivery_id'] != closed_delivery_id, 'ui:natural-reminder-reappeared')
                 threshold = record['value'] * (60 if record['unit'] == 'minute' else 1)
-                self._check_reminder_content(warning, record, threshold, language, fullscreen)
+                self._check_reminder_content(warning, record, threshold, language, fullscreen,
+                                             plasma_shown=native and native.shown())
                 require(abs(warning['seconds'] - seconds) <= 2, 'ui:natural-reminder-balance')
+                # Plasma presents a delivery on the widget's next tick; its
+                # countdown then shows that it closes on its own.
+                auto_closes = auto_closes or (threshold >= 60 and warning['visible']
+                                              and warning['countdown'] is not None and warning['countdown'] <= 5)
+            if native is not None and not locked:
+                native.sample(None if emission is None else emission['read_bounds'][0])
             if not history and fullscreen is not None and emission is not None:
                 visibility = self._fullscreen_reminder_result(
                     session, emission, game_application, game_before, fullscreen, history=history)
@@ -9274,13 +9314,24 @@ class AccessibleUI:
         return state
 
     @staticmethod
-    def _check_reminder_content(delivery, record, threshold, language, fullscreen):
+    def _check_reminder_content(delivery, record, threshold, language, fullscreen, *, plasma_shown=None):
+        """`plasma_shown`: on Plasma, whether the reminder may be on screen yet.
+
+        Plasma presents a delivery on the widget's next tick and holds a High
+        one while a fullscreen window covers its display; KWin's own view of
+        the popup is checked separately.
+        """
         live = delivery['seconds']
         require(0 < live <= threshold, 'ui:natural-reminder-trigger')
-        require(delivery['visible'] is (fullscreen is not False), 'ui:natural-reminder-visibility')
-        require(fullscreen is None or delivery['fullscreen'], 'ui:fullscreen-reminder-game-state')
-        if fullscreen is False:
-            return
+        if plasma_shown is not None:
+            require(plasma_shown or not delivery['visible'], 'ui:natural-reminder-visibility')
+            if not delivery['visible']:
+                return
+        else:
+            require(delivery['visible'] is (fullscreen is not False), 'ui:natural-reminder-visibility')
+            require(fullscreen is None or delivery['fullscreen'], 'ui:fullscreen-reminder-game-state')
+            if fullscreen is False:
+                return
         expected_body = record['text']
         if not expected_body:
             count = math.ceil(live / 60) if live >= 60 else live
@@ -9296,7 +9347,7 @@ class AccessibleUI:
             elif delivery['soft_app']:
                 expected_body += ', speichere deine Spiele!' if language == 'de' else ', save your games!'
         require(delivery['body'] == expected_body, 'ui:natural-reminder-content')
-        require(delivery['urgency'] == 'critical', 'ui:natural-reminder-urgency')
+        require(delivery['urgency'] == ('high' if fullscreen is False else 'critical'), 'ui:natural-reminder-urgency')
 
     def _reminder_game_state(self, application, moves, mode):
         """Read only the pinned game's public subtree, including while a banner is hidden."""
@@ -11912,10 +11963,10 @@ class AccessibleUI:
                                      text='Save <work> & games!')
             return {'reminders': self.overlay_reminder_delete(row['id'], expected_source=source,
                                                              **binding)}
-        if action in ('create-warning', 'create-final-warning'):
+        if action in ('create-warning', 'create-final-warning', 'create-five-minute-warning'):
             return {'reminders': self.overlay_reminder_editor(
-                seconds=15 if action == 'create-final-warning' else 30, text='Save your game now',
-                expected_source=source, **binding)}
+                seconds={'create-final-warning': 15, 'create-warning': 30}.get(action, 300),
+                text='Save your game now', expected_source=source, **binding)}
         if action.startswith('language-'):
             with self.language_scope(surface, child=child), self._reminder_input_scope():
                 self.overlay_reminder_read(expected_source=source, **binding)
@@ -13271,21 +13322,33 @@ class AccessibleUI:
                                                 root=application, observation=observation)
             if dialog is None or not self.showing(dialog):
                 return None
-            button = self.snapshot_owned_target('kiosk-allowance-logout-confirm',
-                                                root=dialog, observation=observation)
+            buttons = {name: self.snapshot_owned_target('kiosk-allowance-logout-' + name,
+                                                        root=dialog, observation=observation)
+                       for name in ('cancel', 'confirm')}
             require(self.has_state(dialog, self.api.StateType.MODAL)
-                    and button is not None and self.available(button), 'ui:allowance-logout-dialog')
-            return button
+                    and all(button is not None and self.available(button) for button in buttons.values()),
+                    'ui:allowance-logout-dialog')
+            return buttons
 
         if action == 'allowance-pause':
             before = self.invoke_saved_pause(overlay=True, allowance=True)
             self.wait(confirmation, 'allowance-logout-dialog')
             return {'confirmation': 'pause-and-logout', 'remaining_seconds': before['remaining_seconds']}
-        button = confirmation()
-        require(action == 'allowance-logout-confirm' and button is not None, 'ui:allowance-logout-dialog')
-        self._invoke_target(button)
-        # A fresh GDM login and session identity are observed independently.
-        return {'confirmed': True}
+        buttons = confirmation()
+        require(action in ('allowance-logout-confirm', 'allowance-logout-cancel') and buttons is not None,
+                'ui:allowance-logout-dialog')
+        self._invoke_target(buttons[action.removeprefix('allowance-logout-')])
+        if action == 'allowance-logout-confirm':
+            # A fresh greeter login and session identity are observed independently.
+            return {'confirmed': True}
+
+        def returned():
+            # Cancel keeps the desktop and its running timer.
+            if confirmation() is not None:
+                return None
+            value = self.saved_time_state(overlay=True)
+            return value if value is not None and value['state'] == 'ready' else None
+        return {'cancelled': True, 'time': self.wait(returned, 'allowance-logout-cancelled')}
 
     def saved_time_operation(self, operation):
         surface, action, tab = SAVED_TIME_OPERATIONS[operation]
@@ -13496,11 +13559,23 @@ class AccessibleUI:
         require(type(proof['length']) is int and proof['length'] == 0,
                 'ui:' + provider + '-field-not-empty')
 
+    def session_polkit_kind(self):
+        """This session's polkit agent: KDE's on Plasma, Shell's elsewhere."""
+        if getattr(self, '_session_polkit_kind', None) is None:
+            self._session_polkit_kind = 'kde-polkit' if plasma_active() else 'shell-polkit'
+        return self._session_polkit_kind
+
+    def polkit_recipient(self, approver):
+        """The prompt's label naming the approver; KDE adds the account name."""
+        if self.session_polkit_kind() == 'kde-polkit':
+            return f'Authenticating as {approver} ({APPROVER_ACCOUNTS[approver]})'
+        return approver
+
     def shell_prompt_owner(self, observation):
-        """Bind Shell on this session's bus even behind a fullscreen overlay."""
+        """Bind the session's polkit agent on this session's bus even behind a fullscreen overlay."""
         nodes, _edges, _identities, facts = observation
         owners = [node for node in nodes if facts[node]['role'] == 'application'
-                  and self._prompt_application_kind(facts[node]['name']) == 'shell-polkit']
+                  and self._prompt_application_kind(facts[node]['name']) == self.session_polkit_kind()]
         require(len(owners) == 1, 'ui:shell-owner')
         owner = owners[0]
         require(owner.get_parent() == self.api.get_desktop(0)
@@ -13514,6 +13589,8 @@ class AccessibleUI:
 
         Shell 50 displays the AccountsService real name, not MATE's PAM label:
         https://github.com/GNOME/gnome-shell/blob/50.0/js/ui/components/polkitAgent.js
+        On Plasma the same checks bind KDE's agent, whose prompt is a top-level
+        frame that must also be the active window, the one receiving keys.
         Context is checked before accessing even the protected field's length.
         """
         require(language in SHELL_REQUEST_LANGUAGES, 'ui:shell-product-language')
@@ -13524,8 +13601,9 @@ class AccessibleUI:
             self.invalidate_observation()
             observation = self.read_snapshot(protect_text=True)
         nodes, edges, _identities, facts = observation
+        agent = self.session_polkit_kind()
         kind = self.system_prompt_kind(observation=(nodes, edges, facts))
-        require(kind in (None, 'shell-polkit'), 'ui:shell-wrong-agent')
+        require(kind in (None, agent), 'ui:shell-wrong-agent')
         if kind is None:
             require(challenge is None, 'ui:shell-replacement')
             return None
@@ -13533,16 +13611,26 @@ class AccessibleUI:
         require(owner.get_process_id() == pid, 'ui:shell-owner')
         scoped = self.snapshot_scope(nodes, edges, owner)
         dialogs = [node for node in scoped if facts[node]['showing']
-                   and (facts[node]['role'] in ('dialog', 'alert') or facts[node]['modal'])]
+                   and (facts[node]['role'] in ('dialog', 'alert') or facts[node]['modal']
+                        or agent == 'kde-polkit' and facts[node]['role'] == 'frame')]
         require(len(dialogs) == 1, 'ui:shell-dialog')
         dialog = dialogs[0]
+        # KWin activates KDE's new prompt and Qt then focuses its field. Before
+        # the first pin a fresh prompt may still be settling; afterwards both
+        # are required.
+        settling = agent == 'kde-polkit' and challenge is None
+        if settling and not self.has_state(dialog, self.api.StateType.ACTIVE):
+            return None
+        require(agent != 'kde-polkit' or self.has_state(dialog, self.api.StateType.ACTIVE),
+                'ui:shell-field-state')
         controls = self.snapshot_scope(nodes, edges, dialog)
         require(all(node.get_process_id() == pid
                     and not self.has_state(node, self.api.StateType.DEFUNCT)
                     for node in (owner, *controls)), 'ui:shell-owner')
+        # KDE's prompt shows the request message as its heading.
         labels = [facts[node]['name'] for node in controls
-                  if facts[node]['role'] == 'label' and facts[node]['showing']]
-        require(labels.count(approver) == 1, 'ui:shell-recipient-context-missing')
+                  if facts[node]['role'] in ('label', 'heading') and facts[node]['showing']]
+        require(labels.count(self.polkit_recipient(approver)) == 1, 'ui:shell-recipient-context-missing')
         totals = [total for label in labels
                   if (total := approval_soft_app_seconds(label, child, seconds, soft, language))
                   is not None]
@@ -13551,6 +13639,8 @@ class AccessibleUI:
         require(len(fields) == 1, 'ui:shell-field-ambiguous')
         field = fields[0]
         proof = self.mate_field_proof(field, facts)
+        if settling and not proof['focused']:
+            return None
         if filled:
             require(type(proof['length']) is int and 1 <= proof['length'] <= 256,
                     'ui:shell-field-empty')
@@ -13576,16 +13666,17 @@ class AccessibleUI:
                     (pid + 1, uid, observation, challenge, 'ui:shell-owner'),
                     (pid, uid, observation, (owner, dialog, cancel, field), 'ui:shell-replacement')]
         labels = [node for node in self.snapshot_scope(nodes, edges, dialog)
-                  if facts[node]['role'] == 'label' and facts[node]['showing']]
+                  if facts[node]['role'] in ('label', 'heading') and facts[node]['showing']]
         child, approver, seconds, _soft = self.overlay_bound_values()
-        recipient = next(node for node in labels if facts[node]['name'] == approver)
+        recipient = next(node for node in labels if facts[node]['name'] == self.polkit_recipient(approver))
         message = next(node for node in labels
                        if self.overlay_message_matches(facts[node]['name'], language))
         request = normalize_shell_request(facts[message]['name'])
         duration = '1 דקה, 15 שניות' if language == 'he' else OVERLAY_REQUEST_DURATIONS[seconds]
         for node, key, value, code in (
                 (owner, 'name', 'mate-polkit', 'ui:shell-wrong-agent'),
-                (recipient, 'name', OTHER_PARENT if approver == PARENT else PARENT, 'ui:shell-recipient-context-missing'),
+                (recipient, 'name', self.polkit_recipient(OTHER_PARENT if approver == PARENT else PARENT),
+                 'ui:shell-recipient-context-missing'),
                 (message, 'name', request.replace(child.casefold(), 'wrong-child'),
                  'ui:shell-request-context-missing'),
                 (message, 'name', f'{request}\n5 דקות' if language == 'he' else f'{request}\n5 minutes',
@@ -16812,6 +16903,8 @@ class AccessibleUI:
             return 'mate-polkit'
         if normalized in ('gnome shell', 'gnome shell polkit agent'):
             return 'shell-polkit'
+        if normalized == 'polkit kde authentication agent 1':
+            return 'kde-polkit'
         if normalized in ('gcr prompter', 'gcr prompter 3', 'gcr prompter 4',
                           'system prompter'):
             return 'keyring'
@@ -16888,9 +16981,12 @@ class AccessibleUI:
                     continue
                 id_kind = self._provider_kind_from_ids(
                     application, surface, identities)
+                # KDE's agent shows its prompt as an ordinary top-level frame
+                # with an authentication title.
                 modal = (facts[surface]['role'] in ('alert', 'dialog')
                          or facts[surface]['modal']
-                         or id_kind is not None)
+                         or id_kind is not None
+                         or facts[surface]['role'] == 'frame' and self._prompt_title(facts[surface]['name']))
                 if not modal:
                     continue
                 # Descendant lookup is needed only for candidate dialogs.
@@ -17876,7 +17972,7 @@ class AccessibleUI:
             def absent():
                 self.invalidate_observation()
                 kind = self.system_prompt_kind()
-                require(kind in (None, 'shell-polkit'), 'ui:shell-wrong-agent')
+                require(kind in (None, self.session_polkit_kind()), 'ui:shell-wrong-agent')
                 return kind is None
             self.wait(absent, 'shell-dismissed', prompt_in_predicate=True)
         elif operation == 'parent-mate-refused':
@@ -18229,6 +18325,92 @@ def plasma_active():
         return False
 
 
+def plasma_kwin_state(action='plasma-windows-state', *arguments):
+    """One KWin window report, read as this child by session_control's observer script."""
+    observed = subprocess.run(['/usr/bin/python3', '-I', '-c', session_control.PLASMA_WINDOWS_SCRIPT,
+                               action, '20', *arguments], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=40)
+    try:
+        value = json.loads(observed.stdout.splitlines()[-1])
+    except (IndexError, ValueError):
+        value = None
+    require(observed.returncode == 0 and type(value) is dict and type(value.get('windows')) is list,
+            'ui:plasma-windows')
+    return value
+
+
+class PlasmaReminderWindows:
+    """KWin's view of one reminder popup over the child's game, sampled in the guest.
+
+    The popup is a plasmashell notification window that appears after the
+    delivery. The game keeps the keyboard throughout. With the fullscreen
+    preference on, the popup is above the fullscreen game at once and closes
+    on its own. With it off, nothing appears while the game covers the
+    display; this observer then takes the game out of fullscreen once, and
+    the same warning appears once and closes on its own.
+    """
+    # Long enough to show that a High warning waits; a Critical one appears on the next tick.
+    HOLD_NS = 5_000_000_000
+    # The product's 5 s auto-close, plus presentation on the widget's tick and sampling.
+    CLOSE_NS = 12_000_000_000
+
+    def __init__(self, game_pid, show):
+        require(type(game_pid) is int and game_pid > 0 and type(show) is bool, 'ui:plasma-reminder-binding')
+        self.game_pid, self.show = game_pid, show
+        self.before, self.popups, self.held = set(), {}, []
+        self.left = None
+        self.samples = 0
+
+    def shown(self):
+        """Whether the warning may be on screen: at once when on, only after leaving fullscreen when off."""
+        return self.show or self.left is not None
+
+    def sample(self, delivered_ns):
+        state = plasma_kwin_state()
+        now = time.monotonic_ns()
+        windows = state['windows']
+        games = [window for window in windows if window['pid'] == self.game_pid and window['normal']]
+        docks = [window for window in windows if window['dock'] and window['cls'] == 'plasmashell']
+        require(len(games) == 1 and len({window['output'] for window in docks}) == 1
+                and len({window['pid'] for window in docks}) == 1, 'ui:plasma-reminder-windows')
+        game, output, shell = games[0], docks[0]['output'], docks[0]['pid']
+        require(game['active'] and not game['minimized'] and game['output'] == output, 'ui:plasma-reminder-focus')
+        require(game['fullscreen'] is (self.left is None), 'ui:plasma-reminder-game-state')
+        notes = {window['id']: window for window in windows if window['notification'] and window['pid'] == shell}
+        self.samples += 1
+        if delivered_ns is None:
+            # Notifications already on screen before the delivery are not the reminder.
+            self.before |= set(notes)
+            return
+        current = {key: window for key, window in notes.items() if key not in self.before}
+        for key, window in current.items():
+            require(not window['active'] and window['output'] == output
+                    and window['stacking'] > game['stacking'], 'ui:plasma-reminder-popup')
+            entry = self.popups.setdefault(key, {'first': now, 'gone': None})
+            require(entry['gone'] is None, 'ui:plasma-reminder-reappeared')
+        for key, entry in self.popups.items():
+            if key not in current and entry['gone'] is None:
+                entry['gone'] = now
+        require(len(self.popups) <= 1, 'ui:plasma-reminder-repeated')
+        if not self.show and self.left is None:
+            require(not self.popups, 'ui:plasma-reminder-not-held')
+            self.held.append(now)
+            if len(self.held) >= 3 and self.held[-1] - self.held[0] >= self.HOLD_NS:
+                # The child's own action, in the guest: the game stops covering the display.
+                plasma_kwin_state('plasma-leave-fullscreen', game['id'])
+                self.left = time.monotonic_ns()
+
+    def result(self, delivered_ns):
+        require(len(self.popups) == 1, 'ui:plasma-reminder-unseen')
+        entry = next(iter(self.popups.values()))
+        start = delivered_ns if self.show else self.left
+        require(entry['gone'] is not None and entry['gone'] - start <= self.CLOSE_NS,
+                'ui:plasma-reminder-auto-close')
+        return {'fullscreen_enabled': self.show, 'visible': True, 'above_game': True, 'focus_kept': True,
+                'held_while_covered': not self.show, 'auto_closed': True, 'shown_once': True,
+                'samples': self.samples}
+
+
 def snap_startup_diagnostic():
     """Observe the current child's live Allowed Snap processes after a failure."""
     value = {'event': 'ui-snap-processes', 'process_states': []}
@@ -18452,6 +18634,7 @@ def sddm_greeter_binding(*, station_exit=False):
     deadline = time.monotonic() + 300
     # A station that has just approved a request closes itself after a pause.
     station = str(pwd.getpwnam(KIOSK_USERNAME).pw_uid) if station_exit else None
+    foreground = None
     while time.monotonic() < deadline:
         # The station's sign-out and the greeter's start churn logind; keep observing.
         current = session_control.plasma_sessions(deadline)
@@ -18468,9 +18651,19 @@ def sddm_greeter_binding(*, station_exit=False):
             require(subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'sddm.service'],
                     stdin=subprocess.DEVNULL, timeout=5).returncode == 0, 'ui:sddm-service-inactive')
             return binding
+        # A desktop that Pause timer signs out stays in front for the broker's
+        # accounting window until it closes; observe until SDDM takes over.
         active = session_control.active_graphical(current)
-        require(active is None or active[1]['User'] == station, 'ui:sddm-wrong-foreground')
+        foreground = None if active is None or active[1]['User'] == station else active[1]
         time.sleep(.2)
+    if foreground is not None:
+        name = pwd.getpwuid(int(foreground['User'])).pw_name
+        print(json.dumps({'event': 'sddm-foreground-refused', 'class': foreground['Class'],
+                          'state': foreground['State'], 'locked': foreground['LockedHint'],
+                          'role': next((role for role, account in CHILD_ACCOUNTS.items() if account == name),
+                                       'parent' if name in APPROVER_ACCOUNTS.values() else 'other')},
+                         sort_keys=True), file=sys.stderr, flush=True)
+        raise UiError('ui:sddm-wrong-foreground')
     raise UiError('ui:timeout:sddm-greeter')
 
 
@@ -19240,7 +19433,7 @@ def adapter_failure_diagnostic(error):
                 'kind', 'source', 'role', 'password_control', 'authentication_title',
                 'application_id', 'surface_id', 'surface_showing', 'surface_modal',
                 'password_showing', 'lock_marker_showing'}
-            and item['kind'] in ('mate-polkit', 'shell-polkit', 'keyring', 'unknown')
+            and item['kind'] in ('mate-polkit', 'shell-polkit', 'kde-polkit', 'keyring', 'unknown')
             and item['source'] in (*PROMPT_DIAGNOSTIC_SOURCES.values(), 'other')
             and item['application_id'] in (*PROMPT_DIAGNOSTIC_APPLICATION_IDS, 'other', 'missing')
             and item['surface_id'] in (*PROMPT_DIAGNOSTIC_SURFACE_IDS, 'other', 'missing')

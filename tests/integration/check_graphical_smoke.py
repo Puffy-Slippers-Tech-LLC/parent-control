@@ -1767,7 +1767,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
             and provision_credentials)), 'smoke:installation-prerequisites')
     require(type(serial) is bool and (not serial or provision_credentials), 'smoke:serial-credentials')
     require(sddm_sign_in in (False, 'kubuntu', 'ubuntu', 'station-approval', 'plasma-locker',
-                             'diagnostic-export') and (not sddm_sign_in or
+                             'diagnostic-export', 'plasma-panel') and (not sddm_sign_in or
             (assets is not None and provision_credentials and not serial and fixture_selection is None)),
             'smoke:sddm-sign-in-prerequisites')
     if parent_setup or fixture_selection is not None:
@@ -2346,10 +2346,12 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     from kubuntu_sddm_sign_in import (DiagnosticExportQualification, PlasmaLockerQualification,
                                                       SddmSignInQualification, StationApprovalQualification,
                                                       UbuntuSddmQualification)
+                    from plasma_panel_toggle import PlasmaPanelQualification
                     qualification_class = {'kubuntu': SddmSignInQualification, 'ubuntu': UbuntuSddmQualification,
                                            'station-approval': StationApprovalQualification,
                                            'plasma-locker': PlasmaLockerQualification,
-                                           'diagnostic-export': DiagnosticExportQualification}[sddm_sign_in]
+                                           'diagnostic-export': DiagnosticExportQualification,
+                                           'plasma-panel': PlasmaPanelQualification}[sddm_sign_in]
                 if fresh_desktop == 'parent':
                     from parent_setup_qualification import FreshParentDesktopQualification
                     qualification_class = FreshParentDesktopQualification

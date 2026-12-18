@@ -179,6 +179,16 @@ sub lunar_access_request {
 }
 
 # The finite overlay requests of cases 271, 275 and 276.
+# plasma_panel_toggle: ten minutes with soft apps from Riley's Plasma panel,
+# approved in each of the two reminder intervals.
+sub plasma_panel_request {
+    my ($journey) = @_;
+    return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey'
+        && ($journey->{prefix} // '') =~ /\A(?:kubuntu-plasma-panel|plasma-panel-toggle-and-request)-(first|second)\z/;
+    return ($journey->{stage_prefix} // '') eq "$1-" && ref($journey->{overlay_request}) eq 'ARRAY'
+        && join(',', @{$journey->{overlay_request}}) eq 'child,parent,600,1';
+}
+
 sub saved_time_daily_request {
     my ($journey) = @_;
     return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey';
@@ -378,7 +388,7 @@ sub enter_kiosk_mate_password {
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
-                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|retained-return))\z/
+                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|retained-return|plasma-panel)|plasma-panel-toggle-and-request)\z/
                     && ($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/
@@ -533,9 +543,10 @@ sub enter_overlay_shell_password {
         my $homework = homework_request($journey, 'overlay');
         my $family = family_request($journey, 'overlay');
         my $saved_daily = saved_time_daily_request($journey);
+        my $plasma_panel = plasma_panel_request($journey);
         my $composed = (($journey->{prefix} // '') eq 'overlay-approval-return'
             || request_exit_approval($journey, 'overlay') || overlay_recovery_request($journey)
-            || $delayed || $panel || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily) && !$reject;
+            || $delayed || $panel || $temporary_access || $offline || $game || $saved_time || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily || $plasma_panel) && !$reject;
         my $role = 'parent';
         if ($composed) {
             my $binding = $journey->{overlay_request};
@@ -544,14 +555,14 @@ sub enter_overlay_shell_password {
                 && $binding->[1] =~ /\A(?:parent|other-parent)\z/
                 && ($binding->[2] =~ /\A(?:30|60|75|120|150|180|300|900)\z/
                     || $saved_daily && $binding->[2] =~ /\A(?:0|600|7200)\z/
-                    || $homework && $binding->[2] == 600
+                    || ($homework || $plasma_panel) && $binding->[2] == 600
                     || $family)
                 && ($binding->[3] == 0 || $binding->[3] == 1);
             $role = $binding->[1];
         }
         die 'secret:challenge' if $baseline && (($journey->{stage_prefix} // '') ne
             'overlay-' . ($reject ? 'rejection' : 'approval') . '-');
-        my $id = ($baseline || $delayed || $temporary_access || $offline || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily ? $journey->{stage_prefix} : '')
+        my $id = ($baseline || $delayed || $temporary_access || $offline || $game_permission || $minecraft_access || $lunar_access || $homework || $family || $saved_daily || $plasma_panel ? $journey->{stage_prefix} : '')
             . 'overlay-shell-' . ($reject ? 'rejection' : 'approval');
         die 'secret:challenge' unless (@_ == 1 || $reject) && ref($journey) eq 'onpc_journey'
             && $prefix =~ /\A[a-z][a-z0-9-]*\z/

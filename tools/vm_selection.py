@@ -40,6 +40,12 @@ APPSNAPSHOT_INSTRUCTIONS = (
 PREPARATION_INSTRUCTIONS = BASELINE_INSTRUCTIONS + ' ' + APPSNAPSHOT_INSTRUCTIONS
 
 
+def host_selector(selector, host=None, *, use_defaults=False):
+    """Apply the shared host filter to one --vm value; None is the default queue."""
+    selection = ['--vm', selector] if selector is not None else []
+    return extract_selector(vm_config.filter_vm_hosts(selection, host, use_defaults=use_defaults))[1]
+
+
 def execution_selection(name=None):
     concurrency, vms = vm_config.execution(name)
     from host_compute import restrict

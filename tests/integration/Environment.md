@@ -10,7 +10,8 @@ another baseline, download a new image, or create a replacement domain.
 ### Unattended VM provisioning
 
 Run `tools/newvm --id IDS --vmconfig PROFILE [--vmhost HOST]`
-from the checkout root. Full provisioning requires an enabled VM profile and
+from the checkout root, or `tools/newvm --vm SELECTOR` to
+[recreate registered VMs](#recreating-registered-vms). Full provisioning requires an enabled VM profile and
 host. It uses `install_iso` when the resolved profile defines it, otherwise
 `iso`. Ubuntu uses its Desktop ISO with Autoinstall. The `ku26` family uses
 `--vmconfig vm_config_general_ku26` and deploys the Kubuntu Desktop ISO's
@@ -75,10 +76,22 @@ preparation after successful
 updates can use the ordinary manual preparation recovery route. The launcher
 reports the affected VM and does not automatically erase or reinstall it.
 
+### Recreating registered VMs
+
+`tools/newvm --vm SELECTOR [--blank] [--y]` recreates existing VMs. It selects them
+exactly as `tools/fix-tests --vm` does under the
+[VM selector contract](../../docs/Mandates/VM-Mandate.MD#target-selection),
+including the default hosts for family and `all` selectors. Offline VMs and
+hosts are skipped; use `--id` to create a blank VM there. Each VM keeps its
+registry row, so its profile, host and other overrides stay the same.
+`--vm` refuses `--id`, `--vmconfig` and `--vmhost`. It always runs as a
+[batch](#batches-and-interruption), even for one VM, after the same red
+confirmation. The 32-ID limit applies only to `--id`.
+
 ### Batches and interruption
 
-Both modes accept one ID or a batch of at most 32: a range such as `401-409`, a
-list such as `401,402,403`, or both mixed. Every VM in a batch uses the same
+With `--id`, both modes accept one ID or a batch of at most 32: a range such as `401-409`, a
+list such as `401,402,403`, or both mixed. Every VM in an `--id` batch uses the same
 `--vmconfig`, `--vmhost` and `--blank` options. A batch runs one VM worker per
 ID concurrently. Each creation step holds the registry lock and the checkout's
 source writer lease. Source captures for other workers wait until the registry
@@ -100,7 +113,7 @@ baseline preparation finishes before that VM stops.
 
 Run `tools/newvm --blank --id IDS --vmconfig PROFILE [--vmhost HOST]`
 from the checkout root.
-This is a plain program; it invokes no coding agents. Both modes require
+This is a plain program; it invokes no coding agents. In both modes, `--id` requires
 `--vmconfig` to name a profile in `config/environment.json`. The launcher uses
 the family whose `parent_config` matches that profile or its closest matching
 ancestor. For example, `vm_config_heavy_u26` inherits from
@@ -157,7 +170,8 @@ each selected VM's registry entry, libvirt domain and configured disk path,
 then asks one red confirmation for the whole request, single VM or batch.
 It lists the registry entries and domains it would replace and each disk whose
 data and internal snapshots it would erase, including disks with no domain.
-The prompt defaults to No, including end-of-input. Confirmation
+The prompt defaults to No, including end-of-input. `--y` skips the prompt for
+authorized work; every other check still applies. Confirmation
 allows the ID to be reassigned to the requested name and family. If the
 registered VM has a different name or host, the prompt also lists the old VM
 and disk to delete. The launcher checks the old VM, creates the replacement

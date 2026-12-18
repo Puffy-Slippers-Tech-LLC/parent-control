@@ -44,12 +44,13 @@ and cleanup.
 | `tools/prepare-vm` | Same queue selectors | `all` online entries, in both modes | Host compute cap; isolated workers |
 | `tools/installapps` | Same queue selectors | `all` online entries; skips VMs whose tags have no apps | Host compute cap; isolated workers |
 | `tools/prepare-appsnapshot` | Same queue selectors | Enabled queue | Host compute cap; isolated workers |
+| `tools/newvm` | Same queue selectors, to recreate registered VMs | Requires `--id` and `--vmconfig` | Concurrent batch; installation uses host compute admission |
 | `tools/backupvm`, `tools/restorevm` | Same queue selectors | `all` online entries | Archive work is serial; preparation after restore uses host compute admission |
 | `tools/cleanup-e2e` | Same queue selectors, or `--host-only` for no VM access | Enabled queue | Serial; stops on a cleanup failure |
 | `tools/test-vm` maintenance | One registered name or ID | Refuses maintenance without an explicit target | One owned target |
 | `tools/disable-extension` | One registered name or ID | Refuses without an explicit target | Existing owned running maintenance target; no restore |
 
-Every tool accepting `--vm` also accepts optional `--vmhost NAME[,NAME...]` (or
+Every tool accepting `--vm`, except `tools/newvm`, also accepts optional `--vmhost NAME[,NAME...]` (or
 `--vmhost=NAME[,NAME...]`) through the shared filter in
 [`vm_config.py`](../../tests/integration/vm_config.py). The filter intersects the
 VM selection with those exact configured hosts and forwards canonical VM names.
@@ -216,7 +217,8 @@ see [the preparation contract](../Approval-Tools.md#one-time-setup).
 and [blank creation](../../tests/integration/Environment.md#creating-a-blank-vm).
 Both define a fresh powered-off VM and register it with the selected profile's
 `enabled` setting. Blank creation leaves the guest off and creates no snapshots.
-One explicit red confirmation per request, covering every selected VM, may
+One explicit red confirmation per request, covering every selected VM, or `--y`
+for explicitly authorized work, may
 replace existing registry entries, recreate powered-off libvirt VMs and erase
 confirmed disks without a domain. If an ID is reassigned to a different name
 or host, the same confirmation covers removal of the old domain and disk.

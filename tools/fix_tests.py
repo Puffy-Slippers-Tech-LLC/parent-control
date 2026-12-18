@@ -406,7 +406,7 @@ def worker(root, run, owner):
 
 
 def prepare_request(root, request, *, host_only=False, use_defaults=False):
-    from vm_selection import BATCH, VARIABLE, execution_selection, vm_config
+    from vm_selection import BATCH, VARIABLE, execution_selection, host_selector, vm_config
     selector = request['vm']
     if host_only and selector is None:
         os.environ.pop(VARIABLE, None)
@@ -416,10 +416,7 @@ def prepare_request(root, request, *, host_only=False, use_defaults=False):
             request['vmhost'] = vm_config.default_vmhost(selector=selector)
         if request.get('vmhost') is not None:
             request['vmhost'] = vm_config.expand_vmhost(request['vmhost'])
-        selection = ['--vm', selector] if selector is not None else []
-        selection = vm_config.filter_vm_hosts(selection, request.get('vmhost'))
-        _, bound_selector = vm_config.extract_selector(selection)
-        execution_selection(bound_selector)
+        execution_selection(host_selector(selector, request.get('vmhost')))
     # Focused test validation needs the VM bound first.
     repair_inventory(root, request['categories'])
 

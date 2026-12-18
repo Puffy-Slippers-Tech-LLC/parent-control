@@ -117,7 +117,10 @@ VM value replaces the family's tags. Matching uses exact tokens. A required fami
 without a matching candidate refuses execution, never falls back or earns a pass.
 The shared capacity scheduler receives eligible candidates only and owns no test
 membership or tag inheritance. `fix-tests` passes its allowed pool through and
-starts repair only after the ordinary run releases bookings; it performs no separate VM scheduling.
+performs no separate VM scheduling. An explicit
+[failed VM hold](../../tests/README.md#monitoring-and-holding-a-failed-vm)
+keeps the failing owner's existing booking and compute charge through diagnosis
+and joined cleanup. Companion bookings close before the hold is ready.
 
 Each VM checkout charges its configured cost through prerequisite preparation,
 execution and joined cleanup. Surviving owned commands retain the charge. The
@@ -191,7 +194,8 @@ each checkout result as it becomes available. A checkout with no remaining
 eligible work closes without running a case. Reservation release follows joined
 owned cleanup. On the first failed case, the repair
 launcher stops admission, cancels and joins companions, and releases normal
-bookings. Clear terminal results remain; incomplete attempts return to pending.
+bookings except an explicitly held failed VM. Clear terminal results remain.
+Incomplete attempts return to pending.
 One goal session can validate the identified case through ordinary booking and
 lifecycle prerequisites. Enclosing operations return to the launcher under the
 [repair contract](../../tests/README.md#scripted-repair-loop).
@@ -290,13 +294,29 @@ destroys the state under investigation.
 | Start, resume or wake it in its current state | `boot` |
 
 These work from any branch. In a maintenance instance they use its private SSH
-identity, guarded transport, exclusive lease and observation. In any other
-running guest, `exec` signs in as the prepared administrator with the
+identity, guarded transport, exclusive lease and observation. A held test can
+serve `exec` over its guarded transport as described below. Otherwise
+`exec` signs in as the prepared administrator with the
 [fixture password](../../tests/README.md#controlling-a-manually-started-vm) and
 the SSH host key recorded by `prepare-vm`. It takes no checkout and creates no
 owner or cleanup duty, so it also works while a test holds the VM. Only read
 during someone else's test run, because input or changes would alter its result.
 `start` and `reset` restore the baseline and erase the current state.
+
+For background progress, use `tools/run-tests --status`. To investigate and
+try a correction on the failing guest, use
+[`tools/run-tests --keep-failed-vm`](../../tests/README.md#monitoring-and-holding-a-failed-vm).
+Wait for the live hold before experimenting on your failed attempt. Use
+`exec` on the reported VM, then the owning runner's `--release` to restore it.
+No extra checkout, maintenance start or repair session is needed.
+
+During a failure hold the existing owner accepts `exec` from the authenticated
+helper for the same caller. This uses the test's SSH identity even when the
+test changed the administrator password. The separate local command socket
+exists only during the hold. The owner checks guest identity and runs one
+command at a time, with separate command state and the caller's open streams.
+No SSH key or checkout receipt is handed off. A lost reply is an unknown
+outcome. Never replay input automatically.
 
 During a test, `tools/test-vm --vm NAME probe memory` or `probe cpu` requests a
 fixed read-only sample from that VM's active owner. It acquires no checkout or controller lease,

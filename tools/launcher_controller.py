@@ -21,7 +21,7 @@ AGENT_HELP = ('--agent NAME selects a provider under agents in config/environmen
 _pending_startup = None
 _public_invocation = None
 _QUEUE_CONTROLS = ('--queue-list', '--queue-cancel')
-_CONTROLS = ('--help', '-h', '--list', '--check', '--collect-only', '--stop',
+_CONTROLS = ('--help', '-h', '--list', '--check', '--collect-only', '--stop', '--status',
              '--cancel-stop', '--add-session', '--reload', '--reset', '--release',
              '--reconcile', *_QUEUE_CONTROLS)
 _NO_NEW_JOB = tuple(flag for flag in _CONTROLS if flag not in ('--reload', '--reset'))

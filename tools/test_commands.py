@@ -312,6 +312,12 @@ def repair_host_only_request(root, requested):
         return False
 
 
+def category_arguments(argv):
+    return [arg for arg in argv if arg not in (
+        '--record', '--reverse', '--keep-failed-vm', '--resume', '--resume-case-only',
+        '--resume-area-only') and not arg.startswith('--resume-case=')]
+
+
 def execution_arguments(argv):
     """The leading coordinator option does not alter category arguments."""
     resume = '--resume' in argv
@@ -328,7 +334,7 @@ def execution_arguments(argv):
         if not resume or len(replay) != 1:
             raise ValueError('--resume-case requires --resume and one case')
         completed_cases(json.dumps(replay))
-    argv = [arg for arg in argv if arg not in ('--record', '--reverse', '--resume', '--resume-case-only', '--resume-area-only') and not arg.startswith('--resume-case=')]
+    argv = category_arguments(argv)
     if not argv:
         argv = ['all']
     stop = argv[:1] == ['--stop-on-error']
@@ -339,7 +345,7 @@ def execution_arguments(argv):
 
 
 def vm_artifact_request(args):
-    request = [arg for arg in args if arg not in ('--record', '--reverse', '--resume', '--resume-case-only', '--resume-area-only') and not arg.startswith('--resume-case=')]
+    request = category_arguments(args)
     if request[:1] == ['--stop-on-error']:
         request = request[1:]
     return request[:3] == ['artifacts', 'prepare', '--for-vm']
@@ -373,9 +379,11 @@ def usage():
     listing = '\n'.join(f'  {name:<{width}}  {CATEGORIES[name].description}' for name in inventory)
     helpers = '\n'.join(f'  {name:<{width}}  {spec.description}'
                         for name, spec in CATEGORIES.items() if name not in inventory)
-    return f'''Usage: tools/run-tests [--vm NAME] [--resume | --reset] [--reverse] [--record] [--watch-ssh on|off] [--watch-view on|off] [--stop-on-error] [category [args ...]] ...
+    return f'''Usage: tools/run-tests [--vm NAME] [--keep-failed-vm] [--resume | --reset] [--reverse] [--record] [--watch-ssh on|off] [--watch-view on|off] [--stop-on-error] [category [args ...]] ...
        tools/run-tests --help
        tools/run-tests --list
+       tools/run-tests [--vm NAME] --status
+       tools/run-tests [--vm NAME] --release
        tools/run-tests --stop
        tools/run-tests --reload
 
@@ -384,6 +392,13 @@ or already has waiting jobs, the command returns a queue ticket. Otherwise it
 starts the controller and prints the run directory.
 Select a configured VM pool without --vm. Use the original --vm NAME for
 controls targeting a narrowed run. Help, listing and collection are immediate.
+--status shows live progress, including background VM cases and steps, without
+starting or joining a test. With --vm it also reports the last finished run.
+--keep-failed-vm lets you debug the first live system or E2E failure yourself.
+The owner pauses before restore. No repair agent starts. Check --status, probe
+with tools/test-vm --vm NAME exec -- COMMAND and try the fix on that guest.
+--release with the original VM selection waits for owned cleanup. Rerun the
+test cleanly for acceptance. Specify --keep-failed-vm again on resume.
 --reverse reverses cases within each category (JS: file order). Pytest and JS
 files run serially. VM workers use reverse inventory order and retain lifecycle
 prerequisites. Category/preparation order is unchanged. Bare --resume restores it.
@@ -1574,7 +1589,7 @@ def host_only_request(argv):
     from vm_selection import extract_execution as extract
     args, _ = extract(argv, required=False)
     args = args or ['all']
-    args = [arg for arg in args if arg not in ('--record', '--reverse', '--resume', '--resume-case-only', '--resume-area-only') and not arg.startswith('--resume-case=')] or ['all']
+    args = category_arguments(args) or ['all']
     if args[:1] == ['--stop-on-error']:
         args = args[1:] or ['all']
     aliases = subcategory_aliases()
@@ -1632,6 +1647,8 @@ def validate_repair_scope(root, argv, allowed):
         return False
     from vm_selection import vm_config
     args, selector = vm_config.extract_selector(argv)
+    if args == ['--status']:
+        return False
     if args:
         category, *options = expand_subcategory(args)
         if category in ('system', 'e2e') and '--list' in options:
@@ -1684,8 +1701,11 @@ def main(argv=None):
             if not assigned:
                 os.environ.pop(REPAIR_RESULTS, None)
         argv, vmhost = vm_config.extract_vmhost(argv)
+        if '--status' in argv or '--release' in argv:
+            from regression_session import session_control
+            return session_control(Path(__file__).resolve().parents[1], argv, vmhost)
         argv, watch = watch_control.parse(argv)
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         print('run-tests: ' + str(error), file=sys.stderr)
         return 2
     reset = '--reset' in argv
@@ -1714,6 +1734,13 @@ def main(argv=None):
             # come from the checkpoint, but its saved VM restriction does not.
             resumed, _ = vm_config.extract_selector(resumed)
         argv, implicit_default = vmhost_request(resumed, vmhost, use_defaults=use_defaults)
+        if '--keep-failed-vm' in argv:
+            args, _ = vm_config.extract_selector(argv)
+            if (args.count('--keep-failed-vm') != 1 or is_inspection(args) or reload or '--stop' in args
+                    or host_only_request(args) or vm_artifact_request(args) or '--continue-on-errors' in args):
+                raise ValueError('--keep-failed-vm requires fail-fast system or E2E tests')
+            if test_activity.descriptors() or test_activity.VARIABLE in os.environ:
+                raise ValueError('--keep-failed-vm requires the public runner')
         if '--reverse' in argv:
             os.environ['ONPC_TEST_REVERSE'] = '1'
         if not implicit_default:

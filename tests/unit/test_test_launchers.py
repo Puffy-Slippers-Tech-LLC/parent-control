@@ -697,6 +697,16 @@ def test_public_repair_resume_keeps_clear_results_and_ignores_partial_state(tmp_
             ('fix-tests-host', {'stop': True}), ('fix-tests', {'stop': True})]
     incomplete = tmp_path / 'interrupted-run'
     incomplete.mkdir(mode=0o700)
+    # A waiting plan gets the failure before release. It must not consume a
+    # final verdict while the detached owner still has cleanup to do.
+    (tmp_path / 'current.json').write_text(json.dumps(dict(run=incomplete.name, argv=VM_ARGS)))
+    marker = incomplete / regression_session.repair_hold.RECORD
+    marker.write_text(json.dumps(dict(session=str(incomplete), ready=True,
+        failure=dict(vm=VM_ARGS[1], category='system', case='failed'))))
+    with monkeypatch.context() as scoped:
+        scoped.setattr(regression_session, 'busy', Mock(side_effect=[True, False]))
+        assert regression_session.follow(incomplete, StringIO()) == 1
+        assert not (incomplete / 'delivered').exists()
     # Diagnostic output is optional; only a readable final verdict counts.
     assert regression_session.follow(incomplete, StringIO()) == test_results.PENDING_STATUS
     (incomplete / 'result').write_text('{')

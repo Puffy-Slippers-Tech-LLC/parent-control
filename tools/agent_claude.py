@@ -64,18 +64,22 @@ REPLY_SERVER = 'developer'
 REPLY_TOOL = f'mcp__{REPLY_SERVER}__reply'
 REPLY_REMINDER_SECONDS = 30
 REPLY_REMINDER = (f'Answer each Watch message once with {REPLY_TOOL} and its message_id '
-                  'before any other tool call, then continue the assignment.')
+                  'before other work. For a test progress question, first check '
+                  '`tools/run-tests --status`. Then continue the assignment.')
 CHAT_GUIDANCE = (
     f'The developer can send a message during the work. {REPLY_REMINDER} The developer reads '
     'your reply exactly as written, while notes you write between tool calls may not reach '
     'them; use the tool only for these answers. So that the message reaches you, the '
     'launcher moves a running command or helper you are waiting for to the background; it '
-    "keeps running and its completion, with a helper's report, starts your next turn. Unless "
-    'the message asks for other work, do not poll, sleep, start another copy or change files '
-    'meanwhile: end your turn. If a structured result is required while it runs, submit a '
+    "keeps running and its completion, with a helper's report, starts your next turn. "
+    'Do not start another copy. Unless asked to monitor or do other work, end your turn '
+    'without polling, sleeping or editing. If a structured result is required while it runs, submit a '
     'placeholder (status `continue` where the schema has one); the launcher discards it and '
     "accepts only a result given after it finishes. Read a moved command's named output file "
-    'only after the completion notice: until then the output is incomplete.'
+    'only after the completion notice. When asked to monitor tests, you can start '
+    '`tools/run-tests` with run_in_background=true. Check live steps at intervals with '
+    '`tools/run-tests --status` in a separate Bash call. This also works for an already '
+    'backgrounded run, independently of its output file.'
 )
 # Inherited identities and overrides would attach to, or reconfigure, another session.
 INHERITED = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
@@ -115,7 +119,7 @@ def standalone_hook_result(command):
 
 
 def interactive_hook():
-    """Start commands and helpers joined; only a developer message moves them."""
+    """Keep helpers and commands joined unless monitoring a test run."""
     command = shlex.join(own_command('--interactive-hook'))
     return {'matcher': 'Bash|Agent', 'hooks': [{'type': 'command', 'command': command}]}
 
@@ -124,7 +128,9 @@ def interactive_hook_result(event):
     value = event['tool_input']
     # Agent may default to background; Bash only on request.
     background = value.get('run_in_background', event['tool_name'] == 'Agent')
-    changes = {'run_in_background': False} if background else {}
+    runner = (event['tool_name'] == 'Bash' and
+              re.match(rf'(?:\./)?{re.escape(TEST_RUNNER)}(?:\s|$)', value.get('command', '').lstrip()))
+    changes = {'run_in_background': False} if background and not runner else {}
     if event['tool_name'] == 'Bash' and (value.get('timeout') or 0) > MAX_COMMAND_TIMEOUT_MS:
         changes['timeout'] = MAX_COMMAND_TIMEOUT_MS
     if not changes:
@@ -685,6 +691,10 @@ class ClaudeProtocol(ClaudeStream):
         # A running command or helper continues in the background, so Claude reads
         # the message without waiting for it. Other calls stay as they are.
         for identity in identities:
+            # Let a single live progress read inform the outstanding reply.
+            command = self.tools[identity].get('command', '').strip()
+            if command in ('tools/run-tests --status', './tools/run-tests --status'):
+                continue
             self.control_request('background_tasks', tool_use_id=identity)
 
     def list_models(self):

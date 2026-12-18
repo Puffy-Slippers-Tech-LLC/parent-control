@@ -544,6 +544,42 @@ An old process claim, incomplete attempt, partial record or unfamiliar optional
 metadata supplies no result and never blocks a new run. There is no migration
 or compatibility mode for the removed repair-ticket and source-fence formats.
 
+### Monitoring and holding a failed VM
+
+Use this workflow from any agent, including a task inside `tools/execute-plan`.
+Keep the original branch, VM selection, case selectors and timeouts. For
+example, substituting the assigned VM for `NAME`, run these commands separately.
+
+```sh
+tools/run-tests --vm NAME --keep-failed-vm system --id 6
+tools/run-tests --vm NAME --status
+tools/test-vm --vm NAME exec -- journalctl -b -u oh-no-parent-control-broker.service -n 80 --no-pager
+tools/run-tests --vm NAME --release
+tools/run-tests --vm NAME system --id 6
+```
+
+1. Add `--keep-failed-vm` when starting or resuming system or E2E tests.
+   Omit `--continue-on-errors`. The ordinary runner starts no repair agent.
+2. Check `tools/run-tests --status` for active sessions, VM names and the latest
+   published cases and steps, even in the background with both Watch feeds off.
+   Include the original `--vm` selection for that session or its final exit
+   status. Match the run ID. Neither admission nor a status query proves a pass.
+3. Wait for **FAILED and held live** before changing the guest. The first
+   failure stops new work and joins companions. A waiting agent receives a
+   failing exit while the test owner keeps the running guest and booking.
+   Cancellation, incomplete fault observation and failures outside a running
+   case may finish without a hold. State already removed before detection
+   cannot be recovered by holding the VM.
+4. Probe the **reported VM** with `tools/test-vm`. The [owner's connection](../docs/Mandates/VM-Mandate.MD#owned-maintenance-and-execution)
+   can still work after account changes. Inspect the relevant boots and journals,
+   try a bounded change and repeat the failing operation on that guest.
+   See [live diagnosis](#live-diagnosis-before-another-repair-attempt) for
+   script input and installation rules.
+5. Use `--release` with the original selection to wait for restoration and
+   check-in before another run or task completion. Stop and reload also
+   request cleanup. The original verdict stays failed. Only a fresh run of
+   the required selection can validate the maintained fix for acceptance.
+
 ### Scripted repair loop
 
 Run [`tools/fix-tests`](../tools/fix-tests) with the same categories and selectors
@@ -778,7 +814,9 @@ results do not restrict these engineering experiments. Use the owned disposable
 VM and maintained transport/observation routes, record the experimental changes,
 then validate the maintained fix with clean customer acceptance.
 
-1. Let any test runner finish collection and owned cleanup. Do not suspend its
+1. For a [held failure](#monitoring-and-holding-a-failed-vm), go directly to
+   step 3 while the owner keeps the guest running. Otherwise let the runner
+   finish collection and owned cleanup. Do not suspend its
    process, intercept teardown, borrow its lease or adopt a foreign running VM.
    Start an owned online maintenance instance through
    `tools/prepare-appsnapshot --vm NAME --y --overwrite false`,
@@ -838,8 +876,9 @@ then validate the maintained fix with clean customer acceptance.
    do not manufacture a cause or ask for approval already provided.
 6. Move a causally supported correction into maintained source/shared helpers and
    add the lowest effective regression when needed. Remove temporary
-   instrumentation, finish affected host checks and run
-   `tools/test-vm --vm NAME stop` to complete maintenance cleanup before formal
+   instrumentation and finish owned cleanup with the holding launcher's
+   `--release` or, for separate maintenance, `tools/test-vm --vm NAME stop`.
+   Finish affected host checks before formal
    acceptance through `tools/run-tests` with the original required selectors and
    assertions. Acceptance uses fresh declared state and the maintained package,
    not experimental guest mutations. Keep expected versus actual behavior and
@@ -883,7 +922,8 @@ a run. The [common launcher contract](../docs/Execution-Plans.md#common-launcher
 owns inheritance, recording requirements and the distinction from test output.
 Public execution commands submit jobs to the [launcher queue](../docs/Execution-Plans.md#queued-launcher-jobs)
 when their scope is busy. Test invocations inside plan agents, repair supervisors
-and Make recipes continue to wait for the completed test verdict.
+and Make recipes wait for the completed test verdict unless an explicit
+[live failure hold](#monitoring-and-holding-a-failed-vm) returns control early.
 VM controls
 require the original canonical `--vm` selection for explicitly selected runs;
 missing or different selections refuse. Default pool runs accept controls

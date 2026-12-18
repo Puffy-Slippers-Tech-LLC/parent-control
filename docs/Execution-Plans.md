@@ -229,9 +229,9 @@ The reminder leaves each reply pending and does not repeat the instructions.
 When the turn finishes, Watch reports any unanswered messages once. The
 launcher clears them so they cannot affect later turns or the task result.
 Claude can read a message when its current tool calls finish. While a reply
-is pending, any command or helper Claude waits for, including one started
-after reading the reminder, moves
-[to the background](Approval-Tools.md#launcher-claude-sessions) and keeps running.
+is pending, the short `tools/run-tests --status` query can finish so Claude
+can report live progress. Other commands or helpers Claude waits for move
+[to the background](Approval-Tools.md#launcher-claude-sessions) and keep running.
 A message that arrives too late for the turn, or a
 finished background command or helper, starts a follow-up turn. Each fresh `claude -p` session ends
 when Claude is idle without a pending question, unread developer input or a
@@ -713,6 +713,9 @@ terminal display, keyboard editor, mouse handling or output-following loop.
 Test invocations inside plan agents, repair supervisors or Make recipes still
 wait for their result; their exit status remains the test verdict. Supervised
 tests forward progress to their owning controller without a terminal UI.
+Use [live VM diagnosis](../tests/README.md#monitoring-and-holding-a-failed-vm)
+for background progress and the explicit `--keep-failed-vm` exception.
+A ready hold returns failure to the same agent while the owner waits for release.
 
 ### Queued launcher jobs
 

@@ -101,6 +101,12 @@
   `tools/run-tests --help` and `tools/run-tests --list`. Use the maintained launcher
   and its parallel scheduling within that scope; do not expand unit/UI work to
   `host` or `all` merely for parallelism. Preserve selectors and explicit timeouts.
+- For live monitoring, use `tools/run-tests --status` even when a command is
+  running in the background. When asked to preserve a failure, probe it or try
+  a fix on the same VM, add `--keep-failed-vm` to the original `tools/run-tests`
+  selection. Use `tools/test-vm --vm NAME exec -- COMMAND` on the held guest,
+  then `tools/run-tests --release` with the original VM selection and rerun
+  cleanly. Stay in this session. See [live VM diagnosis](tests/README.md#monitoring-and-holding-a-failed-vm).
 - Follow [failure handling](tests/README.md#handling-test-failures). Preserve and
   report expected versus actual behavior. That owner distinguishes authorized
   mechanical repairs from behavior decisions; do not redefine expectations to pass.

@@ -223,6 +223,11 @@ launcher. The controller owns Git close-out after validated task completion.
 Complete the task's checks ({state['task']['acceptance']}) on its targets
 {state['task']['targets']} and finish owned cleanup. You own that validation.
 Use maintained public routes and check the actual requested behavior.
+For live test progress use tools/run-tests --status, including for background work.
+When asked to probe a failure or validate a fix on that same VM, add --keep-failed-vm
+to tools/run-tests. Probe the held VM with tools/test-vm --vm NAME exec -- COMMAND,
+try the fix there, then use tools/run-tests --release with the original VM selection
+and rerun cleanly. Stay in this session.
 Then check this queue row and advance Next task to the first unchecked row
 (Next task: none. when finished). A short completion note is enough; do not
 create proof files, collect report bundles or repair completed tasks' report links.

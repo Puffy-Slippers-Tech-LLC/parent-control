@@ -25,6 +25,7 @@ use onpc_plasma_lifecycle ();
 use onpc_plasma_expiry_station ();
 use onpc_plasma_station_saved_time ();
 use onpc_plasma_panel ();
+use onpc_plasma_widget_absence ();
 use onpc_kiosk_entry ();
 use onpc_public_desktop_selection ();
 use onpc_station_shortcuts ();
@@ -272,6 +273,14 @@ sub run {
         exchange('setup-detached', undef);
         onpc_plasma_panel::run($ready->{kubuntu_plasma_panel_toggle} ? 1 : 0, \&exchange, $ready->{invocations},
             $ready->{challenge_bindings}, $ready->{kiosk_request});
+        return;
+    }
+    # E2E-078 and E2E-079 on Kubuntu (plasma_widget_absence.py).
+    if ($ready->{kubuntu_limits_without_widget} || $ready->{kubuntu_limits_after_widget_crash}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_plasma_widget_absence::run($ready->{kubuntu_limits_after_widget_crash} ? 'crashed' : 'uninstalled',
+            \&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $ready->{kiosk_request});
         return;
     }
     if ($ready->{ubuntu_greeter_sign_in}) {

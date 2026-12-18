@@ -355,9 +355,99 @@
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 9000,
-      "matrix": {"dimensions": {"panel": ["live-toggle"]}, "full_combinations": [], "rationale": "One continuous Kubuntu history with a healthy widget: live on/off/on saves, countdown and tooltip readings, one request window with repeated panel activation and a KDE Polkit approval, the child's own warning with the full-screen preference on and off, and Pause timer from the overlay. The failed first activation is system case 332; journeys without a working widget belong to task 022."},
+      "matrix": {"dimensions": {"panel": ["live-toggle"]}, "full_combinations": [], "rationale": "One continuous Kubuntu history with a healthy widget: live on/off/on saves, countdown and tooltip readings, one request window with repeated panel activation and a KDE Polkit approval, the child's own warning with the full-screen preference on and off, and Pause timer from the overlay. The failed first activation is system case 332; journeys without a working widget are E2E-078 and E2E-079."},
       "variants": [
         {"coverage_id": 289, "id": "plasma-panel-toggle-and-request", "owner": "countdown", "parameters": {"panel": "live-toggle"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/plasma_panel_toggle.py", "test_id": "plasma-panel-toggle-and-request"}}
+      ]
+    },
+    {
+      "id": "E2E-078",
+      "subcategory": "general",
+      "title": "Plasma limits, requests and saved time work with the countdown widget uninstalled",
+      "category": "environment-boundary",
+      "owners": ["countdown"],
+      "requirements": ["ONPC-CORE-TIME-003"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md#child-panel-and-request-form", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "environment", "description": "Riley signs in once to turn on accessibility for the next sign-in and signs out. With everyone signed out, only the countdown widget's installed files are hidden; the product package and request app stay installed."},
+          {"id": "step-2", "operation": "ui", "description": "Riley signs in to a panel without the widget and opens S with limits off. Jamie turns on Riley's limit with an hour and saves H Hard and S Soft. Riley returns: S has closed, H and S are refused and the work opens. Jordan opens S."},
+          {"id": "step-3", "operation": "ui", "description": "Riley opens the request window by command and Jamie approves ten minutes with soft apps in KDE's password prompt. H is refused and S opens. When game time ends the desktop locks; Riley returns from SDDM, S is closed and both are refused."},
+          {"id": "step-4", "operation": "ui", "description": "With daily time ticking Riley opens Approved time by command, reads it twice and confirms Pause timer. At SDDM the station reads the saved time twice. Riley signs in again, reads Approved time and finds H and S refused, still without the widget."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [
+        {"step_id": "step-1", "actor": "engineering fixture (root, attempt-bound)", "evidence": "The applet directory is renamed beside itself only while no child session exists, then read absent from Riley's live shell before each check, and renamed back at the end."}
+      ],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-4", "description": "Without the widget Riley's panels and desktop work. Turning the limit on closes S and refuses H and S while Riley's work opens. The request window opens by command and KDE's prompt approves ten minutes with soft apps: S opens until game time ends, the desktop locks with daily time left, and after Riley's return S is closed and refused. Pause timer signs Riley out with the grant saved; the station reads it unchanged twice and the next sign-in starts it once. H and S stay refused and the widget stays uninstalled."}
+        ],
+        "backend": [
+          {"id": "widget-unavailable-reported", "step_id": "step-2", "description": "After the limit is turned on the broker reports the countdown widget unavailable on Riley's panel, and enforcement continues."}
+        ],
+        "other_user": [
+          {"id": "peer-soft-app-usable", "step_id": "step-2", "description": "Jordan's own S opens and takes input while Riley's S is Soft."}
+        ]
+      },
+      "expected_evidence": ["action-trace", "backend", "cleanup", "continuity", "input-provenance", "intervention", "other-user", "outcomes", "screen"],
+      "duration_seconds": 9000,
+      "matrix": {"dimensions": {"widget": ["uninstalled"]}, "full_combinations": [], "rationale": "The removed widget is cases 287 and 289; a crashed shell is E2E-079. One continuous Kubuntu history covers screen limits, app limits, a KDE-approved request opened by command and saved time with the applet's files hidden."},
+      "variants": [
+        {"coverage_id": 333, "id": "kubuntu-limits-without-widget", "owner": "countdown", "parameters": {"widget": "uninstalled"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/plasma_widget_absence.py", "test_id": "kubuntu-limits-without-widget"}}
+      ]
+    },
+    {
+      "id": "E2E-079",
+      "subcategory": "general",
+      "title": "Plasma limits hold while the countdown's shell is crashed, and one countdown returns with it",
+      "category": "fault-recovery",
+      "owners": ["countdown"],
+      "requirements": ["ONPC-CORE-TIME-003"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md#child-panel-and-request-form", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["kubuntu"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Riley signs in and out. Jordan opens the work fixture, submits its draft and locks. Jamie turns on Riley's limit with no daily time, saves H Hard and S Soft and locks."},
+          {"id": "step-2", "operation": "ui", "description": "Riley asks the station for twenty minutes without soft apps and Jamie approves; Jamie reads Riley's time and signs out. Riley signs in to one working countdown, opens the work and finds H refused."},
+          {"id": "step-3", "operation": "fault", "description": "Plasma's automatic restart is held and only Riley's shell is killed. The same work takes another submit and S is refused. Left alone, the desktop locks itself; its lock screen refuses Riley's password, and the shell stays gone."},
+          {"id": "step-4", "operation": "ui", "description": "Jordan submits the same work again and signs out. Jamie reads Riley's time at zero; the station's approval gives Riley twenty minutes and Jamie reads them. Riley returns to the same work without a shell and S is refused. Releasing the hold restarts the shell and Riley reads the countdown."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [
+        {"step_id": "step-3", "actor": "engineering fixture (root, attempt-bound)", "evidence": "A runtime Restart=no drop-in holds Riley's Plasma shell unit and a bus observer arms before the recorded shell alone is killed as Riley; KWin and the session stay, and continuous heartbeats prove the shell stays gone until the hold is released."}
+      ],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-4", "description": "With the shell gone Riley's work still takes input, S is refused and the desktop locks itself at the grant's original end; at zero its lock screen refuses Riley's password with the time-limit explanation. The station's approval returns Riley to the same desktop and work. Once the shell restarts, one working countdown appears without another save or approval and agrees with Parent's reading."}
+        ],
+        "backend": [
+          {"id": "shell-loss-reported", "step_id": "step-4", "description": "While the shell was gone the broker reported only that it was missing."}
+        ],
+        "other_user": [
+          {"id": "peer-work-continues", "step_id": "step-4", "description": "Jordan's same work window takes another submit after Riley's shell crashed and Riley's time ran out."}
+        ]
+      },
+      "expected_evidence": ["action-trace", "backend", "cleanup", "continuity", "input-provenance", "intervention", "other-user", "outcomes", "screen"],
+      "duration_seconds": 9000,
+      "matrix": {"dimensions": {"widget": ["crashed"]}, "full_combinations": [], "rationale": "The uninstalled applet is E2E-078; a failed first activation is system case 332. One continuous Kubuntu history crosses a real grant's end on a desktop whose Plasma shell crashed, recovers through the SDDM station and restarts the shell once."},
+      "variants": [
+        {"coverage_id": 334, "id": "kubuntu-limits-after-widget-crash", "owner": "countdown", "parameters": {"widget": "crashed"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/plasma_widget_absence.py", "test_id": "kubuntu-limits-after-widget-crash"}}
       ]
     },
     {

@@ -86,6 +86,26 @@
       "With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again."
     ]
   },
+  "E2E-078": {
+    "summary": "Check that Riley's Plasma limits, requests and saved time work when the countdown widget is not installed.",
+    "expected": "Without the widget, turning the limit on closes the soft app and blocks both apps while Riley's work opens and Jordan's copy stays usable. The request window opens by command and Jamie's approval lets the soft app run until game time ends, when the desktop locks and the app stays blocked afterwards. Pausing saves the time unchanged at the station and the next sign-in starts it once.",
+    "steps": [
+      "Riley signs in once to turn on accessibility and signs out. With everyone signed out, the countdown widget's files are hidden.",
+      "Riley opens the soft app with limits off. Jamie turns on an hour and blocks two apps; Riley finds both refused and opens work. Jordan opens the soft app.",
+      "Riley opens the request window by command and Jamie approves ten minutes with soft apps. The blocked app stays refused and the soft app opens until game time ends and the desktop locks; back from the sign-in screen it stays blocked.",
+      "Riley reads Approved time and pauses it. The station reads the saved time twice; Riley signs in again, reads it and finds both apps refused."
+    ]
+  },
+  "E2E-079": {
+    "summary": "Check that Riley's Plasma limits hold while the desktop shell behind the countdown is crashed, and that one countdown returns with the shell.",
+    "expected": "With the shell gone Riley's work still takes input, the soft app is refused and the desktop locks at the end of the approved time, refusing Riley's password. The station's approval returns Riley to the same work. When the shell restarts, one countdown appears without another save and matches Parent.",
+    "steps": [
+      "Riley signs in and out. Jordan opens work and locks. Jamie turns on Riley's limit with no daily time and blocks two apps.",
+      "Jamie approves twenty minutes at the station and reads Riley's time. Riley signs in to a working countdown, opens work and finds the hard app refused.",
+      "The desktop shell's restart is held and the shell is crashed. Riley's work takes input, the soft app is refused, and the desktop locks when the time runs out.",
+      "Jordan continues the same work. Jamie reads Riley's time at zero, then approves twenty minutes at the station and reads them. Riley returns to the same work; the shell is let restart and the countdown is read."
+    ]
+  },
   "E2E-076": {
     "summary": "Check that Plasma locks a child's unattended work when approved time runs out, and that the station's approval returns the child to it, or that the station saves, pauses and starts approved time while the child is away.",
     "expected": "The unlocked desktop locks itself at the grant's end without signing out, refuses the child at zero, and Parent and the station read zero while another account's work continues. A cancelled approval adds nothing; a real one returns the child to the same work. Daily time is charged only while the desktop is in use, approved time runs down throughout, and its end with daily time left keeps the desktop usable. Or daily time waits with no daily-time pause offered; saved time stays the same, and approved for use now one timer holds daily time plus twenty minutes once with fifteen soft minutes. Pause timer saves what is left; with daily time then taken away, the child is refused until Use saved time starts it once, and on the same desktop the soft app opens while the hard one stays blocked.",

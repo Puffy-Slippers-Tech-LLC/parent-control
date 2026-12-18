@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from installed_journey import InstalledJourney, JourneyPlan, validate_boundary
 from journey_blocks import (desktop_entry, fresh_desktop, lock_challenge, lock_recipient,
                             lock_wrong_attempt, parent_management, native_activity_entry,
-                            prefixed_stages, rejected_gdm_return, sddm_sign_in, sddm_station_entry)
+                            plasma_locker_unlock, prefixed_stages, rejected_gdm_return, restart_reentry,
+                            sddm_challenges, sddm_entries, sddm_sign_in, sddm_station_entry)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
 
 ENTRY = fresh_desktop('parent')
@@ -204,8 +205,8 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
     require(not retained or role == 'child', 'fixture-desktop:retained-role')
     require(not refused or greeter == 'sddm', 'fixture-desktop:refused-greeter')
     if greeter == 'sddm':
-        require(role in ('child', 'standard'), 'fixture-desktop:role')
-        account = 'child' if role == 'child' else 'other-child'
+        require(role in ('child', 'standard', 'parent'), 'fixture-desktop:role')
+        account = {'child': 'child', 'standard': 'other-child', 'parent': 'parent'}[role]
         entry = sddm_sign_in(account, result='time-denied' if refused else 'desktop')
         desktop = {} if refused else {f'{account}-desktop': f'system:{role}-plasma-desktop'}
         return JourneyPlan(
@@ -258,6 +259,48 @@ def fixture_station_plan(step):
                           and tag != 'ui:sddm-station-returned'),
         # The form's child binding; nothing is requested.
         kiosk_request=('child', 'parent', 75, True) if step == 'exit' else None,
+    )
+
+
+PLASMA_STEPS = {
+    # The child answers its retained lock screen, brought forward by Parent's sign-out.
+    'locker': plasma_locker_unlock('child', 'unlocked'),
+    # In the administrator's desktop open during installation, Parent opens once
+    # from the launcher; the pending restart shows its modal, which Close dismisses.
+    'launcher': {'launcher-ready': 'ui:plasma-launcher-ready', 'launcher-search': 'ui:plasma-launcher-search',
+                 'launcher-result': 'ui:plasma-launcher-result', 'parent-notice': 'ui:restart-parent-read',
+                 'parent-close': 'ui:restart-parent-close', 'parent-closed': 'ui:restart-parent-closed'},
+    # Parent signs in and opens Parent, which names Kubuntu as experimental.
+    'parent-notice': {**sddm_sign_in('parent'), 'parent-desktop': 'system:parent-plasma-desktop',
+                      'parent-command': 'ui:plasma-parent-command-launch', 'parent-window': 'ui:parent-window',
+                      'parent-platform': 'ui:parent-platform-notice'},
+    # After activation the child's Child App shows the restart modal: Close keeps
+    # the boot, and Reboot now from the reopened app restarts to SDDM.
+    'activation-modal': {**sddm_sign_in('child'), 'child-desktop': 'system:child-plasma-desktop',
+                         'overlay-launch': 'ui:child-command-launch', 'overlay-notice': 'ui:restart-overlay-read',
+                         **restart_reentry('overlay'), 'reboot-requested': 'ui:restart-overlay-read',
+                         'reboot-greeter': 'ui:sddm-greeter-ready'},
+}
+
+
+def fixture_plasma_plan(step):
+    """One Plasma step for an installed check; `onpc_sddm::fixture_plasma` sends its input."""
+    from private_artifacts import require
+
+    require(step in PLASMA_STEPS, 'fixture-plasma:step')
+    screens = PLASMA_STEPS[step]
+    modal = step == 'activation-modal'
+    return JourneyPlan(
+        prefix='fixture-plasma', worker_mode='fixture_plasma_' + step.replace('-', '_'),
+        greeter_provider='sddm', screen_tags=screens,
+        phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1')},
+        invocations=tuple(stage for stage, tag in screens.items()
+                          if tag.startswith(('ui:sddm-', 'ui:plasma-locker-', 'ui:plasma-launcher-'))),
+        challenges=sddm_challenges(sddm_entries(screens)),
+        # A reboot ends the guest's SSH server; close the kept connection first.
+        stage_actions={'child-desktop': 'end-ssh-session'} if modal else {},
+        modal_reboots={'reboot-requested': 'overlay'} if modal else {},
+        reboot_transition=('reboot-requested', 'reboot-greeter') if modal else (),
     )
 
 

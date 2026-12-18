@@ -1,7 +1,7 @@
 # Kubuntu 26.04 LTS support
 
 Task queue: [Ordered task queue](Kubuntu-26.04-Task-Queue.md).
-Next task: **015 — [Check that system settings survive removal and reinstall](Kubuntu-26.04-Tasks/015.md)**.
+Next task: **022 — [Check that limits work without the countdown widget](Kubuntu-26.04-Tasks/022.md)**.
 
 Ship screen-time controls on Kubuntu 26.04 LTS x86_64 with SDDM and Plasma
 Wayland. Use the same Ubuntu 26.04 DEB for Kubuntu and Ubuntu GNOME, with the

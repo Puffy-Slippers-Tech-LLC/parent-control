@@ -425,7 +425,7 @@ sub fixture_desktop {
     die 'sddm:fixture-entry-plan' unless @_ == 3 && ref($exchange) eq 'CODE'
         && ref($challenges) eq 'HASH' && keys(%$challenges) == 1;
     my ($id) = keys(%$challenges);
-    die 'sddm:fixture-entry-role' unless $id =~ /\A(child|other-child)-login\z/;
+    die 'sddm:fixture-entry-role' unless $id =~ /\A(child|other-child|parent)-login\z/;
     my $role = $1;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-desktop', review => 0);
     $journey->declare_invocations($invocations);
@@ -464,6 +464,43 @@ sub fixture_station {
         _consume_input_receipt($journey, 'station-open');
     } else {
         $journey->seen($_) for qw(station-child station-request-tab station-cancel station-returned);
+    }
+    $journey->finish();
+}
+
+# Matches desktop_session.fixture_plasma_plan: one Plasma step for an installed
+# check. `locker` answers the child's lock screen; `launcher` opens Parent from
+# Plasma's launcher, whose modal the controller closes; `parent-notice` signs
+# Parent in before the controller opens Parent; `activation-modal` signs the
+# child in before the controller's Close and Reboot now.
+sub fixture_plasma {
+    onpc_progress::operation('Using Plasma for an installed check');
+    my ($exchange, $invocations, $challenges, $step) = @_;
+    # The launcher step has no password entry and sends no challenge bindings.
+    $challenges //= {};
+    die 'sddm:fixture-plasma-plan' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH'
+        && defined($step) && $step =~ /\A(?:locker|launcher|parent-notice|activation-modal)\z/;
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-plasma', review => 0);
+    $journey->declare_invocations($invocations);
+    $journey->declare_challenges($challenges) if %$challenges;
+    onpc_gdm::reattach_functional();
+    if ($step eq 'locker') {
+        locker_unlock($journey, 'child', 'unlocked');
+    } elsif ($step eq 'launcher') {
+        _key($journey, 'launcher-ready', 'alt-f1');
+        _consume_input_receipt($journey, 'launcher-search');
+        testapi::type_string('Oh No! Parent Control');
+        _key($journey, 'launcher-result', 'ret');
+        $journey->seen($_) for qw(parent-notice parent-close parent-closed);
+    } elsif ($step eq 'parent-notice') {
+        sign_in($journey, 'parent');
+        $journey->seen($_) for qw(parent-command parent-window parent-platform);
+    } else {
+        sign_in($journey, 'child');
+        $journey->seen($_) for qw(overlay-launch overlay-notice overlay-close overlay-closed overlay-exit
+            overlay-desktop overlay-relaunch overlay-reentry reboot-requested);
+        $journey->consume_observation('reboot-greeter', $journey->invoke('reboot-greeter'));
     }
     $journey->finish();
 }

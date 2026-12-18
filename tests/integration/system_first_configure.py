@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 import system_guest as guest
-from system_kiosk_admission import (durable_probe, empty_authentication_probe,
+from system_kiosk_admission import (display_service, durable_probe, empty_authentication_probe,
                                    probe, routing, verify_gates)
 from system_kiosk_accounts import ordinary_state, verify_fresh_restart, verify_ordinary
 from system_removal import persistent_home_identity, verify_loaded_confinement
@@ -36,6 +36,7 @@ COMPLETE = Path('/run/oh-no-parent-control-package-configuration-complete')
 SHARED_PAM = b'pam_oh_no_parent_control.so'
 QUARANTINE = Path('/var/lib/oh-no-parent-control/kiosk-configuration-account.json')
 PACKAGE_REPORT = Path('/var/crash/oh-no-parent-control.0.crash')
+SDDM_DROP_IN = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 
 
 def require(condition, reason):
@@ -127,6 +128,11 @@ def fault_command(stage):
     if stage == 'early-pam':
         require(not fedora, 'unexpected-default-pam-tool')
         return Path('/usr/sbin/pam-auth-update'), (), ['--package'], False
+    if stage == 'pam-ready' and guest.sddm_active():
+        # Kubuntu: after distro PAM activation, refuse the owned SDDM/Plasma
+        # integration change at its first write, its runtime policy directory.
+        return Path('/usr/bin/systemd-tmpfiles'), (), [
+            '--create', '/usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf'], False
     if stage == 'visibility':
         # This is the first integration publication after account provisioning
         # in postinst. Match its full command, not an unused historical GDM
@@ -205,9 +211,9 @@ def deferred_default_pam(record):
         fault.verify_triggered()
 
 
-def ordinary_controls(record, stage, *, services=('gdm-password', 'login', 'sshd')):
+def ordinary_controls(record, stage, *, services=None):
     """Prove the same native account boundary works before kiosk negatives."""
-    for service in services:
+    for service in services or (display_service(), 'login', 'sshd'):
         for role in ('ordinary', 'other'):
             probe(service, role, 0, 'first-configure.' + stage + '.' + service + '.' + role, record)
     for role in ('ordinary', 'other'):
@@ -215,9 +221,10 @@ def ordinary_controls(record, stage, *, services=('gdm-password', 'login', 'sshd
                       'first-configure.' + stage + '.systemd-user.' + role, record)
 
 
-def verify_quarantine(record, stage, *, services=('gdm-password', 'login', 'sshd')):
+def verify_quarantine(record, stage, *, services=None):
     """Expiry must deny native account admission even with an empty password."""
     guest.guard()
+    services = services or (display_service(), 'login', 'sshd')
     ordinary_controls(record, stage, services=services)
     account = pwd.getpwnam(PRODUCT)
     saved = identity(QUARANTINE)
@@ -260,7 +267,7 @@ def verify_quarantine(record, stage, *, services=('gdm-password', 'login', 'sshd
 def quarantine_statuses(stage):
     require(stage in ('visibility', 'owned-passwordless', 'pam-ready'),
             'unknown-quarantine-stage')
-    services = ('gdm-password', 'login', 'sshd', 'systemd-user')
+    services = (display_service(), 'login', 'sshd', 'systemd-user')
     if guest.package_path().suffix == '.deb':
         # Ubuntu's common-account maps pam_unix expiry to its requisite
         # pam_deny (PAM_AUTH_ERR). Native empty-token authentication succeeds
@@ -373,11 +380,41 @@ def interrupted_install(fault, record, stage):
     guest.verify_package_payload()
 
 
-def passwordless():
+def password_status():
     fields = guest.run(['passwd', '--status', PRODUCT]).split()
     require(len(fields) >= 2 and fields[0] == PRODUCT and fields[1] in ('P', 'L', 'NP'),
             'password-status')
-    return fields[1] == 'NP'
+    return fields[1]
+
+
+def passwordless():
+    return password_status() == 'NP'
+
+
+def station_credential(reason):
+    """GDM's station has no password; SDDM's keeps the native password lock."""
+    require(password_status() == ('L' if guest.sddm_active() else 'NP'), reason)
+
+
+def verify_station_entry(record, enter):
+    """Open the passwordless station from its SDDM tile, then exit to the greeter."""
+    from system_entry_retry import desktop_session
+    from system_graphical_expiry import wait_for
+    from system_sddm_station import STATION_DESKTOP, greeter_in_front, seat_session, session_properties
+    station = pwd.getpwnam(PRODUCT)
+    require(greeter_in_front() and desktop_session(station.pw_uid, plasma=True) is None,
+            'station-entry-fixture')
+    enter('first-configure-station-entry')
+    current = desktop_session(station.pw_uid, plasma=True)
+    require(current is not None and current[2:] == ('no', 'yes') and seat_session() == current[0] and
+            session_properties(current[0], 'Type', 'Desktop', 'Class') ==
+            {'Type': 'wayland', 'Desktop': STATION_DESKTOP, 'Class': 'user'}, 'station-not-in-front')
+    enter('first-configure-station-exit')
+    wait_for(lambda: desktop_session(station.pw_uid, plasma=True) is None,
+             'first-configure:station-remains', timeout=60)
+    require(greeter_in_front(), 'station-exit-greeter')
+    station_credential('station-entry-changed-password')
+    record('onpc.first-configure.sddm-station', 'native-password-lock; SDDM-tile-entry; exit-to-greeter')
 
 
 def verify_visibility():
@@ -420,15 +457,18 @@ def exercise(record):
     # Deliberately model an older owned passwordless identity. Native expiry
     # remains active before and after this credential mutation and every retry.
     verify_account_identity(saved, 'before-passwordless-fixture', record)
-    guest.run(['passwd', '--delete', PRODUCT])
-    require(passwordless(), 'passwordless-retry-fixture-not-established')
-    verify_quarantine(record, 'owned-passwordless')
+    if not guest.sddm_active():
+        guest.run(['passwd', '--delete', PRODUCT])
+        require(passwordless(), 'passwordless-retry-fixture-not-established')
+        verify_quarantine(record, 'owned-passwordless')
     with configure_fault('pam-ready', record) as fault:
         interrupted_install(fault, record, 'pam-ready')
         verify_visibility()
         verify_account_identity(saved, 'during-retry', record)
-        require(passwordless(), 'owned-passwordless-retry-changed-password')
-        verify_loaded_confinement()
+        station_credential('owned-passwordless-retry-changed-password')
+        # On SDDM the refused Plasma activation wrote nothing, so readiness refuses.
+        require(not SDDM_DROP_IN.exists(), 'interrupted-sddm-integration-published')
+        verify_loaded_confinement(ready=not guest.sddm_active())
         verify_quarantine(record, 'pam-ready')
         verify_ordinary(ordinary)
     manager = f'user@{pwd.getpwnam(PRODUCT).pw_uid}.service'
@@ -451,12 +491,13 @@ def exercise(record):
            'owned-failed-unit-reset; trigger-enumeration-excludes; wildcard-reload-succeeded')
     verify_compatibility_profile(record, 'after-retry')
     verify_account_identity(saved, 'after-retry', record)
-    require(passwordless(), 'final-password-not-empty')
+    station_credential('final-password-not-empty')
     verify_visibility()
     guest.installed(reboot_required=True)
     verify_loaded_confinement()
     verify_gates(record)
-    empty_authentication_probe(0, 'first-configure.final.empty-authentication', record)
+    if passwordless():
+        empty_authentication_probe(0, 'first-configure.final.empty-authentication', record)
     require(guest.reboot_requested(), 'retry-did-not-request-reboot')
     verify_ordinary(ordinary)
     state_path().write_text(json.dumps({'schema': 1, 'boot': boot(), 'identity': saved,
@@ -464,7 +505,7 @@ def exercise(record):
     record('onpc.first-configure.retry', 'two-exact-interruptions; native-expiry-denied; owned-passwordless-retry; integration-complete')
 
 
-def verify_reboot(record):
+def verify_reboot(record, enter):
     guest.guard()
     guest.enable_diagnostics()
     verify_compatibility_profile(record, 'after-reboot')
@@ -477,7 +518,10 @@ def verify_reboot(record):
     verify_visibility()
     ordinary_controls(record, 'rebooted')
     verify_gates(record)
-    empty_authentication_probe(0, 'first-configure.rebooted.empty-authentication', record)
+    if guest.sddm_active():
+        verify_station_entry(record, enter)
+    else:
+        empty_authentication_probe(0, 'first-configure.rebooted.empty-authentication', record)
     verify_loaded_confinement()
     from system_kiosk_confinement import verify_session_composition
     from system_kiosk_scope import verify as verify_ordinary_scope

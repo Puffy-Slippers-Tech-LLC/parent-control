@@ -19,6 +19,12 @@ from tests.support.package_scripts import package_machine
 from tools.test_storage import scratch_descriptors
 
 
+@pytest.fixture(autouse=True)
+def gdm_guest(monkeypatch):
+    # Installed helpers bind to the guest's display manager; these doubles model GDM.
+    monkeypatch.setattr(configure.guest, 'sddm_active', lambda: False)
+
+
 @pytest.mark.parametrize('package_format', ['deb', 'rpm'])
 def test_installed_compatibility_witness_requires_active_profile_and_preserves_refusal(
         monkeypatch, package_format):

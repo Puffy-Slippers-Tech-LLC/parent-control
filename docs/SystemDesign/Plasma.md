@@ -124,7 +124,11 @@ the owner's default manager.
   sort ahead of Plasma. With SDDM selected and Plasma installed, the gate
   sync sets `NoDisplay=true` on its copies of these two GNOME Kiosk examples.
   This also excludes a previously remembered example from the menu. The
-  vendor files, SDDM state and dedicated request station stay intact.
+  vendor files and dedicated request station stay intact. When the sync
+  deletes a copy, including at removal, SDDM's remembered `Session=` path to
+  that copy is pointed back to the original file of the same session. The
+  examples, installed through GNOME Kiosk's recommendations, are visible again
+  after removal, and the next untouched sign-in still opens Plasma.
 - **Runtime cap.** The same row tells the PAM account step and the broker's
   startup cleanup where to clear Malcontent's session runtime cap, so expiry
   locks the desktop with its apps intact.

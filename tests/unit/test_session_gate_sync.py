@@ -21,6 +21,7 @@ def dirs(tmp_path, monkeypatch, capture_syslog):
     for directory in (flatpak, local, system):
         directory.mkdir()
     monkeypatch.setattr(sync, "OVERRIDE_ROOT", local)
+    monkeypatch.setattr(sync, "SDDM_STATE", tmp_path / "state.conf")
     return flatpak, local, system
 
 
@@ -143,6 +144,25 @@ def test_removal_deletes_only_marked_overrides(dirs):
     administrator.unlink()
     sync.sync([local, system], remove=True)
     assert not (local / "wayland-sessions").exists()
+
+
+def test_removal_points_sddm_back_to_the_original_session(dirs):
+    _flatpak, local, system = dirs
+    original = session(system, "plasma", "[Desktop Entry]\nExec=startplasma-wayland\n")
+    sync.sync([local, system])
+    remembered = (f"[Last]\n# Name of the last logged-in user\nUser=child\n"
+                  f"Session={override(local, 'plasma')}\n\n[Other]\nSession={override(local, 'plasma')}\n")
+    sync.SDDM_STATE.write_text(remembered)
+    sync.SDDM_STATE.chmod(0o600)
+    sync.sync([local, system], remove=True)
+    assert sync.SDDM_STATE.read_text() == remembered.replace(
+        f"Session={override(local, 'plasma')}\n\n", f"Session={original}\n\n")
+    assert sync.SDDM_STATE.stat().st_mode & 0o777 == 0o600
+    # Any other remembered session stays as it is.
+    sync.sync([local, system])
+    sync.sync([local, system], remove=True)
+    assert sync.SDDM_STATE.read_text() == remembered.replace(
+        f"Session={override(local, 'plasma')}\n\n", f"Session={original}\n\n")
 
 
 def test_search_order_follows_xdg_data_dirs(monkeypatch):

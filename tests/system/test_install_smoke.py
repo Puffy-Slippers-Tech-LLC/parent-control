@@ -83,10 +83,20 @@ def test_trusted_native_upgrade_fixtures(record_testsuite_property):
     qualify(record_testsuite_property)
 
 
-def test_first_configuration_interruption_retry(record_testsuite_property):
+def test_first_configuration_interruption_retry(record_testsuite_property, capfd):
     from system_first_configure import exercise, verify_reboot
-    {'first-configure': exercise, 'first-configure-rebooted': verify_reboot}[
-        os.environ['ONPC_SYSTEM_PHASE']](record_testsuite_property)
+    if os.environ['ONPC_SYSTEM_PHASE'] == 'first-configure':
+        exercise(record_testsuite_property)
+        return
+
+    def enter(step):
+        # The controller takes this guarded request-station step at SDDM.
+        from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
+        with capfd.disabled():
+            wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-PLASMA-SESSION ' + step, timeout=660)
+
+    guest.require(os.environ['ONPC_SYSTEM_PHASE'] == 'first-configure-rebooted', 'first-configure:test-phase')
+    verify_reboot(record_testsuite_property, enter)
 
 
 @pytest.mark.parametrize('variant', ['plain', 'distro-profile', 'administrator-override',

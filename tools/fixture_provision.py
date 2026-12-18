@@ -621,6 +621,7 @@ class Provisioner:
                     and state['domain_uuid'] == readiness.binding['vm_uuid']
                     and state['run'] == readiness.binding['run'], 'stale-readiness')
             require(readiness.binding['subsets'] in (
+                        ['command'],
                         ['native'],
                         ['trusted-hard'],
                         ['activity', 'baseline-child', 'native', 'trusted-hard'])

@@ -966,6 +966,12 @@ OPERATION_LABELS.update({operation: 'Entering Sam’s own administrator desktop'
                         {'second-parent-desktop'}})
 OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily minutes for the selected child'
 OPERATION_LABELS['plasma-parent-command-launch'] = 'Opening the Parent App on Plasma'
+OPERATION_LABELS.update({
+    'plasma-launcher-ready': 'Checking the administrator’s Plasma desktop before opening the launcher',
+    'plasma-launcher-search': 'Checking the Plasma launcher’s empty search field',
+    'plasma-launcher-result': 'Checking that the Plasma launcher selected the Parent App',
+    'parent-platform-notice': 'Reading the Parent App’s experimental platform notice',
+})
 OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its intended input'
                          for operation in accessible_ui.SDDM_GREETER_OPERATIONS})
 OPERATION_LABELS.update({

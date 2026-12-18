@@ -271,7 +271,9 @@ disables the gate's units and deletes every
 `/usr/local/share/wayland-sessions/*.desktop` file that carries the
 `X-Oh-No-Parent-Control-Gate=true` marker. This includes RPM's final erase and
 explicit purge. An override left behind without its gate would break that
-desktop for everyone. Unmarked files are never touched. Abort-remove enables the
+desktop for everyone. Unmarked files are never touched. SDDM's remembered
+path to a deleted override is [pointed back](Plasma.md#login-manager-and-desktop-pairing) to
+its original, so the next untouched sign-in keeps that desktop. Abort-remove enables the
 units and runs the sync again.
 
 The [Ubuntu desktop integration](../../packaging/ubuntu_plasma.py) checks

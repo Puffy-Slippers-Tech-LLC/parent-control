@@ -1067,7 +1067,8 @@ gated copies. It runs as its own oneshot because the broker's
   de-duplicates sessions by name.
 - Only files that carry the marker are created, updated or removed; unmarked
   files are never touched. A stale marker file is removed, including one for an
-  allowlisted id.
+  allowlisted id. SDDM's remembered path to a removed file is
+  [pointed back](Plasma.md#login-manager-and-desktop-pairing) to its original.
 - An id found first in an earlier directory, such as
   `/var/lib/flatpak/exports/share`, or as an unmarked file in
   `/usr/local/share/wayland-sessions`, cannot be overridden. The sync logs
@@ -1101,7 +1102,8 @@ limits stay on, and the child picks GNOME at the sign-in screen. A child who
 picks another desktop again is returned and then picks GNOME. The Parent App
 names the eligible desktop and requires sign-in at the greeter in its note
 under the screen-time switch. SDDM's last choice belongs to the whole
-greeter and is left alone.
+greeter and is left alone, except that a path to a removed override is
+pointed back to its original.
 
 **Accepted limits.**
 

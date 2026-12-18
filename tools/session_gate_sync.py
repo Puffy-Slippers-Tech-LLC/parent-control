@@ -4,7 +4,8 @@
 GDM takes the first session file of an id along the system data directories,
 and /usr/local/share precedes /usr/share. For each id outside GDM's paired
 desktops and the Kiosk Station, this writes a marked copy to /usr/local/share
-whose Exec starts the gate. Only marked files are ever changed or removed. Runs
+whose Exec starts the gate. Only marked files are ever changed or removed;
+SDDM's remembered path to a removed copy is pointed back to its original. Runs
 as root from oh-no-parent-control-session-gate.service, in GDM's environment.
 """
 
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import stat
 import sys
 import syslog
 
@@ -24,6 +26,8 @@ OVERRIDE_ROOT = Path("/usr/local/share")
 SESSIONS = "wayland-sessions"
 GROUP = "[Desktop Entry]"
 GNOME_KIOSK_EXAMPLES = frozenset({"gnome-kiosk-script-wayland", "org.gnome.Kiosk.SearchApp.Session"})
+SDDM_STATE = Path("/var/lib/sddm/state.conf")
+MAX_SDDM_STATE = 64 * 1024
 
 
 def data_dirs() -> list[Path]:
@@ -117,15 +121,22 @@ def desired(directories: list[Path]) -> dict[str, str]:
     return result
 
 
-def write(path: Path, text: str):
+def write(path: Path, text: str, *, mode: int = 0o644, owner: tuple[int, int] | None = None):
     temporary = path.with_name("." + path.name + ".partial")
     temporary.unlink(missing_ok=True)
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(text.encode("utf-8", "surrogateescape"))
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            if owner is not None:
+                os.fchown(stream.fileno(), *owner)
+            os.fchmod(stream.fileno(), mode)  # Exact, whatever the caller's umask.
+            stream.write(text.encode("utf-8", "surrogateescape"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def sync(directories: list[Path], *, remove=False):
@@ -139,11 +150,50 @@ def sync(directories: list[Path], *, remove=False):
             continue  # Administrator file; desired() already reported it.
         if not path.exists() or read(path) != text:
             write(path, text)
+    removed = {}
     for path in overrides.glob("*.desktop") if overrides.is_dir() else ():
         if path.name.removesuffix(".desktop") not in wanted and not path.is_symlink() and is_marked(path):
             path.unlink()
+            original = next((directory / SESSIONS / path.name for directory in directories
+                             if directory != OVERRIDE_ROOT and (directory / SESSIONS / path.name).is_file()), None)
+            if original is not None:
+                removed[path] = original
+    if removed:
+        remember_originals(removed)
     if remove and overrides.is_dir() and not any(overrides.iterdir()):
         overrides.rmdir()
+
+
+def remember_originals(removed: dict[Path, Path]):
+    """Point SDDM's remembered session from a deleted copy to its original file.
+
+    SDDM remembers the last session by path. When that file is gone it starts
+    the first visible session instead, which can be a GNOME Kiosk example.
+    Best effort: an unreadable or unusual state file is left alone.
+    """
+    try:
+        fd = os.open(SDDM_STATE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            data = stream.read(MAX_SDDM_STATE + 1) if stat.S_ISREG(info.st_mode) else b""
+        if len(data) > MAX_SDDM_STATE:
+            raise OSError("oversized SDDM state")
+        text = data.decode("utf-8", "surrogateescape")
+        lines, section = text.split("\n"), None
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("["):
+                section = stripped
+                continue
+            key, equals, value = stripped.partition("=")
+            if section == "[Last]" and equals and key.strip() == "Session" and Path(value.strip()) in removed:
+                lines[index] = f"Session={removed[Path(value.strip())]}"
+        if "\n".join(lines) != text:
+            write(SDDM_STATE, "\n".join(lines), mode=info.st_mode & 0o777, owner=(info.st_uid, info.st_gid))
+    except FileNotFoundError:
+        return
+    except OSError:
+        syslog.syslog(syslog.LOG_WARNING, "onpc.session-gate sync outcome=sddm-state-unchanged")
 
 
 def stamps(directories: list[Path]) -> list[int | None]:

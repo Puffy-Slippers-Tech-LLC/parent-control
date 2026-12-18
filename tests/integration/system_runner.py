@@ -190,6 +190,7 @@ PLASMA_PANEL_CASE = 'test_plasma_panel_activation_recovery'
 PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES, SDDM_STATION_CASE, PLASMA_REPLACEMENT_CASE,
                         PLASMA_PANEL_CASE)
 PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
+SDDM_ENTRY = 'guarded-sddm-plasma-desktop-entry'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
                         POLICY_ORDER_CASE, SESSION_REPLACEMENT_CASE, BROKER_CRASH_CASE, BROKER_STOP_CASE,
                         BROKER_STALL_CASE, TIMER_REPLACEMENT_CASE, LOCK_COMPLETION_CASE, LOCK_RETRY_CASE,
@@ -701,8 +702,13 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     available = {name: inventories[name] for name in chosen_areas}
     if any(item.case_id in GRAPHICAL_EXPIRY_CASES for item in executions):
         prerequisites.append('one-shot-gdm-grant-fixture-and-second-reboot')
-    if any(item.case_id in PLASMA_SESSION_CASES for item in executions):
-        prerequisites.extend(('fixture-passwords', 'guarded-sddm-plasma-desktop-entry'))
+    if any(item.case_id in PLASMA_SESSION_CASES for item in executions) or (
+            target_family == PLASMA_SESSION_FAMILY and
+            (REMOVAL_HISTORIES[0].case_id in chosen.get('removal', ()) or
+             FIRST_CONFIGURE_CASE in chosen.get('package', ()))):
+        # Kubuntu's removal and first-configuration histories use guarded SDDM
+        # entry, rather than GDM's automatic sign-in or empty-token probes.
+        prerequisites.extend(('fixture-passwords', SDDM_ENTRY))
     if any(item.area == 'authorization' and item.case_id != KIOSK_AGENT_CASE for item in executions):
         prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
     if any(item.case_id == KIOSK_AGENT_CASE for item in executions):
@@ -1942,7 +1948,7 @@ def stage_selected_inputs(selection, destination):
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
     if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
                             FIREFOX_ENTRY_CASE, *ENTRY_PHASE_CASES, *PLASMA_SESSION_CASES)
-           for item in selection.executions):
+           for item in selection.executions) or SDDM_ENTRY in selection.prerequisites:
         # This stdlib-only command has its own guarded CLI. It does not import
         # its host observation adapter when run for one pinned desktop action.
         inputs.append(('tests/e2e/session_control.py', 'session-control'))
@@ -2022,6 +2028,7 @@ def stage_selected_inputs(selection, destination):
             'sources': {'tests/e2e/startup_observations.py':
                         baseline.digest(ROOT / 'tests/e2e/startup_observations.py')}}
     if (any(phase in selection.phases for phase in ATTACHED_ENTRY_PHASES) or
+            SDDM_ENTRY in selection.prerequisites or
             any(item.case_id in (*GRAPHICAL_EXPIRY_CASES, SAVED_TIME_LOCK_CASE,
                                  KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE, FIREFOX_ENTRY_CASE,
                                  *PLASMA_SESSION_CASES)
@@ -2575,17 +2582,18 @@ class HistoryObservation:
 
 def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                           *, role='child', operation='fixture-desktop-entry', greeter='gdm', retained=False,
-                          refused=False, station=None):
-    """Enter a fixture desktop, or take one request-station step, under the installed runner's live lease."""
+                          refused=False, station=None, plasma=None, actions=None):
+    """Enter a fixture desktop, or take one request-station or Plasma step, under the installed runner's live lease."""
     sys.path.insert(0, str(ROOT / 'tests/e2e'))
-    from desktop_session import fixture_desktop_plan, fixture_station_plan, run_attached
+    from desktop_session import fixture_desktop_plan, fixture_plasma_plan, fixture_station_plan, run_attached
     from provenance import VerifiedInputs
 
     require(re.fullmatch(r'[a-z][a-z0-9-]*', operation) and fixture_context is not None
-            and fixture_selection is not None and (station is None or not retained),
-            'fixture-desktop:attached-inputs')
+            and fixture_selection is not None and (station is None or not retained)
+            and (station is None or plasma is None), 'fixture-desktop:attached-inputs')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
     plan = (fixture_station_plan(station) if station is not None
+            else fixture_plasma_plan(plasma) if plasma is not None
             else fixture_desktop_plan(role, greeter, retained=retained, refused=refused))
     if retained:
         from session_control import observe
@@ -2595,7 +2603,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
     output.mkdir(mode=0o700)
     with ledger.measure('test', operation=operation):
         result = run_attached(output, lease, vm, ledger, plan,
-            expected_inputs=verified.source_files, verified=verified,
+            expected_inputs=verified.source_files, verified=verified, actions=actions,
             progress=lambda stage, observed: log('stage:' + operation + '-' + stage))
     (output / 'result.json').write_bytes(baseline.encode(result))
     return result
@@ -3020,9 +3028,11 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         if fixture_context is not None:
             fixture_context['controller'].require_ready(fixture_context['receipt'])
 
+    sddm_entry = SDDM_ENTRY in selection.prerequisites
+
     def reboot():
-        attached_login = saved_grant_desktop or any(phase in selection.phases
-                                                    for phase in ATTACHED_ENTRY_PHASES)
+        attached_login = saved_grant_desktop or sddm_entry or any(phase in selection.phases
+                                                                  for phase in ATTACHED_ENTRY_PHASES)
         if already_installed or attached_login:
             require_fixture_ready()
         vm.reboot()
@@ -3030,6 +3040,28 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             vm.wait_boot_complete()
             from system_fixture_preparation import renew_after_reboot
             renew_after_reboot(fixture_context)
+
+    def activation_modal_reboot():
+        """After reinstallation on Kubuntu the child restarts from the Child App's modal."""
+        require_fixture_ready()
+        with ExitStack() as kept:
+            # A limited child's entry needs a greeter the broker observed and an
+            # SSH session held from before it; the reboot then ends that session.
+            kept.enter_context(vm.persistent_session())
+            vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
+
+            def end_ssh_session(journey, guard):
+                guard()
+                kept.close()
+                guard()
+                return {'persistent_ssh_session': False}
+
+            enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                  operation='activation-modal', greeter='sddm', plasma='activation-modal',
+                                  actions={'end-ssh-session': end_ssh_session})
+        vm.wait_boot_complete()
+        from system_fixture_preparation import renew_after_reboot
+        renew_after_reboot(fixture_context)
 
     def saved_grant_entry(operation):
         def enter_desktop(entry):
@@ -3312,9 +3344,18 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     collect_guest('installed')
         if (not already_installed and not first_configure and pam_history is None and not trusted_fixtures
                 and (not previous_policy or install_phases)):
+            kubuntu_removal = not has_previous and sddm_entry and 'removal' in selection.phases
+            if kubuntu_removal:
+                # Like a computer in use, SDDM remembers an ordinary Plasma sign-in.
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation='pre-install-child-entry', greeter='sddm')
+                from session_control import observe
+                observe(vm, 'child-plasma-logout')
             log('stage:package-install')
             with ledger.measure('install', operation='upgrade' if has_previous else 'install'):
-                upgrade_options = ('--match-activation',) if previous_policy else ()
+                # Kubuntu's removal history keeps the session menu of a normal install.
+                upgrade_options = (('--match-activation',) if previous_policy else
+                                   ('--kiosk-examples',) if kubuntu_removal else ())
                 vm.call(guest_command(run, 'upgrade' if has_previous else 'install', *upgrade_options),
                         timeout=2400)
         if install_phases:
@@ -3344,7 +3385,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     vm.call(guest_command(run, 'hold-baseline-display-gate'), timeout=180)
                 if current_build:
                     history.start(owner)
-                if saved_grant_desktop:
+                if saved_grant_desktop or sddm_entry:
                     reboot()
                 else:
                     vm.reboot()
@@ -3398,7 +3439,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 with ledger.measure('reboot', operation=phase):
                     if current_build:
                         history.start(phase_owner(phase))
-                    if phase == SAVED_TIME_ORDINARY_PHASE:
+                    if phase == 'reinstalled-rebooted' and sddm_entry:
+                        activation_modal_reboot()
+                    elif phase == SAVED_TIME_ORDINARY_PHASE or sddm_entry:
                         reboot()  # Renew the installed fixture receipt for this boot.
                     else:
                         vm.reboot()
@@ -3494,6 +3537,28 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                         for item in selection.executions) else None)
                 if phase == SAVED_TIME_ORDINARY_PHASE:
                     guest_request = saved_time_lock_input(vm, lease)
+                # Guarded SDDM steps: an account's Plasma entry, or a request-station step.
+                sddm_steps = {
+                    'removed-rebooted': {'removal-child-entry': {}, 'removal-parent-entry': {'role': 'parent'},
+                                         'removal-parent-return': {'role': 'parent'},
+                                         'reinstall-parent-launcher': {'plasma': 'launcher'}},
+                    'reinstalled-rebooted': {
+                        'reinstall-child-entry': {}, 'reinstall-locker-parent-entry': {'role': 'parent'},
+                        'reinstall-child-unlock': {'plasma': 'locker'},
+                        'reinstall-parent-entry': {'plasma': 'parent-notice'},
+                        'reinstall-station-entry': {'station': 'entry'},
+                        'reinstall-station-fresh-entry': {'station': 'entry'},
+                        'reinstall-station-exit': {'station': 'exit'}},
+                    'purged-rebooted': {'purge-child-entry': {}},
+                    FIRST_CONFIGURE_PHASES[1]: {'first-configure-station-entry': {'station': 'entry'},
+                                                'first-configure-station-exit': {'station': 'exit'}},
+                }.get(phase) if sddm_entry else None
+                if sddm_steps:
+                    def sddm_step(operation):
+                        enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                              operation=operation, greeter='sddm', **sddm_steps[operation])
+
+                    guest_request = fixture_desktop_request(vm, run, sddm_step, *sddm_steps, named=True)
                 if phase == 'enforcement' and any(item.case_id == FIREFOX_ENTRY_CASE
                                                   for item in selection.executions):
                     guest_request = fixture_desktop_request(vm, run, child_entry, 'firefox-child-entry')
@@ -3509,8 +3574,16 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                          BROKER_STARTUP_PHASE: lambda: verify_broker_startup_recovery(vm, directory),
                          'session': capture_graphical_result if graphical_expiry else None}.get(phase)
                 try:
-                    run_phase(phase, on_output=guest_request, after=after,
-                              owner=None if after is None else phase_owner(phase))
+                    with ExitStack() as entry_session:
+                        if sddm_steps:
+                            # As for the Plasma cases: one SSH session through SDDM
+                            # entry. A limited child's entry also needs a greeter
+                            # that the installed broker observed.
+                            entry_session.enter_context(vm.persistent_session())
+                            if phase == 'reinstalled-rebooted':
+                                vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
+                        run_phase(phase, on_output=guest_request, after=after,
+                                  owner=None if after is None else phase_owner(phase))
                 finally:
                     while held_entry_sessions:
                         held_entry_sessions.pop().close()

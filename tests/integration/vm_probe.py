@@ -2592,17 +2592,18 @@ def connect(lease):
     return connect_saved_transport(lease, lease.commands.directory, record, hostname)
 
 
-def input_payload():
+def input_payload(stream=None):
     """Read the caller's opened input file.
 
     The unprivileged launcher opened the source. Never open a host pathname
     as root, or block reading an interactive/pipe descriptor.
     """
-    info = os.fstat(0)
+    fd = 0 if stream is None else stream.fileno()
+    info = os.fstat(fd)
     limit = 64 * 1024 * 1024
     system.require(stat.S_ISREG(info.st_mode) and info.st_size <= limit and
-                   os.lseek(0, 0, os.SEEK_CUR) == 0, 'vm-probe:invalid-input')
-    payload = sys.stdin.buffer.read(limit + 1)
+                   os.lseek(fd, 0, os.SEEK_CUR) == 0, 'vm-probe:invalid-input')
+    payload = (sys.stdin.buffer if stream is None else stream).read(limit + 1)
     system.require(len(payload) == info.st_size, 'vm-probe:input-changed')
     return payload
 

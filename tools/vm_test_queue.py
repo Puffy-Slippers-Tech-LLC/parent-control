@@ -855,7 +855,8 @@ def _run_pass(root, argv, *, reloading=False, checkpoint_scope='ordinary',
                 checkpoint_scope=checkpoint_scope, sources=sources,
                 continue_on_errors=continue_on_errors, histories=histories, overall_counts=overall_counts,
                 host_accounting=host_accounting, accounting_only=accounting_only,
-                queue_vm=queue_vm, group_plans=group_plans)
+                queue_vm=queue_vm, group_plans=group_plans,
+                keep_failed_vm='--keep-failed-vm' in argv)
         # Keep assigning from the same snapshot until the pass finishes cleanup.
         if sources is None or not outcome['can_refresh']:
             return outcome
@@ -889,7 +890,8 @@ def _run_pass(root, argv, *, reloading=False, checkpoint_scope='ordinary',
 
 def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
                  continue_on_errors=False, sources=None, histories=None, overall_counts=None,
-                 host_accounting=None, accounting_only=False, queue_vm=None, group_plans=None):
+                 host_accounting=None, accounting_only=False, queue_vm=None, group_plans=None,
+                 keep_failed_vm=False):
     snapshot, vms, host_args, *_ = plan
     from test_commands import _main, selections
     from test_checkpoint import Checkpoint
@@ -975,10 +977,14 @@ def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
             output_lock = threading.Lock()
             from test_results import REPAIR_QUEUE, ResultStore
             reload_request = launcher_reload.current
-            repair_run = reload_request.supervisor if reload_request is not None else None
-            if (repair_run is None or os.environ.get(REPAIR_QUEUE) != '1'
-                    or continue_on_errors or not repair_hold.requested(repair_run)):
-                repair_run = None
+            repair_run = None
+            if reload_request is not None and not continue_on_errors:
+                if keep_failed_vm:
+                    # The original caller observes its own detached session.
+                    repair_run = reload_request.run
+                elif (reload_request.supervisor is not None and os.environ.get(REPAIR_QUEUE) == '1'
+                      and repair_hold.requested(reload_request.supervisor)):
+                    repair_run = reload_request.supervisor
             repair_session = reload_request.run if repair_run is not None else None
             repair_lock = threading.Lock()
             first_failure = None
@@ -986,13 +992,13 @@ def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
             hold_ready = False
             hold_publication_failed = False
 
-            def publish_hold(*, ready):
+            def publish_hold(*, ready, **state):
                 nonlocal hold_ready, hold_publication_failed
                 from detached_launcher import atomic
                 failure = dict(first_failure, output=str(repair_session / 'output'))
                 try:
                     atomic(repair_run / repair_hold.RECORD,
-                           dict(session=str(repair_session), failure=failure, ready=ready))
+                           dict(session=str(repair_session), failure=failure, ready=ready, **state))
                 except OSError as error:
                     hold_publication_failed = True
                     print(f'VM repair hold could not be published: {error}', flush=True)
@@ -1006,6 +1012,8 @@ def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
                             and not launcher_reload.pending()
                             and not (repair_session / repair_hold.RELEASE).exists()):
                         publish_hold(ready=True)
+                        if keep_failed_vm and hold_ready:
+                            print(f"Failed VM {first_failure['vm']} held. See tools/run-tests --status.", flush=True)
 
             # VMs join the dashboard when they start an assigned attempt.
             frames = {}
@@ -1098,8 +1106,9 @@ def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
                             record = dict(category=work['category'], family=vm.family, case='', status=1,
                                           vm=vm.name, **operation_scope(group, vm, work))
                         elif case:
-                            record = ResultStore().record(work['category'], vm.family, case, 1,
-                                vm=vm.name, options=work['options'])
+                            record = dict(category=work['category'], family=vm.family, case=case,
+                                          status=1, vm=vm.name, options=work['options'])
+                            ResultStore().record(**record)
                         else:
                             record = None
                         if repair_run is not None:
@@ -1283,6 +1292,8 @@ def _run_workers(root, plan, *, reloading=False, checkpoint_scope='ordinary',
                     record_exception(directory, 'VM pass coordinator', error)
                 raise
             results = outcome['results']
+            if keep_failed_vm and first_failure is not None:
+                publish_hold(ready=False, cleanup=outcome['cleanup_complete'])
             from detached_launcher import atomic
             try:
                 atomic(directory / 'outcome.json', outcome)

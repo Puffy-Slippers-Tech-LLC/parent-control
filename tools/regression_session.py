@@ -21,6 +21,7 @@ if __name__ == '__main__':
 
 import test_activity
 import test_launcher
+import repair_hold
 from launcher_controller import synchronize_reload
 from launcher_source_sync import BOUNDARY_AGENT_ENV, BOUNDARY_AGENT_ENV_KEYS
 
@@ -87,6 +88,86 @@ def current_session(directory):
         return None, False
     with lock(run / 'owner') as owner:
         return run, busy(owner)
+
+
+def session_control(root, argv, vmhost):
+    """Observe the existing owner without entering admission or starting work."""
+    from detached_launcher import WORKFLOW_DIRECTORY, nested_runs
+    from test_commands import vmhost_request
+    from test_storage import directory
+    from vm_selection import vm_config
+    from watch_output import active_run, active_launchers, JsonReader, read_json
+
+    filtered, _ = vmhost_request(argv, vmhost, use_defaults=True)
+    args, selector = vm_config.extract_selector(filtered)
+    if args not in (['--status'], ['--release']):
+        raise ValueError('use --status or --release alone with the original VM selection')
+    if args == ['--status'] and selector is None:
+        runs = [run for run, name in active_launchers(root, JsonReader()) if name == 'run-tests']
+        if not runs:
+            print('run-tests: no active test sessions.')
+        for run in runs:
+            show_status(run, active=True)
+        return 0
+
+    names = [vm.name for vm in vm_config.execution(selector)[1]] if selector else []
+    try:
+        base = directory('sessions', root=root, create=False)
+        if len(names) == 1:
+            base /= 'vm-' + names[0]
+        run = active_run(base, include_idle=True, record_limit=65536)
+    except FileNotFoundError:
+        print('run-tests: no test session for this VM selection.')
+        return 0 if args == ['--status'] else 2
+    active = active_run(base, record_limit=65536) == run
+    record = read_json(base / 'current.json')
+    _, original = vm_config.extract_selector(record['argv'])
+    if record.get('run') != run.name or original != (','.join(names) or None):
+        raise ValueError('use the original --vm selection for this test session')
+    if args == ['--status']:
+        show_status(run, active=active)
+        return 0
+    from vm_pool import check_attachment
+    check_attachment(record)
+    workflow = os.environ.get(WORKFLOW_DIRECTORY)
+    if workflow and run not in nested_runs(root, Path(workflow)):
+        raise ValueError('cannot release another workflow’s failed VM')
+    hold = repair_hold.ready(run) if active else None
+    if not hold:
+        raise ValueError('no failed VM held by this run-tests session')
+    print(f"Releasing {hold['failure']['vm']} and waiting for test cleanup.", flush=True)
+    repair_hold.release(root, hold, join=True)
+    if (repair_hold.current(run) or {}).get('cleanup') is not True or not (run / 'result').exists():
+        raise ValueError(f'cleanup unconfirmed, see {run / "output"}')
+    print(f'VM cleanup finished. The original test failed. Output: {run / "output"}')
+    return 0
+
+
+def show_status(run, *, active):
+    from launcher_render import clean
+    from watch_output import read_json, snapshot
+    if not active:
+        try:
+            status = read_json(run / 'result')
+            if type(status) is not int:
+                status = 'unavailable'
+        except (FileNotFoundError, ValueError):
+            status = 'unavailable'
+        print(f'run-tests {run.name} finished (exit {status}). Output: {run / "output"}')
+        return
+    print(f'run-tests {run.name} active. Output: {run / "output"}')
+    if hold := repair_hold.ready(run):
+        # The last frame still describes the running attempt. Its owner is
+        # now paused, so show the failure and the next commands instead.
+        print(repair_hold.instructions(run, hold))
+        return
+    lines = snapshot(run / 'frame.json')
+    if not lines:
+        steps = snapshot(run / 'controller.json', steps=True)
+        lines = steps[-1]['lines'] if steps else ['Waiting for progress']
+    print(clean('\n'.join(lines)))
+    if (run / 'cancel').exists() or (run / repair_hold.RECORD).exists():
+        print('Waiting for owned cleanup.')
 
 
 def repair_supervisor():
@@ -163,6 +244,8 @@ def _select(root, argv, *, reload=False, watch=None, implicit_default=False, res
             from vm_selection import extract_execution as extract
             _, requested_vm = extract(requested, required=False)
             record = json.loads((directory / 'current.json').read_text())
+            if '--keep-failed-vm' in argv and '--keep-failed-vm' not in record['argv']:
+                raise ValueError('cannot add --keep-failed-vm to a running test, use it when starting the run')
             if not host_only and '--stop' not in argv:
                 from vm_pool import check_attachment
                 check_attachment(record)
@@ -230,7 +313,10 @@ def _select(root, argv, *, reload=False, watch=None, implicit_default=False, res
         worker_argv = [*requested, '--vm', configured] if configured is not None else requested
         # A default queue stays in the shared session namespace. The worker
         # still receives its canonical targets even if host defaults change.
-        record_argv = requested if implicit_default else worker_argv
+        # Bare resume can also restore a one-VM default pool in the shared
+        # namespace. Its controls must not target a separate single-VM run.
+        shared_single = len(vms) == 1 and session_vm is None
+        record_argv = requested if implicit_default or shared_single else worker_argv
         # Keep host-only ownership independent of standalone VM preparation.
         # Pass its actual locked descriptor, never a PID-based ownership guess.
         # VM checkout happens in the lifetime owner, before checkout-local
@@ -374,6 +460,11 @@ def follow(run, stream=None):
                     stream.write(decoder.decode(data))
                     stream.flush()
                     continue
+                if active and (run / repair_hold.RECORD).exists() and (hold := repair_hold.ready(run)):
+                    # Return the failure to this agent. The detached test
+                    # still owns the guest and the final cleanup verdict.
+                    print(repair_hold.instructions(run, hold), file=stream, flush=True)
+                    return 1
                 if not active:
                     stream.write(decoder.decode(b'', final=True))
                     stream.flush()
@@ -478,6 +569,9 @@ def record_result(run, status, *, interrupted=False):
 def worker(root, argv, run, owner, *, reloading=False):
     # setsid in Popen disconnects the controlling terminal before this exec.
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    if reloading:
+        for marker in (repair_hold.RECORD, repair_hold.RELEASE):
+            (run / marker).unlink(missing_ok=True)
     if (run / 'cancel').exists():
         record_result(run, 130)
         os.close(owner)

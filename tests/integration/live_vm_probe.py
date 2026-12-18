@@ -1,8 +1,9 @@
-"""Fixed read-only probes serviced by the current exclusive VM owner.
+"""Owner-serviced diagnostics and a separate command channel during a failure hold.
 
 The root helper is the only client. Neither credentials nor checkout receipts
 cross this endpoint. Abstract sockets disappear with their owner on a crash.
 """
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import socket
 import struct
 import tempfile
 import threading
+import time
 
 PROBES = ('memory', 'cpu')
 TOP_PROCESSES = 12
@@ -110,6 +112,90 @@ def peer_uid(peer):
     return struct.unpack('3i', peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
 
 
+def execute_held(vm, timeout, command, input_stream):
+    """Forward validated guest arguments and open stdio, never keys or host paths."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as peer:
+        peer.settimeout(timeout + 30)
+        try:
+            peer.connect(address(vm) + '-held')
+        except ConnectionRefusedError:
+            return None  # No hold. Only then may the normal guest login run.
+        if os.geteuid() != 0 or peer_uid(peer) != 0:
+            raise ValueError('vm-probe:untrusted-owner')
+        args = ['--timeout', str(timeout), *(['--stdin'] if input_stream else []), '--', *command]
+        request = json.dumps([int(os.environ['PKEXEC_UID']), args]).encode()
+        socket.send_fds(peer, [request], [1, 2, 0] if input_stream else [1, 2])
+        reply = peer.recv(2)
+        if len(reply) != 1:
+            raise ValueError('vm-probe:held-command-unconfirmed')
+        return reply[0]
+
+
+def _execute_held(lease, transport, peer):
+    from vm_config import guest_command_arguments
+    from vm_probe import input_payload
+    peer.settimeout(2)
+    if peer_uid(peer) != 0:
+        return
+    with ExitStack() as files:
+        raw, fds, flags, _ = socket.recv_fds(peer, 131072, 3, socket.MSG_CMSG_CLOEXEC)
+        for fd in fds:
+            files.callback(os.close, fd)
+        if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
+            return
+        uid, args = json.loads(raw)
+        if type(uid) is not int or uid != lease.live_probe.uid:
+            return
+        timeout, command, stdin = guest_command_arguments(args)
+        if len(fds) != (3 if stdin else 2):
+            return
+        payload = None
+        if stdin:
+            payload = input_payload(files.enter_context(os.fdopen(fds[2], 'rb', closefd=False)))
+        output = {name: files.enter_context(os.fdopen(fd, 'wb', closefd=False))
+                  for name, fd in zip(('stdout', 'stderr'), fds)}
+        def forward(data, stream):
+            destination = output[stream]
+            destination.write(data)
+            destination.flush()
+        lease.guard()
+        transport.call(command, timeout=timeout, check=False, input=payload, on_stream=forward)
+        status = transport.commands.last_returncode
+        lease.guard()
+        peer.send(bytes([status]))
+
+
+@contextmanager
+def held_commands(lease):
+    """Only the failing owner serves exec, synchronously under its existing lease."""
+    if lease.live_probe is None:
+        yield lambda: time.sleep(.1)
+        return
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
+        try:
+            transport = diagnostic_transport(lease.live_probe.transport)
+            listener.bind(address(lease.source.uuid) + '-held')
+            listener.listen(1)
+            listener.settimeout(.1)
+        except OSError:
+            yield lambda: time.sleep(.1)  # Diagnostics must never lose the hold.
+            return
+
+        def poll():
+            try:
+                peer, _ = listener.accept()
+            except TimeoutError:
+                return
+            with peer:
+                try:
+                    _execute_held(lease, transport, peer)
+                except Exception as error:
+                    # No reply means unknown outcome. Never replay guest input.
+                    print(f'vm-probe: held command failed ({type(error).__name__})', flush=True)
+
+        yield poll
+
+
 def counter(value):
     return type(value) is int and 0 <= value < 2**63
 
@@ -161,10 +247,21 @@ def validate(sample, probe='memory'):
     return sample
 
 
+def diagnostic_transport(transport):
+    """Never share mutable Commands state with the test or another probe."""
+    from owned_commands import Commands
+    from vm_transport import Transport
+    if transport.commands.directory is None:
+        raise ValueError('vm-probe:command-storage-required')
+    commands = Commands()
+    commands.directory = Path(tempfile.mkdtemp(prefix='live-probe-', dir=transport.commands.directory))
+    commands.lock_fd = transport.commands.lock_fd
+    commands.controller_fds = transport.commands.controller_fds
+    return Transport(dict(transport.config), commands)
+
+
 class Server:
     def __init__(self, lease, transport):
-        from owned_commands import Commands
-        from vm_transport import Transport, guard_host
         self.uid = int(os.environ['PKEXEC_UID'])
         if os.geteuid() != 0 or self.uid <= 0 or lease.fd is None:
             raise ValueError('vm-probe:owner-required')
@@ -174,15 +271,8 @@ class Server:
                 or config['domain_id'] != lease.state['domain_id']):
             raise ValueError('vm-probe:running-transport-required')
         self.config = config
-        commands = Commands()
-        if transport.commands.directory is None:
-            raise ValueError('vm-probe:command-storage-required')
-        commands.directory = Path(tempfile.mkdtemp(prefix='live-probe-', dir=transport.commands.directory))
-        commands.lock_fd = transport.commands.lock_fd
-        commands.controller_fds = transport.commands.controller_fds
-        # Do not share Commands or call lease.guard() from the probe thread:
-        # the main owner uses mutable command status and baseline state.
-        self.transport = Transport(config, commands, guard=guard_host)
+        # The probe thread uses the transport guard, never mutable lease state.
+        self.transport = diagnostic_transport(transport)
         self.stop = threading.Event()
         self.finished = threading.Event()
         self.finished.set()  # No worker owns guest work until serve() begins.

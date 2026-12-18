@@ -170,11 +170,14 @@ file. The launcher hook rejects these common forms before execution
 and tells the agent to retry the same command as a standalone call.
 The default shell command timeout is unchanged. A session may request a timeout
 of up to four hours for one command. In interactive and goal sessions, a launcher
-hook starts commands and helpers in the foreground. Until Claude has read and
-answered a developer message, the launcher moves the command or helper the
-coordinator is waiting for to the background, so the answer does not wait for it.
-A command that
-exceeds its timeout also moves there. A moved command keeps running for up to 24
+hook starts commands and helpers in the foreground by default. For requested
+monitoring, Claude can start a standalone `tools/run-tests` command with
+`run_in_background=true` and check
+[`tools/run-tests --status`](../tests/README.md#monitoring-and-holding-a-failed-vm)
+in a separate Bash call. A developer message moves the command or helper
+Claude is waiting for to the background. The short `tools/run-tests --status`
+query stays in the foreground so Claude can report current progress in its reply.
+A command that exceeds its timeout also moves there. A background command keeps running for up to 24
 hours, so test runs of many cases reach their verdict. The completion of a moved
 command or helper starts Claude's next turn, and the launcher accepts a result
 only after it. Read-only sessions have only the read and search tools besides the
@@ -1177,7 +1180,7 @@ by `stop`. The diagnostic also samples guest memory, swap counters and host VM
 RSS throughout its replay. It requires the maintained fixture-bound named
 package input and supplies no acceptance credit.
 
-Every mutation shares the runner's nonblocking exclusive lock. Reopened
+Maintenance lifecycle changes share the runner's nonblocking exclusive lock. Reopened
 maintenance operations require a matching root-private ownership record,
 run/domain instance, original configuration, baseline digest and snapshot digest.
 Other active controllers and replaced identities are refused. No new domain,
@@ -1185,19 +1188,20 @@ snapshot, clone, overlay, arbitrary XML, host-device attachment or general
 host shell is exposed. Guest root commands have no program allowlist; shell
 programs and interpreters execute only inside the isolated guest. No reset occurs
 between reboot/input/probe steps. Probing neither starts nor restores a guest,
-rotates its keys nor adjusts its clock. It requires the current online app
-snapshot's private credential record, or the dedicated baseline-maintenance
-transport, and the existing maintenance ownership journal; manually started
-guests and active test controllers are refused.
+rotates its keys nor adjusts its clock. Maintenance instances use their private
+transport and ownership journal. A [held test owner](Mandates/VM-Mandate.MD#owned-maintenance-and-execution)
+can serve `exec` with its guarded guest connection. Other running guests use the
+[prepared administrator and pinned SSH host key](../tests/README.md#controlling-a-manually-started-vm)
+without adopting the running guest.
 For lightweight diagnostics during an active test, use
 `tools/test-vm --vm NAME probe memory` or `probe cpu`. The installed helper authenticates
 the requester to the active owner's fixed read-only probe endpoint without
 acquiring another checkout. See the [VM mandate](Mandates/VM-Mandate.MD#owned-maintenance-and-execution)
-for the diagnostic bounds and lifecycle contract. This does not enable arbitrary
-guest commands during tests.
-The [repair loop](../tests/README.md#scripted-repair-loop) can retain a failed VM
-under its runner's existing booking during repair. Refresh the installed test dispatcher
-with `./setup.sh --test-tools-only` on each executing VM host for this mode.
+for the diagnostic bounds and lifecycle contract.
+Both the [ordinary runner](../tests/README.md#monitoring-and-holding-a-failed-vm)
+and [repair loop](../tests/README.md#scripted-repair-loop) support
+`--keep-failed-vm` under the runner's existing booking. A dispatcher predating
+hold support needs `./setup.sh --test-tools-only` on the executing VM host.
 The default command deadline is 120 seconds; `--timeout` accepts 1–86400 seconds.
 This is finite command execution, without an interactive terminal.
 The probe authenticates as guest root independently of the foreground desktop

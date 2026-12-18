@@ -656,9 +656,12 @@ def main(argv=None):
             boot(source, configured)
             return 0
         if args.action in ('exec', 'screenshot', 'send-key') and not owns_instance(lease):
-            with operation('Controlling a manually started guest: ' + args.action):
+            with operation('Controlling the running guest: ' + args.action):
                 if args.action == 'exec':
-                    status = execute_manual(source, configured, *probe)
+                    from live_vm_probe import execute_held
+                    status = execute_held(source.uuid, *probe)
+                    if status is None:
+                        status = execute_manual(source, configured, *probe)
                 else:
                     status = screenshot(source) if args.action == 'screenshot' else send_key(source, args.keys)
             event('Maintenance: ' + args.action + ' complete')

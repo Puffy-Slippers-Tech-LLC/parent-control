@@ -1031,12 +1031,14 @@ class Lease:
                 from tools.regression_events import write_event
                 try:
                     if self.state['phase'] == 'running' and not self.view.snapshot()[1]:
-                        write_event(sys.stdout, 'vm-repair-hold', nodeid=nodeid, active=True)
-                        try:
-                            while not cancellation_requested():
-                                time.sleep(.1)
-                        finally:
-                            write_event(sys.stdout, 'vm-repair-hold', nodeid=nodeid, active=False)
+                        from live_vm_probe import held_commands
+                        with held_commands(self) as poll:
+                            write_event(sys.stdout, 'vm-repair-hold', nodeid=nodeid, active=True)
+                            try:
+                                while not cancellation_requested():
+                                    poll()
+                            finally:
+                                write_event(sys.stdout, 'vm-repair-hold', nodeid=nodeid, active=False)
                 except (Exception, KeyboardInterrupt):
                     pass  # Hold telemetry cannot replace the failed case.
             raise

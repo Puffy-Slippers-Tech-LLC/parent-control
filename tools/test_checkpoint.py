@@ -243,15 +243,16 @@ def resume_arguments(root, argv):
         return argv, None
     from vm_selection import vm_config
     args, selector = vm_config.extract_selector(argv)
-    if any(arg not in ('--resume', '--record') for arg in args):
+    explicit = ('--record', '--keep-failed-vm')
+    if any(arg not in ('--resume', *explicit) for arg in args):
         return argv, None
     from launcher_controller import remembered_request
     previous = remembered_request(lambda: request_record(root, 'run-tests'))
     if not isinstance(previous, dict) or not isinstance(previous.get('argv'), list):
         return argv, None
     saved, binding = vm_config.extract_selector(previous['argv'])
-    resumed = ['--resume', *[arg for arg in args if arg == '--record'],
-               *[arg for arg in saved if arg not in ('--resume', '--record')],
+    resumed = ['--resume', *[arg for arg in args if arg in explicit],
+               *[arg for arg in saved if arg not in ('--resume', *explicit)],
                *(['--vm', selector or binding] if selector or binding else [])]
     return resumed, previous
 

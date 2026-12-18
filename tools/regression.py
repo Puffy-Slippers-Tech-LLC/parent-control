@@ -95,7 +95,30 @@ class Category:
     resumed_nodeids: tuple[str, ...] = ()
     selection_args: tuple[str, ...] | None = None
     error_detail: str = ''  # Presentation only; never used for verdicts or retries.
+    live_case: str = ''
+    live_step: str = ''
+    live_operation: str = ''
     inventory_preview: bool = False
+
+    def vm_progress(self, text):
+        """Carry shared labels across VM hosts without exposing raw guest logs."""
+        suite = self.retry_category
+        if text.startswith(suite + ':case='):
+            self.live_case = text.partition('=')[2][:512]
+            self.live_step = self.live_operation = ''
+        elif text.startswith(suite + ':step='):
+            self.live_step = text.partition('=')[2][:1024]
+            self.live_operation = ''
+        elif text.startswith(suite + ':operation='):
+            self.live_operation = text.partition('=')[2][:512]
+        elif text.startswith('test-artifacts: stage=build outcome=started'):
+            self.live_step = 'Building the test package'
+        elif text.startswith('fixture-bundle: transaction='):
+            self.live_step = 'Preparing the runtime fixtures'
+        elif stage := (re.fullmatch(r'check-system: \[(?:stage|transport):([a-z0-9-]+)\]', text)
+                       or re.fullmatch(r'check-system: \[timing:stage=[a-z-]+ operation=([a-z0-9-]+) state=started\]', text)
+                       or re.fullmatch(r'e2e-timing: stage=(snapshot-[a-z-]+) state=started', text)):
+            self.live_operation = 'VM stage: ' + stage[1].replace('-', ' ')
 
     @property
     def progress_done(self):
@@ -263,6 +286,10 @@ class Dashboard:
                     lines.extend(self.branches(phase_items, now, item.phase))
             else:
                 lines.append(('│  ' if hosts else '') + self.category(item, now))
+        for item in visible:
+            if item.state == 'Running':
+                lines.extend('  ' + detail for detail in
+                             (item.live_case, item.live_step, item.live_operation) if detail)
         counted = [item for item in (*self.categories, *self.additional_categories)
                    if item.phase != 'cleanup' and item.count_overall]
         failures = sum(sum(case in item.nodeids for case in item.failed_nodeids) if item.nodeids is not None
@@ -673,6 +700,7 @@ class Execution:
         os.chmod(self.raw.name, 0o600)
         try:
             item.state = 'Running'
+            item.live_case = item.live_step = item.live_operation = ''
             item.started = time.monotonic()
             run.report.snapshot(run.categories)
             run.report.write('\n## ' + item.name + (' — collection' if collect else '')
@@ -717,6 +745,8 @@ class Execution:
         if not line.startswith(PREFIX):
             from launcher_render import clean
             text = clean(line).strip()
+            if self.item.retry_category in ('system', 'e2e'):
+                self.item.vm_progress(text)
             try:
                 result = json.loads(text)
             except ValueError:

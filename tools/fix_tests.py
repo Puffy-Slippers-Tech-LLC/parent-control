@@ -484,6 +484,7 @@ def main(argv=None):
     parser.add_argument('--watch-ssh', choices=('on', 'off'), help='collect Watch SSH output (default: off)')
     parser.add_argument('--watch-view', choices=('on', 'off'), help='collect Watch screenshots (default: off)')
     parser.add_argument('--vm', help='registered VM name or configured pool selector')
+    vm_config.add_host_argument(parser, single=False)
     parser.add_argument('--resume', action='store_true',
                         help='restore omitted options and keep clear results when starting immediately. '
                              'Queued runs restore options and start from the beginning.')

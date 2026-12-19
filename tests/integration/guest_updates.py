@@ -14,42 +14,45 @@ PROVISIONING_USER = 'edgar'
 PLASMA_DISPLAY_MANAGERS = frozenset({'sddm.service', 'plasmalogin.service'})
 
 
-def run_package_command(command):
+def run_package_command(command, timeout=3600):
     environment = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'NEEDRESTART_MODE': 'a'}
-    subprocess.run(command, check=True, timeout=3600, env=environment, stdin=subprocess.DEVNULL)
+    subprocess.run(command, check=True, timeout=timeout, env=environment, stdin=subprocess.DEVNULL)
 
 
 def update_packages(os_id):
     if os_id == 'ubuntu':
-        upgrade = (
-            ['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'],
-            ['apt-get', '-o', 'DPkg::Lock::Timeout=300',
-             '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
-             '-y', 'dist-upgrade'],
-        )
+        upgrade = ['apt-get', '-o', 'DPkg::Lock::Timeout=300',
+                   '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
+                   '-y', 'dist-upgrade']
+        download = (['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'],
+                    [*upgrade, '--download-only'])
         check = ['apt-get', 'check']
     elif os_id == 'fedora':
-        upgrade = (['dnf5', '--refresh', '-y', 'upgrade'],)
+        upgrade = ['dnf5', '-y', 'upgrade']
+        # DNF5 otherwise keeps using a mirror that still sends 1000 bytes/s.
+        download = ([*upgrade, '--refresh', '--setopt=minrate=50k', '--downloadonly'],)
         check = ['dnf5', 'check']
     else:
         raise ValueError('baseline:unsupported-os')
-    # Mirrors behind one archive name can briefly fail or list packages that
-    # some of them do not serve yet. Each attempt refreshes the indexes, then
-    # downloads again, possibly from another mirror.
+    # Mirrors can briefly fail, crawl or list packages that some of them do not
+    # serve yet. Each attempt refreshes the indexes, then resumes downloading,
+    # possibly from another mirror. Only downloads are stopped early, because
+    # interrupting an installation can leave packages half-installed.
     for attempt in range(1, 4):
         try:
-            for command in upgrade:
+            for command in download:
                 print(f'baseline: updating {os_id}: {command[-1]}', flush=True)
-                run_package_command(command)
-        except subprocess.CalledProcessError:
+                run_package_command(command, timeout=900)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             if attempt == 3:
                 raise
-            print('baseline: [update:package-retry] retrying package refresh and upgrade', flush=True)
+            print('baseline: [update:package-retry] retrying package refresh and download', flush=True)
             time.sleep(30)
         else:
             break
-    print(f'baseline: updating {os_id}: {check[-1]}', flush=True)
-    run_package_command(check)
+    for command in (upgrade, check):
+        print(f'baseline: updating {os_id}: {command[-1]}', flush=True)
+        run_package_command(command)
 
 
 def cleanup_ubuntu_kernels():

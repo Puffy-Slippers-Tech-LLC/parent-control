@@ -512,14 +512,15 @@ UUID pins refresh once after the workers finish.
 
 Automatic updates use Ubuntu's scripting interface,
 [`apt-get`](https://manpages.ubuntu.com/manpages/resolute/man8/apt-get.8.html):
-refresh indexes with strict error handling, run a noninteractive
-`dist-upgrade` with a bounded package-lock wait, then `apt-get check`. A failed
-refresh or upgrade is retried as a pair, up to three attempts, so a mirror that
-lists packages it does not serve yet cannot fail preparation alone. Existing
+refresh indexes with strict error handling, download the packages, run a
+noninteractive `dist-upgrade` with a bounded package-lock wait, then `apt-get check`.
+A refresh or download that fails or exceeds 15 minutes is retried as a pair, up to
+three attempts that keep finished downloads, so one slow or outdated mirror cannot
+fail preparation alone. Installation starts only after the download completes. Existing
 locally changed configuration files are retained when no package default
 resolves the choice. This updates packages from configured repositories within the
 current Ubuntu release. Fedora uses DNF5 within the current release, with the
-same three attempts at its refreshing upgrade. When
+same attempts; it also leaves a mirror that stays below 50 KiB/s for 30 seconds. When
 installed, Snap and Flatpak are refreshed before capture. Flatpak updates
 cover the system installation and the `edgar` provisioning account when present.
 `/run/reboot-required` triggers a full power cycle on Ubuntu. Kernel-only

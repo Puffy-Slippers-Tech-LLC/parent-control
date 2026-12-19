@@ -93,21 +93,27 @@ confirmation. The 32-ID limit applies only to `--id`.
 With `--id`, both modes accept one ID or a batch of at most 32: a range such as `401-409`, a
 list such as `401,402,403`, or both mixed. Every VM in an `--id` batch uses the same
 `--vmconfig`, `--vmhost` and `--blank` options. A batch runs one VM worker per
-ID concurrently. Each creation step holds the registry lock and the checkout's
-source writer lease. Source captures for other workers wait until the registry
-update finishes, and installation waits for host compute. Like
+ID concurrently. For a new VM on an SSH host, or a recreation at its registered
+destination, the host creates and installs the VM using a private copy of the
+planned registry. The invoking checkout publishes the row after the host work,
+merging other VM rows under its registry and source locks. If the client checkout
+is busy, the row can wait to be published after provisioning. A local creation or
+a move that removes a VM at a previous destination uses the guarded registry
+transaction through creation. Installation uses the compute and disk queues on
+the VM host. Like
 `tools/prepare-vm`, a batch shows one live line per VM that ends as a green
 success or red failure. It keeps each VM's detailed output in the printed log
 directory. A failed VM does not stop the others.
 
 Ctrl+C stops single and batch runs. It powers off an in-progress install or
-update boot and leaves the registered VM and disk for inspection. On an SSH
-host, the remote creation step finishes first so its domain is still
-registered. On the local host, Ctrl+C can interrupt creation itself and leave
-an unregistered domain and disk to inspect. A terminal Ctrl+C stops local
-baseline preparation abruptly; recover by recreating the VM. On an SSH host the
-unprivileged launcher cannot signal the root preparation helper, so the current
-baseline preparation finishes before that VM stops.
+update boot and leaves the VM and disk for inspection. On an SSH host the remote
+creation step finishes first. The client publishes any confirmed row for a
+created VM after host cleanup, including after a failed or interrupted install.
+On the local host, Ctrl+C can interrupt creation itself and leave an unregistered
+domain and disk to inspect. A terminal Ctrl+C stops local baseline preparation
+abruptly; recover by recreating the VM. On an SSH host the unprivileged launcher
+cannot signal the root preparation helper, so the current baseline preparation
+finishes before that VM stops.
 
 ### Creating a blank VM
 
@@ -205,7 +211,8 @@ when it uses the family profile and inherited host. It includes `parent_config`
 for a different `--vmconfig` and `host` for a host override. Each family's rows
 are ordered by numeric ID. Each profile in `vm_configs` is written on one line.
 Invalid IDs are refused before provisioning. Concurrent newvm calls serialize registry
-updates; an unrelated editor's intervening changes are refused. A partial
+publication. SSH workers merge independent updates and refuse a changed row or
+destination. Local creation and moves refuse an intervening registry edit. A partial
 external failure preserves the disk/domain for operator inspection and reports
 the affected name/path. Confirming overwrite recreates the VM with a fresh UUID
 even when the previous attempt left only a domain or only a disk, or failed

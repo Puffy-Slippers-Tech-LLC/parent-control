@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sysconfig
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from os import fstat, lstat
@@ -23,7 +24,6 @@ KIOSK_DESKTOP = "oh-no-parent-control"
 # X11 starts through Xsession, which runs the account's own startup files
 # before the session command, so a limited child's desktop is Wayland.
 SESSION_TYPE = "wayland"
-AUTOMATIC_SIGN_IN_SERVICES = frozenset({"gdm-autologin", "sddm-autologin"})
 OS_RELEASE_PATHS = (Path("/etc/os-release"), Path("/usr/lib/os-release"))
 OS_RELEASE_LIMIT = 64 * 1024
 
@@ -73,13 +73,18 @@ def _running_os_id() -> str | None:
 
 @dataclass(frozen=True)
 class LoginManager:
+    unit: str                         # configured display manager's service unit
     services: tuple[str, ...]          # PAM services that sign in, as patterns
-    excluded_services: frozenset[str]  # matching services that never do
+    greeter_service: str
+    automatic_service: str
     desktops: frozenset[str]           # session entry ids a limited child may start
     live_desktops: frozenset[str]      # logind Desktop of those sessions
     gate_refuses: bool                 # the gate in the shared override refuses
                                        # other desktops; else the manager's own hook
     end_action: str                    # how the broker ends a desktop session
+    greeter_account: str = ""
+    helper: Path | None = None         # native helper for the verified greeter route
+    entry_is_path: bool = False        # DESKTOP_SESSION is an absolute entry path
     broker_records_use: bool = False
     broker_enforces_expiry: bool = False
     protects_logind: bool = False
@@ -88,7 +93,7 @@ class LoginManager:
     limited_desktop_os_ids: frozenset[str] | None = None
 
     def signs_in(self, service: str) -> bool:
-        return (service not in self.excluded_services
+        return (service != self.greeter_service
                 and any(fnmatchcase(service, pattern) for pattern in self.services))
 
     @property
@@ -103,10 +108,12 @@ class LoginManager:
 GNOME_WAYLAND = frozenset({"gnome", "gnome-wayland", "gnome-classic", "gnome-classic-wayland",
                            "ubuntu", "ubuntu-wayland"})
 GDM = LoginManager(
+    unit="gdm.service",
     # Logind may still report gdm-autologin for a retained GNOME desktop.
     # The sign-in check refuses new automatic entry for a limited child.
     services=("gdm-*",),
-    excluded_services=frozenset({"gdm-launch-environment"}),  # the greeter
+    greeter_service="gdm-launch-environment",
+    automatic_service="gdm-autologin",
     desktops=GNOME_WAYLAND,
     # GDM names the session by its entry id, but can open it before it
     # publishes that name, leaving logind's Desktop empty at first.
@@ -116,27 +123,51 @@ GDM = LoginManager(
     # session is in front.
     end_action="Kill",
 )
-SDDM = LoginManager(
-    services=("sddm",),  # never sddm-greeter or sddm-autologin
-    excluded_services=frozenset(),
-    desktops=frozenset({"plasma"}),
-    live_desktops=frozenset({"KDE"}),  # the entry's DesktopNames
-    gate_refuses=False,
-    # A killed Plasma leaves its services running, and the child's next sign-in
-    # within seconds shows a black screen.
-    end_action="Terminate",
-    broker_records_use=True,
-    broker_enforces_expiry=True,
-    protects_logind=True,
+
+
+def _plasma_login_manager(service: str, *, hooks: Path, helper: Path,
+                          os_ids: frozenset[str], entry_is_path: bool = False) -> LoginManager:
+    return LoginManager(
+        unit=f"{service}.service",
+        services=(service,),  # greeter and autologin are separate services
+        greeter_service=f"{service}-greeter",
+        automatic_service=f"{service}-autologin",
+        greeter_account=service,
+        helper=helper,
+        entry_is_path=entry_is_path,
+        desktops=frozenset({"plasma"}),
+        live_desktops=frozenset({"KDE"}),  # the entry's DesktopNames
+        gate_refuses=False,
+        # End through the session leader so Plasma can clean up its services.
+        end_action="Terminate",
+        broker_records_use=True,
+        broker_enforces_expiry=True,
+        protects_logind=True,
+        hooks=hooks,
+        requires_child_extension=False,
+        limited_desktop_os_ids=os_ids,
+    )
+
+
+SDDM = _plasma_login_manager(
+    "sddm",
     hooks=Path("/usr/libexec/oh-no-parent-control-sddm-session"),
-    requires_child_extension=False,
-    limited_desktop_os_ids=frozenset({"ubuntu", "kubuntu"}),
+    helper=Path(f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/sddm/sddm-helper"),
+    os_ids=frozenset({"ubuntu", "kubuntu"}),
 )
-LOGIN_MANAGERS = (GDM, SDDM)
+PLASMA_LOGIN = _plasma_login_manager(
+    "plasmalogin",
+    hooks=Path("/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-plasmalogin.sh"),
+    helper=Path("/usr/libexec/plasmalogin-helper"),
+    os_ids=frozenset({"fedora"}),
+    entry_is_path=True,
+)
+LOGIN_MANAGERS = (GDM, SDDM, PLASMA_LOGIN)
+AUTOMATIC_SIGN_IN_SERVICES = frozenset(manager.automatic_service for manager in LOGIN_MANAGERS)
 DISPLAY_MANAGER_UNIT = Path("/etc/systemd/system/display-manager.service")
 
 # Ungated in the shared Wayland override: GDM's desktops and the station.
-# SDDM starts the gated copy of plasma; the gate admits it there.
+# Plasma managers start the gated copy of plasma; the gate admits it there.
 UNGATED_DESKTOPS = GDM.desktops | {KIOSK_DESKTOP}
 
 
@@ -144,6 +175,12 @@ def login_manager(service: str) -> LoginManager | None:
     """The installed manager that signs in through this PAM or logind service."""
     return next((manager for manager in LOGIN_MANAGERS
                  if manager.signs_in(service) and manager.active), None)
+
+
+def greeter_manager(service: str) -> LoginManager | None:
+    """The installed manager whose greeter supplies verified return evidence."""
+    return next((manager for manager in LOGIN_MANAGERS
+                 if manager.greeter_service == service and manager.helper is not None and manager.active), None)
 
 
 def paired_session(service: str, desktop: str, kind: str, *, kiosk: bool = False) -> bool:
@@ -164,21 +201,25 @@ def desktop_pairing(service: str, desktop: str, kind: str) -> LoginManager | Non
     return None
 
 
-def configured_login_manager() -> str:
-    """Report the selected display manager without assuming a fallback for an unknown unit."""
+def _configured_manager() -> LoginManager | None:
     try:
         unit = DISPLAY_MANAGER_UNIT.resolve().name
     except (OSError, RuntimeError):
-        return "unknown"
-    return {"sddm.service": "sddm", "gdm.service": "gdm", "gdm3.service": "gdm"}.get(unit, "unknown")
+        return None
+    if unit == "gdm3.service":
+        unit = GDM.unit
+    return next((manager for manager in LOGIN_MANAGERS if manager.unit == unit), None)
+
+
+def configured_login_manager() -> str:
+    """Report the selected display manager regardless of which hooks are installed."""
+    manager = _configured_manager()
+    return manager.unit.removesuffix(".service") if manager is not None else "unknown"
 
 
 def default_login_manager() -> LoginManager:
-    """Choose the installed default pairing for offline configuration."""
-    sddm = login_manager("sddm")
-    if sddm is not None and configured_login_manager() == "sddm":
-        return sddm
-    return GDM
+    """Choose the default pairing for offline configuration."""
+    return _configured_manager() or GDM
 
 
 def default_requires_child_extension() -> bool:

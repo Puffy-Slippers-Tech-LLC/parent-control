@@ -135,7 +135,7 @@ CATALOG_ROW_BATCH_SIZE = 8
 
 def _plasma_sign_in():
     manager = desktops.default_login_manager()
-    return manager.signs_in("sddm") and manager.admits_limited_desktop()
+    return manager.signs_in("sddm") and manager.active and manager.admits_limited_desktop()
 
 
 def _sign_in_notice():

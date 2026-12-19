@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **002 — [Share the rules for entering a Plasma desktop](Fedora-KDE-Tasks/002.md)**.
+Next task: **003 — [Check the account before spending saved time](Fedora-KDE-Tasks/003.md)**.
 
 Add Plasma Login Manager and Plasma Wayland to the existing Fedora 44 and
 45 RPMs on x86_64. Share Plasma behavior with Kubuntu and each RPM with

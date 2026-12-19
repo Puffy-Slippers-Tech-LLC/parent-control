@@ -61,7 +61,7 @@ ARCHITECTURES = ("amd64", "arm64", "armhf", "i386", "ppc64el", "s390x", "riscv64
                  "x86_64", "aarch64", "ppc64le", "noarch")
 OS_IDS = ("ubuntu", "kubuntu", "debian", "fedora")
 DESKTOPS = ("plasma", "gnome", "gnome-kiosk", "unknown")
-LOGIN_MANAGERS = ("sddm", "gdm", "unknown")
+LOGIN_MANAGERS = ("sddm", "plasmalogin", "gdm", "unknown")
 MAX_DEPENDENCIES = 2048
 # These versions explain the application's principal integration boundaries.
 # Do not walk their dependency closures or enumerate unrelated installed software.

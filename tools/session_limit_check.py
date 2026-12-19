@@ -10,6 +10,7 @@ import sys
 import syslog
 import time
 from enum import IntEnum
+from os import fstat
 from pathlib import Path
 
 import gi
@@ -21,10 +22,10 @@ from gi.repository import Gio, GLib, Malcontent
 sys.path.extend(("/usr/lib/oh-no-parent-control", "/usr/lib/oh-no-parent-control/broker"))
 from common.oh_no_parent_control_ui.diagnostic_events import check_failure  # noqa: E402
 from oh_no_parent_control.desktops import (  # noqa: E402
-    AUTOMATIC_SIGN_IN_SERVICES, SDDM, SESSION_TYPE, login_manager, paired_session,
+    AUTOMATIC_SIGN_IN_SERVICES, SESSION_TYPE, LoginManager, login_manager, paired_session,
 )
-from oh_no_parent_control.sddm_return import (  # noqa: E402
-    HELPER as SDDM_HELPER, observe_greeter, sddm_launch_command, verified_return, verify_fresh_start,
+from oh_no_parent_control.greeter_return import (  # noqa: E402
+    helper_attempt, observe_greeter, verified_return, verify_fresh_start,
 )
 
 
@@ -49,7 +50,7 @@ LOGIN_NAME = "org.freedesktop.login1"
 LOGIN_PATH = "/org/freedesktop/login1"
 LOGIN_SESSION_INTERFACE = "org.freedesktop.login1.Session"
 LOGIN_USER_INTERFACE = "org.freedesktop.login1.User"
-SDDM_WAYLAND_DIRS = (Path("/usr/local/share/wayland-sessions"), Path("/usr/share/wayland-sessions"))
+WAYLAND_SESSION_DIRS = (Path("/usr/local/share/wayland-sessions"), Path("/usr/share/wayland-sessions"))
 # The PAM step that runs the helper.
 AUTHENTICATE, ACCOUNT, ENTER = "authenticate", "account", "enter"
 
@@ -245,94 +246,65 @@ def retained_session(uid: int, service: str, connection) -> tuple[str, int] | No
     return None
 
 
-def _sddm_attempt(username: str) -> bytes | None:
-    """Bind the PAM check to the root SDDM helper and its launch mode."""
-    if os.getuid() != 0 or os.geteuid() != 0:
-        raise ValueError("SDDM PAM check requires root")
-    parent = os.getppid()
-    process = Path(f"/proc/{parent}")
-    if parent <= 1 or not (process / "exe").samefile(SDDM_HELPER):
-        raise ValueError("unverified SDDM helper process")
-
-    command = sddm_launch_command(process, username)
-    if os.getppid() != parent:
-        raise ValueError("unverified SDDM helper parent")
-    return command
-
-
-def _sddm_wayland_command(desktop: str, command: bytes) -> bool:
-    """Match the helper's command to a trusted stock entry or its gated copy."""
-    for directory in SDDM_WAYLAND_DIRS:
+def _wayland_command(manager: LoginManager, selection: str, command: bytes) -> bool:
+    """Match the native selection and full command to the effective Wayland entry."""
+    desktop = os.path.basename(selection).removesuffix(".desktop") if manager.entry_is_path else selection
+    if desktop not in manager.desktops:
+        return False
+    for directory in WAYLAND_SESSION_DIRS:
+        path = directory / f"{desktop}.desktop"
         try:
             for parent in reversed((directory, *directory.parents)):
                 info = parent.lstat()
                 if info.st_uid != 0 or info.st_mode & 0o022 or not stat.S_ISDIR(info.st_mode):
-                    raise ValueError("untrusted SDDM session directory")
-            fd = os.open(directory / f"{desktop}.desktop", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    raise ValueError("untrusted Wayland session directory")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
             continue  # The distribution entry may have no gated copy yet.
         with os.fdopen(fd, encoding="utf-8") as stream:
-            info = os.fstat(stream.fileno())
+            info = fstat(stream.fileno())
             if info.st_uid != 0 or info.st_mode & 0o022 or not stat.S_ISREG(info.st_mode):
-                raise ValueError("untrusted SDDM session entry")
+                raise ValueError("untrusted Wayland session entry")
+            # The first file shadows later entries with the same ID. Compare
+            # the supplied path verbatim, without normalizing links or "..".
+            if manager.entry_is_path and selection != str(path):
+                return False
             entry = GLib.KeyFile()
             contents = stream.read()
             entry.load_from_data(contents, len(contents.encode("utf-8")), GLib.KeyFileFlags.NONE)
-            # The first entry shadows later files with the same desktop id.
-            return os.fsencode(entry.get_string("Desktop Entry", "Exec")) == command
+            keys = entry.get_keys("Desktop Entry")
+            if isinstance(keys, tuple):
+                keys, _ = keys
+            return keys.count("Exec") == 1 and os.fsencode(entry.get_string("Desktop Entry", "Exec")) == command
     return False
 
 
-def _has_sddm_session(uid: int, username: str, service: str, connection) -> bool:
-    """A live SDDM session makes a carried-over launch command ambiguous.
-
-    SDDM never returns to a closing session, as after signing out.
-    """
-    sessions, = _call(connection, LOGIN_PATH, LOGIN_NAME + ".Manager", "ListSessions",
-                      GLib.Variant("()", ()), "(a(susso))", destination=LOGIN_NAME).unpack()
-    for _session_id, listed_uid, name, _seat, path in sessions:
-        if name != username and listed_uid != uid:
-            continue
-        session, = _call(connection, path, PROPERTIES_INTERFACE, "GetAll",
-                         GLib.Variant("(s)", (LOGIN_SESSION_INTERFACE,)), "(a{sv})",
-                         destination=LOGIN_NAME).unpack()
-        observed_service = session["Service"]
-        if type(observed_service) is not str or not observed_service:
-            raise ValueError("unverified SDDM session service")
-        if observed_service == service and session["State"] != "closing":
-            return True
-    return False
-
-
-def _sddm_outcome(uid: int, username: str, service: str, connection, step: str,
-                  command: bytes | None, desktop: str, kind: str) -> AuthenticationOutcome:
-    if not SDDM.admits_limited_desktop():
-        return AuthenticationOutcome.REFUSED
+def _plasma_outcome(manager: LoginManager, uid: int, username: str, service: str, connection,
+                    step: str, command: bytes | None, helper_started: int,
+                    desktop: str, kind: str) -> AuthenticationOutcome:
     if command is None:
         if step != ACCOUNT:
-            raise ValueError("SDDM return outside the account step")
+            raise ValueError("Plasma return outside the account step")
         retained = verified_return(connection, uid, username, service)
         if retained is None or (retained.uid, retained.service) != (uid, service):
-            raise ValueError("unverified SDDM return")
+            raise ValueError("unverified Plasma return")
         session_id, timestamp = retained.session_id, retained.started_monotonic
     else:
+        # The native session hook copies the selected entry and session type
+        # before user environment modules run. Recheck the greeter evidence
+        # in case the observation changed after account validation.
+        if step == ENTER and (kind != SESSION_TYPE or not _wayland_command(manager, desktop, command)):
+            raise ValueError("unverified Plasma desktop")
+        if not verify_fresh_start(connection, uid, username, service):
+            raise ValueError("unverified Plasma sign-in")
         if step == ACCOUNT:
-            if not verify_fresh_start(connection, uid, username, service):
-                raise ValueError("unverified SDDM sign-in")
             outcome = _time_outcome(uid, connection)
             return AuthenticationOutcome.FRESH_ALLOWED if outcome == AuthenticationOutcome.ALLOWED else outcome
-        # SDDM sets the entry's id and type from the system session in the
-        # session PAM environment. The native module forwards only those two
-        # values, before a session environment module can change them.
-        if (desktop not in SDDM.desktops or kind != SESSION_TYPE
-                or not _sddm_wayland_command(desktop, command)
-                or _has_sddm_session(uid, username, service, connection)):
-            raise ValueError("unverified SDDM desktop")
         session_id, timestamp = "", 0
 
     # The broker revalidates the bound session and usable time at handoff
     # under the same transaction as grant activation and app reconciliation.
-    if _broker(connection, "EnterDesktopForService", uid, entry=(service, session_id, timestamp)):
+    if _broker(connection, "EnterDesktopForService", uid, entry=(service, session_id, timestamp, helper_started)):
         return AuthenticationOutcome.ALLOWED
     return AuthenticationOutcome.DENIED
 
@@ -351,13 +323,15 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
     enforcement, the helper rechecks the retained session and usable time.
     """
     automatic_sign_in = service in AUTOMATIC_SIGN_IN_SERVICES
-    if not automatic_sign_in and login_manager(service) is None:
+    manager = login_manager(service)
+    if not automatic_sign_in and manager is None:
         return AuthenticationOutcome.UNPAIRED
+    plasma = manager is not None and manager.helper is not None
     try:
         identity = pwd.getpwnam(username)
         if identity.pw_name != username or not 0 <= identity.pw_uid <= UINT32_MAX:
             raise ValueError("unverified account")
-        if SDDM.signs_in(service) and step in (ACCOUNT, ENTER) and pam_uid != str(identity.pw_uid):
+        if plasma and step in (ACCOUNT, ENTER) and pam_uid != str(identity.pw_uid):
             # Account verifies native PAM's UID. Entry must still resolve the
             # name to that same UID, even if its new account has no limits.
             raise ValueError("account changed")
@@ -372,12 +346,15 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
             return AuthenticationOutcome.REFUSED
         if outcome != AuthenticationOutcome.ALLOWED or not enabled:
             return outcome
-        if SDDM.signs_in(service):
-            attempt = _sddm_attempt(username)
+        if plasma:
+            if not manager.admits_limited_desktop():
+                return AuthenticationOutcome.REFUSED
+            command, helper_started = helper_attempt(manager, username)
             if step == AUTHENTICATE:
                 _broker(connection, "RecoverChildGrants", identity.pw_uid)
                 return _time_outcome(identity.pw_uid, connection)
-            return _sddm_outcome(identity.pw_uid, username, service, connection, step, attempt, desktop, kind)
+            return _plasma_outcome(manager, identity.pw_uid, username, service, connection,
+                                   step, command, helper_started, desktop, kind)
         retained = retained_session(identity.pw_uid, service, connection) if step == ACCOUNT else None
         if step == AUTHENTICATE:
             _broker(connection, "RecoverChildExtension", identity.pw_uid)
@@ -393,14 +370,14 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
         return AuthenticationOutcome.ERROR
 
 
-def _broker(connection, method: str, uid: int, *, entry: tuple[str, str, int] | None = None) -> bool:
+def _broker(connection, method: str, uid: int, *, entry: tuple[str, str, int, int] | None = None) -> bool:
     if entry is None:
         target = GLib.Variant("(u)", (uid,))
     else:
         # Start the deadline before GDBus starts its wait. Boot time also
         # expires an attempt that was still blocked when the machine slept.
         deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + EXTENSION_RECOVERY_TIMEOUT_MS * 1_000_000
-        target = GLib.Variant("(usstt)", (uid, *entry, deadline))
+        target = GLib.Variant("(ussttt)", (uid, *entry, deadline))
     allowed, = connection.call_sync(
         BROKER_NAME, BROKER_PATH, BROKER_NAME, method, target,
         GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NONE, EXTENSION_RECOVERY_TIMEOUT_MS, None,
@@ -464,24 +441,27 @@ STEP_LABELS = {AUTHENTICATE: "authentication", ACCOUNT: "account", ENTER: "entry
 
 def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
-    if arguments == ["--observe-sddm-greeter"]:
+    if arguments == ["--observe-greeter"]:
         # An optional root pam_exec session hook after greeter registration.
         # Its failure refuses limited children at this greeter, which can
         # still start.
-        if (os.environ.get("PAM_SERVICE"), os.environ.get("PAM_TYPE"), os.environ.get("PAM_USER")) != (
-                "sddm-greeter", "open_session", "sddm"):
+        if os.environ.get("PAM_TYPE") != "open_session":
             return 1
+        service = os.environ.get("PAM_SERVICE", "")
+        user = os.environ.get("PAM_USER", "")
         try:
-            return 0 if observe_greeter(Gio.bus_get_sync(Gio.BusType.SYSTEM, None)) else 1
+            return 0 if observe_greeter(Gio.bus_get_sync(Gio.BusType.SYSTEM, None), service, user) else 1
         except (GLib.Error, OSError, ValueError):
             return 1
     if len(arguments) == 1 and arguments[0] in STEPS:
         step = STEPS[arguments[0]]
         service = os.environ.get("PAM_SERVICE", "")
+        manager = login_manager(service)
+        plasma = manager is not None and manager.helper is not None
         selection = ({"desktop": os.environ.get("DESKTOP_SESSION", ""),
                       "kind": os.environ.get("XDG_SESSION_TYPE", "")}
-                     if step == ENTER and SDDM.signs_in(service) else {})
-        if step in (ACCOUNT, ENTER) and SDDM.signs_in(service):
+                     if step == ENTER and plasma else {})
+        if step in (ACCOUNT, ENTER) and plasma:
             selection["pam_uid"] = os.environ.get("ONPC_PAM_UID")
         outcome = desktop_outcome(os.environ.get("PAM_USER", ""), service, step=step, **selection)
         if outcome != AuthenticationOutcome.UNPAIRED:

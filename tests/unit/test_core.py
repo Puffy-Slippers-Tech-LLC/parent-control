@@ -22,7 +22,7 @@ from oh_no_parent_control.core import (
     AccessDenied, AccountMissing, BackendFailure, Broker, Busy, DesktopInUse, GrantAccountChanged,
     SoftAppsDeadlineRunning, SoftAppsGrantRunning,
     InvalidRequest, RollbackFailure,
-    NativeGrantRefused, RecoveryPending, SessionState, Stale, UserAccount,
+    NativeGrantRefused, RecoveryPending, SessionOwnerChanged, SessionState, Stale, UserAccount,
     TRANSFER_MARGIN_SECONDS, calculate_active_extension_seconds,
     emit_backend_failure,
     seconds_until_local_midnight,
@@ -98,8 +98,9 @@ def saved_time_session(tmp_path):
     accounts, preferences = Accounts(), Preferences()
     preferences.values[1001].update(parent_control_enabled=True, daily_time_limit_minutes=2)
     kiosk, child = local_session("kiosk", 991), local_session("child", 1001)
-    sessions = mock.Mock(spec=("resolve", "get", "for_user", "lock", "locker_session"))
+    sessions = mock.Mock(spec=("resolve", "get", "for_user", "lock", "locker_session", "pin", "verify_owner"))
     sessions.resolve.return_value = child
+    sessions.pin.return_value = sessions
 
     def sessions_for_user(uid, **_kwargs):
         session = sessions.resolve.return_value
@@ -413,12 +414,14 @@ def test_allowance_pause_skips_non_gnome_and_recognizes_closing(allowance_pause)
     ("sddm", "KDE", "wayland", False, None),               # SDDM hooks absent
     ("sddm", "KDE", "wayland", True, "Terminate"),         # killing Plasma breaks the next sign-in
     ("sddm", "", "wayland", True, None),                   # SDDM always names its desktop
+    ("plasmalogin", "KDE", "wayland", True, "Terminate"),
 ])
 def test_allowance_pause_follows_the_login_manager_pairing(
-        allowance_pause, sddm_hooks, caller, service, desktop, kind, hooks, end):
+        allowance_pause, plasma_hooks, caller, service, desktop, kind, hooks, end):
     state = allowance_pause
     if hooks:
-        sddm_hooks.touch()
+        manager = next(manager for manager in plasma_hooks if manager.signs_in(service))
+        manager.hooks.touch()
     child = replace(state.child, service=service, desktop=desktop, kind=kind)
     source = child if caller == "child" else state.kiosk
     state.sessions.resolve.return_value = source
@@ -836,9 +839,10 @@ def test_startup_confirmed_extension_failure_keeps_saved_policy_and_broker_avail
     assert accounts.events == []
 
 
-@pytest.mark.parametrize(('service', 'plasma'), (('gdm-password', False), ('sddm', True)))
-def test_request_station_reads_its_paired_desktop_layout_for_a_signed_out_child(sddm_hooks, service, plasma):
-    sddm_hooks.touch()
+@pytest.mark.parametrize(('service', 'plasma'), (('gdm-password', False), ('sddm', True), ('plasmalogin', True)))
+def test_request_station_reads_its_paired_desktop_layout_for_a_signed_out_child(plasma_hooks, service, plasma):
+    for manager in plasma_hooks:
+        manager.hooks.touch()
     station = local_session('station', 991, desktop='oh-no-parent-control', service=service)
     sessions = mock.Mock()
     sessions.for_user.side_effect = lambda uid, **_: (station,) if uid == 991 else ()
@@ -4546,6 +4550,12 @@ class PlasmaLogind:
     def for_user(self, uid, *, timeout_seconds):
         return tuple(session for session in self.sessions.values() if uid in (None, session.uid))
 
+    def pin(self, *, timeout_seconds):
+        return self
+
+    def verify_owner(self, *, timeout_seconds):
+        pass
+
     def policy_sessions(self, *, timeout_seconds):
         return self.for_user(None, timeout_seconds=timeout_seconds)
 
@@ -4715,6 +4725,28 @@ def test_signed_out_gdm_still_requires_the_extension_when_both_routes_are_instal
     accounts.limit_type = 0
     extensions = mock.Mock(set_enabled=mock.Mock(side_effect=ChildExtensionUnavailable))
     broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions)
+
+    with pytest.raises(BackendFailure):
+        broker.set_parent_control(1003, 1001, True, 60)
+
+    extensions.set_enabled.assert_called_once_with(1001, True, recover_global_switch=True)
+    assert not preferences.load(1001)["parent_control_enabled"]
+    assert accounts.limit_type == 0
+
+
+def test_live_gnome_requires_extension_even_with_inactive_plasma_login_selected(
+        plasmalogin_hooks, tmp_path, monkeypatch):
+    from oh_no_parent_control import desktops
+
+    alias = tmp_path / "display-manager.service"
+    alias.symlink_to("plasmalogin.service")
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", alias)
+    gnome = local_session("gnome", 1001, service="gdm-password", desktop="gnome")
+    sessions = mock.Mock(for_user=mock.Mock(return_value=(gnome,)))
+    extensions = mock.Mock(set_enabled=mock.Mock(side_effect=ChildExtensionUnavailable))
+    accounts, preferences = Accounts(), Preferences()
+    accounts.limit_type = 0
+    broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions, sessions=sessions)
 
     with pytest.raises(BackendFailure):
         broker.set_parent_control(1003, 1001, True, 60)
@@ -4965,10 +4997,15 @@ def test_the_desktop_locks_when_usable_time_runs_out(plasma, saved_time_events):
     assert daily_left(state) == 0
 
 
-def test_paired_expiry_can_lock_with_a_supplied_balance_and_no_usage_recorder(plasma, monkeypatch, saved_time_events):
+@pytest.mark.parametrize("service", ("sddm", "plasmalogin"))
+def test_paired_expiry_can_lock_with_a_supplied_balance_and_no_usage_recorder(
+        plasma, plasmalogin_hooks, monkeypatch, saved_time_events, service):
     from oh_no_parent_control import desktops
 
     state, logind = plasma, plasma.logind
+    if service == "plasmalogin":
+        plasmalogin_hooks.touch()
+        logind.update(state.path, service=service)
     managers = tuple(replace(manager, broker_records_use=False) for manager in desktops.LOGIN_MANAGERS)
     monkeypatch.setattr(desktops, "LOGIN_MANAGERS", managers)
     gnome = local_session("gnome", 1001, service="gdm-password", desktop="gnome", idle=False)
@@ -5132,6 +5169,7 @@ def test_snap_hard_block_survives_station_approval_and_sddm_entry(snap_station):
     before = state.record()
     state.snap_rules[1001] = ((), 0)
     state.accounts.events.clear()
+    del state.logind.sessions[state.path]
     assert state.broker.enter_desktop(0, 1001, "sddm")
     assert [event for event in state.accounts.events if event[0] == "sync_snap"] == [relaxed]
     assert state.snap_rules[1001] == ((state.firefox,), state.epoch + 300)
@@ -5145,9 +5183,11 @@ def test_snap_zero_grant_entry_reports_failed_verification_and_retries(snap_stat
     state.accounts.sync_snap_policy.side_effect = ExecutionPolicyError("Snap refusal unverified")
     state.preferences.values[1001]["parent_control_enabled"] = True
     state.accounts.limit_type = 2
+    session = state.logind.sessions.pop(state.path)
 
     # Entry still admits verified daily time. Session preparation reports the app-only failure.
     assert state.broker.enter_desktop(0, 1001, "sddm")
+    state.logind.sessions[state.path] = session
     with pytest.raises(BackendFailure, match="session application blocks could not be confirmed"):
         state.broker.prepare_own_session(1001)
 
@@ -8167,6 +8207,50 @@ def test_only_the_sign_in_check_can_enter_a_desktop(redemption, caller):
     with pytest.raises(AccessDenied):
         state.broker.enter_desktop(caller, 1001)
     assert state.record() == before
+
+
+@pytest.mark.parametrize("attempt", ("fresh", "competing session", "ambiguous return", "owner changed", "foreign OS"))
+def test_plasma_login_entry_verifies_its_destination_before_grants_and_app_closure(
+        redemption, plasmalogin_hooks, monkeypatch, attempt):
+    from oh_no_parent_control import desktops
+
+    state = redemption
+    plasmalogin_hooks.touch()
+    before = seed_record(state.store, saved=SavedBalance(300))
+    state.accounts.filter = (False, STRICT)
+    activate_extension = mock.Mock(side_effect=ChildExtensionUnavailable)
+    monkeypatch.setattr(state.extensions, "set_enabled", activate_extension)
+    session = replace(state.child, service="plasmalogin", desktop="KDE", active=False, locked=True, state="online")
+    state.sessions.resolve.return_value = None
+    identity = ("", 0)
+    if attempt == "competing session":
+        # A session that appears while preparing to close apps blocks entry.
+        def confirm(*_args):
+            state.sessions.resolve.return_value = session
+
+        monkeypatch.setattr(state.accounts, "confirm_blocked", confirm)
+    elif attempt == "ambiguous return":
+        other = local_session("second", session.uid, service=session.service, desktop="KDE",
+                              active=False, locked=True, state="online")
+        state.sessions.for_user.side_effect = lambda *_args, **_bounds: (session, other)
+        identity = (session.session_id, session.started_monotonic)
+    elif attempt == "owner changed":
+        state.sessions.verify_owner.side_effect = SessionOwnerChanged
+    elif attempt == "foreign OS":
+        monkeypatch.setattr(desktops, "_read_os_release", lambda: "ID=example\nID_LIKE=fedora\n")
+
+    args = (0, session.uid, session.service, *identity)
+    if attempt == "fresh":
+        assert state.broker.enter_desktop(*args)
+        assert state.record().saved is None and state.accounts.extension == (state.epoch, 420)
+        assert state.running_apps.calls[-1] == ("terminate", session.uid, STRICT, ())
+    else:
+        with pytest.raises(AccessDenied):
+            state.broker.enter_desktop(*args)
+        assert state.record().intent is None and state.record().saved == before.saved
+        assert state.accounts.extension == (0, 0) and state.accounts.filter == (False, STRICT)
+        assert not any(call[0] == "terminate" for call in state.running_apps.calls)
+    activate_extension.assert_not_called()
 
 
 def test_using_saved_time_waits_for_a_change_in_progress(redemption):

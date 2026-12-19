@@ -1,18 +1,16 @@
-"""Bind a stock SDDM return to evidence collected before its selection."""
+"""Verify Plasma greeter entry against evidence collected before selection."""
 
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
 import stat
-import sysconfig
 import threading
 import time
 
 from gi.repository import Gio, GLib
 
-from . import config
-from .desktops import SDDM, paired_session
+from . import config, desktops
 
 
 BUS = "org.freedesktop.DBus"
@@ -24,7 +22,6 @@ DISPLAY = "org.freedesktop.DisplayManager"
 DISPLAY_PATH = "/org/freedesktop/DisplayManager"
 BROKER = "com.puffyslippers.OhNoParentControl1"
 BROKER_PATH = "/com/puffyslippers/OhNoParentControl1"
-HELPER = Path(f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/sddm/sddm-helper")
 STATION_ACCOUNT = "oh-no-parent-control"
 STATION_FENCE = Path('/run/oh-no-parent-control-plasma/sddm-session-ready')
 STATION_OWNER = 0
@@ -54,38 +51,55 @@ class VerifiedReturn:
     started_monotonic: int
 
 
-def sddm_launch_command(process, username):
-    """Verify the helper arguments and return its command, if supplied."""
+def launch_command(process, username, *, greeter=False) -> bytes | None:
+    """Verify the native helper arguments and return its optional command."""
     args = (process / "cmdline").read_bytes().split(b"\0")
-    options = dict(zip(args[1:-1:2], args[2:-1:2], strict=True))
-    if (args[-1] or len(options) != (len(args) - 2) // 2
-            or not {b"--socket", b"--id", b"--user"} <= options.keys()
-            or options.keys() - {b"--socket", b"--id", b"--user", b"--start", b"--display-server"}
-            or not all(options.values()) or options[b"--user"] != os.fsencode(username)):
-        raise ValueError("unverified SDDM helper arguments")
+    # Both daemons append the standalone greeter flag after all named options.
+    if not args[0] or args[-1] or (greeter and args[-2] != b"--greeter"):
+        raise ValueError("unverified Plasma helper arguments")
+    pairs = args[1:-2] if greeter else args[1:-1]
+    options = dict(zip(pairs[::2], pairs[1::2], strict=True))
+    required = {b"--socket", b"--id", b"--user"}
+    if greeter:
+        required.add(b"--start")
+    if (len(options) != len(pairs) // 2 or not required <= options.keys()
+            or options.keys() - (required | {b"--start", b"--display-server"})
+            or not all(options.values()) or options[b"--user"] != os.fsencode(username)
+            or re.fullmatch(rb"[1-9][0-9]*", options[b"--id"]) is None):
+        raise ValueError("unverified Plasma helper arguments")
     return options.get(b"--start")
 
 
-def _helper_origin():
+def _helper_origin(manager):
     if os.getuid() != 0 or os.geteuid() != 0:
-        raise ValueError("SDDM evidence requires a root hook")
+        raise ValueError("Plasma evidence requires a root hook")
     helper = os.getppid()
     process = Path(f"/proc/{helper}")
-    if helper <= 1 or not (process / "exe").samefile(HELPER):
-        raise ValueError("unverified SDDM helper")
+    if manager.helper is None or helper <= 1 or not (process / "exe").samefile(manager.helper):
+        raise ValueError("unverified Plasma helper")
     fields = (process / "stat").read_bytes().rsplit(b")", 1)[1].split()
     daemon = int(fields[1])
     # Linux exports this in boot-time ticks. Rounding down is conservative.
     started = int(fields[19]) * 1_000_000_000 // os.sysconf("SC_CLK_TCK")
     if daemon <= 1 or started <= 0 or os.getppid() != helper:
-        raise ValueError("unverified SDDM helper origin")
+        raise ValueError("unverified Plasma helper origin")
     return process, daemon, started
+
+
+def helper_attempt(manager, username) -> tuple[bytes | None, int]:
+    """Bind the PAM attempt to the paired root helper and its launch mode."""
+    parent = os.getppid()
+    process, _, started = _helper_origin(manager)
+    command = launch_command(process, username)
+    if os.getppid() != parent:
+        raise ValueError("unverified Plasma helper parent")
+    return command, started
 
 
 def sddm_requested_launch(username):
     """Check the root PAM caller has an SDDM launch command for this user."""
-    process, _, started = _helper_origin()
-    return sddm_launch_command(process, username) is not None and _after_station_fence(started)
+    process, _, started = _helper_origin(desktops.SDDM)
+    return launch_command(process, username) is not None and _after_station_fence(started)
 
 
 def _after_station_fence(started):
@@ -110,33 +124,43 @@ def _after_station_fence(started):
                 started > int(content))
 
 
-def observe_greeter(connection):
+def observe_greeter(connection, service, username):
     """Called synchronously in the root greeter's open_session before launch."""
-    _, daemon, _ = _helper_origin()
+    manager = desktops.greeter_manager(service)
+    if manager is None or username != manager.greeter_account:
+        return False
+    process, daemon, _ = _helper_origin(manager)
+    launch_command(process, username, greeter=True)
     # The broker starts on demand. Nothing else asks for it before the first
     # greeter after boot, and a limited child cannot sign in unobserved.
-    observed, = _call(connection, BROKER, BROKER_PATH, BROKER, "ObserveSddmReturn",
-                      GLib.Variant("(u)", (daemon,)), "(b)",
+    observed, = _call(connection, BROKER, BROKER_PATH, BROKER, "ObserveGreeter",
+                      GLib.Variant("(su)", (service, daemon)), "(b)",
                       flags=Gio.DBusCallFlags.NONE, timeout_ms=BROKER_START_MS)
     return observed
 
 
 def verified_return(connection, uid, username, service) -> VerifiedReturn | None:
     """For the root account hook after native authentication and account checks."""
-    process, daemon, started = _helper_origin()
-    if not SDDM.signs_in(service) or sddm_launch_command(process, username) is not None:
+    manager = desktops.login_manager(service)
+    if manager is None or manager.helper is None:
         return None
-    value = _call(connection, BROKER, BROKER_PATH, BROKER, "GetSddmReturn",
+    process, daemon, started = _helper_origin(manager)
+    if launch_command(process, username) is not None:
+        return None
+    value = _call(connection, BROKER, BROKER_PATH, BROKER, "GetGreeterReturn",
                   GLib.Variant("(ussut)", (uid, username, service, daemon, started)), "(usst)")
     return VerifiedReturn(*value) if value[2] else None
 
 
 def verify_fresh_start(connection, uid, username, service) -> bool:
     """Prove a launch command cannot belong to an earlier selected return."""
-    process, daemon, started = _helper_origin()
-    if not SDDM.signs_in(service) or sddm_launch_command(process, username) is None:
+    manager = desktops.login_manager(service)
+    if manager is None or manager.helper is None:
         return False
-    verified, = _call(connection, BROKER, BROKER_PATH, BROKER, "VerifySddmFreshStart",
+    process, daemon, started = _helper_origin(manager)
+    if launch_command(process, username) is None:
+        return False
+    verified, = _call(connection, BROKER, BROKER_PATH, BROKER, "VerifyFreshStart",
                       GLib.Variant("(ussut)", (uid, username, service, daemon, started)), "(b)")
     return verified
 
@@ -144,8 +168,8 @@ def verify_fresh_start(connection, uid, username, service) -> bool:
 def _is_station(uid, session_id, properties):
     if (properties.get("User", (None,))[0] != uid or properties.get("Id") != session_id
             or properties.get("Class") != "user" or properties.get("Remote") is not False
-            or not paired_session(properties["Service"], properties.get("Desktop", ""),
-                                  properties.get("Type", ""), kiosk=True)):
+            or not desktops.paired_session(properties["Service"], properties.get("Desktop", ""),
+                                           properties.get("Type", ""), kiosk=True)):
         return False
     try:
         return config.load(config.CONFIG_PATH).kiosk_uid == uid
@@ -155,6 +179,7 @@ def _is_station(uid, session_id, properties):
 
 @dataclass(frozen=True)
 class Observation:
+    manager: desktops.LoginManager
     display_owner: str
     daemon: int
     logind_owner: str
@@ -162,12 +187,12 @@ class Observation:
     candidates: dict
     # No lookup for the station or a name alias may use this observation.
     station_uid: int | None
-    # The station and sessions SDDM cannot reuse may end without invalidating
+    # The station and sessions the greeter cannot reuse may end without invalidating
     # evidence for other accounts. Each exemption belongs to one session.
     excluded: dict[str, str]
 
 
-class SddmReturnEvidence:
+class GreeterReturnEvidence:
     def __init__(self, connection):
         self.connection = connection
         self._operation = threading.Lock()
@@ -198,7 +223,7 @@ class SddmReturnEvidence:
                     removed, path = body.unpack()
                     if observed.excluded.get(removed) == path:
                         # logind can recycle IDs, so this excuses one removal.
-                        # The next session with this ID could be SDDM's choice.
+                        # The next session with this ID could be the greeter's choice.
                         del observed.excluded[removed]
                         return message
                 self._observation = None
@@ -219,8 +244,9 @@ class SddmReturnEvidence:
                             GLib.Variant("(s)", (LOGIN + ".Session",)), "(a{sv})")
         return properties
 
-    def observe(self, daemon):
-        if not self._operation.acquire(blocking=False):
+    def observe(self, service, daemon):
+        manager = desktops.greeter_manager(service)
+        if manager is None or not self._operation.acquire(blocking=False):
             return False
         try:
             if self._closed:
@@ -234,11 +260,11 @@ class SddmReturnEvidence:
                 self._matches.append(rule)
             # A session can end while they are read, most likely the desktop
             # that has just signed out. Read them again.
-            return any(self._snapshot(daemon) for _ in range(SNAPSHOT_ATTEMPTS))
+            return any(self._snapshot(manager, daemon) for _ in range(SNAPSHOT_ATTEMPTS))
         finally:
             self._operation.release()
 
-    def _snapshot(self, daemon):
+    def _snapshot(self, manager, daemon):
         with self._lock:
             changes = self._changes
         display_owner = self._bus("GetNameOwner", DISPLAY, "(s)")
@@ -255,36 +281,58 @@ class SddmReturnEvidence:
                 properties = self._properties(logind_owner, path)
             except GLib.Error:
                 return False  # It ended after it was listed.
-            if not SDDM.signs_in(properties["Service"]) or properties["State"] == "closing":
-                excluded[session_id] = path
-            elif (username == STATION_ACCOUNT and station_uid in (None, uid)
-                  and _is_station(uid, session_id, properties)):
+            service = properties.get("Service")
+            known_service = isinstance(service, str) and bool(service)
+            same_manager = known_service and manager.signs_in(service)
+            if (same_manager and username == STATION_ACCOUNT and station_uid in (None, uid)
+                    and _is_station(uid, session_id, properties)):
                 # The greeter can open while the station is still signing out.
                 station_uid = uid
                 excluded[session_id] = path
+            elif known_service and (not same_manager or properties["State"] == "closing"):
+                excluded[session_id] = path
             else:
-                candidates.setdefault(username, []).append(
-                    (uid, session_id, path, properties["TimestampMonotonic"]))
+                # An unidentified service cannot rule out a candidate.
+                candidates.setdefault(username, []).append((
+                    uid, session_id, path, properties["TimestampMonotonic"],
+                    properties["Desktop"], properties["Type"], service,
+                ))
         # Seats is read on the daemon's main thread, which also performs
         # selection and starts the PAM helper. A helper already selected
         # by any greeter before this fence must have started by now.
-        _call(self.connection, display_owner, DISPLAY_PATH, PROPERTIES, "Get",
-              GLib.Variant("(ss)", (DISPLAY, "Seats")), "(v)")
+        seats = self.connection.call_sync(
+            display_owner, DISPLAY_PATH, PROPERTIES, "Get",
+            GLib.Variant("(ss)", (DISPLAY, "Seats")), GLib.VariantType.new("(v)"),
+            Gio.DBusCallFlags.NO_AUTO_START, 3000, None,
+        ).get_child_value(0).get_variant()
+        if seats.get_type_string() != "ao":
+            return False
         fenced_at = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
         with self._lock:
             if self._changes != changes:
                 return False
-            self._observation = Observation(display_owner, daemon, logind_owner,
+            self._observation = Observation(manager, display_owner, daemon, logind_owner,
                                             fenced_at, candidates, station_uid, excluded)
         return True
 
+    def current(self, service: str, helper_started: int) -> bool:
+        """Check the attempt still has its original greeter evidence."""
+        manager = desktops.login_manager(service)
+        with self._lock:
+            observed = self._observation
+            # A replacement observation necessarily follows the same helper's start.
+            return (observed is not None and manager is observed.manager
+                    and observed.fenced_at < helper_started <= time.clock_gettime_ns(time.CLOCK_BOOTTIME))
+
     def lookup(self, uid, username, service, daemon, started, *, fresh=False):
-        if not SDDM.signs_in(service) or not self._operation.acquire(blocking=False):
+        manager = desktops.login_manager(service)
+        if manager is None or not self._operation.acquire(blocking=False):
             return None
         try:
             with self._lock:
                 observed = self._observation
-            if not observed or daemon != observed.daemon or started <= observed.fenced_at:
+            if (observed is None or manager is not observed.manager or daemon != observed.daemon
+                    or started <= observed.fenced_at):
                 return None
             if observed.station_uid is not None and (uid == observed.station_uid or username == STATION_ACCOUNT):
                 return None
@@ -304,20 +352,25 @@ class SddmReturnEvidence:
                 if (name != username and listed_uid != uid) or excluded.get(session_id) == path:
                     continue
                 properties = self._properties(observed.logind_owner, path)
-                if properties["Service"] != service:
+                observed_service = properties.get("Service")
+                if not isinstance(observed_service, str) or not observed_service:
+                    return None
+                if observed_service != service:
                     continue
                 if fresh:
                     return None
-                # Compare every session SDDM could have picked before checking
+                # Compare every session the greeter could have picked before checking
                 # the pairing. Another seat or a changed state is ambiguous.
                 timestamp = properties["TimestampMonotonic"]
                 if (listed_uid != uid or name != username or properties["User"][0] != uid
                         or properties["Id"] != session_id or properties["Class"] != "user"
                         or properties["State"] != "online" or properties["Remote"] is not False
                         or type(timestamp) is not int or timestamp <= 0
-                        or not paired_session(service, properties["Desktop"], properties["Type"])):
+                        or not desktops.paired_session(service, properties["Desktop"], properties["Type"])):
                     return None
-                current.append((uid, session_id, path, timestamp))
+                current.append((
+                    uid, session_id, path, timestamp, properties["Desktop"], properties["Type"], observed_service,
+                ))
             with self._lock:
                 if self._observation is not observed:
                     return None

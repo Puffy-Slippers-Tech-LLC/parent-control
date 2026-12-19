@@ -2025,3 +2025,9 @@ msgstr "Užverti pranešimą apie nepalaikomą platformą."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Taikant ekrano laiko apribojimą, šis vaikas gali prisijungti tik prie %(desktop)s. Kaskart jis turi naudoti prisijungimo ekraną. Jei dabar jis prisijungęs prie kito darbalaukio, pakeitimas įsigalios jam atsijungus."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Taikant ekrano laiko apribojimą, šis vaikas su dabartinėmis nuostatomis negali prisijungti."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Jei pasirinkta kita darbalaukio aplinka, prisijungdami vieną kartą pasirinkite KDE Plasma."

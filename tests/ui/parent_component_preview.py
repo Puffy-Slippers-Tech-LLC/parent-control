@@ -378,6 +378,20 @@ if os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO") == "attachment-items":
 startup_error = None
 from tests.support.update_required import install_reboot_stub
 install_reboot_stub(ScriptedParentBroker()._record)
+scenario = os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO")
+if scenario in ("fedora-kde", "fedora-workstation"):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from broker.oh_no_parent_control import desktops
+    from common.oh_no_parent_control_ui import platform_support
+
+    platform_support.platform = SimpleNamespace(
+        freedesktop_os_release=lambda: {"ID": "fedora", "NAME": "Fedora Linux", "VERSION_ID": "44"},
+        machine=lambda: "x86_64",
+    )
+    desktops.configured_login_manager = lambda: "plasmalogin" if scenario == "fedora-kde" else "gdm"
+    desktops._running_os_id = lambda: "fedora"
+    desktops.LOGIN_MANAGERS = (desktops.GDM, replace(desktops.PLASMA_LOGIN, hooks=None))
 if os.environ.get("ONPC_PARENT_COMPONENT_SCENARIO") == "startup-denied":
     from gi.repository import Gio
     startup_error = Gio.DBusError.new_for_dbus_error(

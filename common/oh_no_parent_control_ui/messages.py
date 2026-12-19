@@ -102,6 +102,9 @@ SCREEN_TIME_LIMIT_2 = gettext('Screen Time Limit')
 TURN_ON_OFF_SCREEN_TIME_LIMIT = gettext('Turn on / off screen time limit')
 # Translators: The desktop is GNOME or KDE Plasma.
 SCREEN_TIME_LIMIT_SIGN_IN_NOTICE = gettext('With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out.')
+SCREEN_TIME_SIGN_IN_UNAVAILABLE = gettext('With screen time limits, this child cannot sign in with the current settings.')
+# Translators: Plasma Login Manager remembers the desktop selected for each account.
+CHOOSE_PLASMA_ONCE = gettext('If another desktop is selected, choose KDE Plasma once at sign-in.')
 DAILY_TIME_ALLOWANCE_2 = gettext('Daily Time Allowance')
 TODAY_S_REMAINING_TIME_2 = gettext("Today's Remaining Time")
 TIME_LEFT_FOR_TODAY = gettext('Time left for today')

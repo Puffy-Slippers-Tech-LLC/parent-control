@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **009 — [Show the right sign-in advice and diagnostics](Fedora-KDE-Tasks/009.md)**.
+Next task: **006 — [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md)**.
 
 Add Plasma Login Manager and Plasma Wayland to the existing Fedora 44 and
 45 RPMs on x86_64. Share Plasma behavior with Kubuntu and each RPM with

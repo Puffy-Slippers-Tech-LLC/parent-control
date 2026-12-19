@@ -2020,3 +2020,9 @@ msgstr "Fechar o aviso de plataforma não suportada."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Com o limite de tempo de ecrã, esta criança só pode iniciar sessão no %(desktop)s. Tem de usar o ecrã de início de sessão de cada vez. Se tiver agora sessão iniciada noutro ambiente de trabalho, a alteração aplica-se depois de terminar a sessão."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Com o limite de tempo de ecrã, esta criança não pode iniciar sessão com as definições atuais."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Se estiver selecionado outro ambiente de trabalho, escolha KDE Plasma uma vez ao iniciar sessão."

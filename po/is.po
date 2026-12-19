@@ -2019,3 +2019,9 @@ msgstr "Loka tilkynningu um óstutt stýrikerfi."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Með skjátímamörkum getur þetta barn aðeins skráð sig inn í %(desktop)s. Barnið þarf að nota innskráningarskjáinn í hvert sinn. Ef það er núna skráð inn í annað skjáborð tekur breytingin gildi þegar það skráir sig út."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Með skjátímamörkum getur þetta barn ekki skráð sig inn með núverandi stillingum."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Ef annað skjáborðsumhverfi er valið skaltu velja KDE Plasma einu sinni við innskráningu."

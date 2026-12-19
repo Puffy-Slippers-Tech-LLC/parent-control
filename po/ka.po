@@ -2013,3 +2013,9 @@ msgstr "მხარდაუჭერელი პლატფორმის �
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "ეკრანის დროის ლიმიტით ეს ბავშვი მხოლოდ %(desktop)s-ში შესვლას შეძლებს. ყოველ ჯერზე მან შესვლის ეკრანი უნდა გამოიყენოს. თუ ის ახლა სხვა სამუშაო მაგიდაზეა შესული, ცვლილება ძალაში შევა მას შემდეგ, რაც გავა."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "ეკრანის დროის ლიმიტით ეს ბავშვი მიმდინარე პარამეტრებით სისტემაში ვერ შევა."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "თუ სხვა სამუშაო გარემოა არჩეული, სისტემაში შესვლისას ერთხელ აირჩიეთ KDE Plasma."

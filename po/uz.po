@@ -2014,3 +2014,9 @@ msgstr "Qo‘llab-quvvatlanmaydigan platforma haqidagi bildirishnomani yopish."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Ekran vaqti cheklovi bilan bu bola faqat %(desktop)s’ga kira oladi. Har safar kirish ekranidan foydalanishi kerak. Agar u hozir boshqa ish stoliga kirgan bo‘lsa, o‘zgarish u chiqqanidan keyin kuchga kiradi."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Ekran vaqti cheklovi bilan bu bola joriy sozlamalarda tizimga kira olmaydi."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Agar boshqa ish stoli tanlangan bo‘lsa, tizimga kirishda bir marta KDE Plasma’ni tanlang."

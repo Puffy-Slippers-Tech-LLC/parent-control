@@ -2031,3 +2031,9 @@ msgstr "Zatvori obaveštenje o nepodržanoj platformi."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Sa ograničenjem vremena pred ekranom ovo dete može da se prijavi samo u %(desktop)s. Svaki put mora da koristi ekran za prijavu. Ako je trenutno prijavljeno u drugo radno okruženje, promena važi nakon što se odjavi."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Sa ograničenjem vremena pred ekranom ovo dete ne može da se prijavi uz trenutna podešavanja."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Ako je izabrano drugo radno okruženje, pri prijavi jednom izaberite KDE Plasma."

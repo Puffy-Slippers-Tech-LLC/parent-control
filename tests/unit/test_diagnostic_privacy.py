@@ -36,6 +36,53 @@ def _journal_output(rows):
 SECRET = "Child Name /home/private-user/private-file private@example.test secret-token"
 
 
+def test_plasma_login_export_keeps_verified_denials_separate_from_station_failures(tmp_path, caplog, monkeypatch):
+    from common.oh_no_parent_control_ui.diagnostic_report import read_report
+    from oh_no_parent_control import dependency_diagnostics as dependency
+
+    uid = 987654
+    base = {"_UID": "0", "_TRANSPORT": "syslog", "__REALTIME_TIMESTAMP": "1793400000000000"}
+    station = dict(base, _EXE="/usr/bin/python3.14", _COMM="oh-no-parent-co",
+                   SYSLOG_IDENTIFIER="oh-no-parent-control-login-check",
+                   MESSAGE="onpc.pam kiosk identity stage=account outcome=unavailable reason=plasma-route")
+    denial = dict(base, _EXE="/usr/libexec/plasmalogin-helper", MESSAGE=(
+        "pam_unix(plasmalogin:auth): authentication failure; logname= uid=0 euid=0 tty= ruser= "
+        "rhost=private-host  user=private-child"))
+    account = dict(base, _EXE="/usr/bin/python3.14", MESSAGE=(
+        "onpc.session-limit account outcome=denied-no-time service=plasmalogin target=[Child user]"))
+    sign_in = [denial, account,
+               dict(denial, _EXE="/home/private-user/plasmalogin-helper"),
+               dict(denial, MESSAGE=denial["MESSAGE"].replace("plasmalogin", "gdm-password"))]
+    query = Mock(side_effect=[_journal_output([station]), _journal_output(sign_in), ""])
+    monkeypatch.setattr(dependency, "_query", query)
+    lookup = Mock(return_value=SimpleNamespace(pw_uid=uid))
+    monkeypatch.setattr(dependency.pwd, "getpwnam", lookup)
+    with caplog.at_level("INFO"):
+        dependency.collect_kiosk_admission_diagnostics()
+        dependency.collect_sign_in_diagnostics({uid: "child"})
+    lookup.assert_called_once_with("private-child")
+
+    writer = DailyLogWriter(tmp_path / "logs")
+    handler = BrokerFileHandler(writer)
+    for record in caplog.records:
+        handler.emit(record)
+    with ZipFile(BytesIO(validate_bundle(writer.snapshot()))) as archive:
+        logs, _ = read_report(archive)
+        exported = [row for rows in logs.values() for row in rows]
+        text = "".join(archive.read(name).decode() for name in archive.namelist())
+    sign_in = [row["fields"] for row in exported if row["event"] == "sign-in.journal"]
+    assert [(row["service"], row["role"], row["step"], row["outcome"]) for row in sign_in] == [
+        ("plasmalogin", "child", "password", "wrong-credential"),
+        ("plasmalogin", "child", "account", "denied-no-time")]
+    station = next(row["fields"] for row in exported if row["event"] == "kiosk.admission-journal")
+    assert {key: station[key] for key in ("source", "stage", "outcome", "reason")} == {
+        "source": "identity", "stage": "account", "outcome": "unavailable", "reason": "plasma-route"}
+    assert next(row["fields"] for row in exported if row["event"] == "sign-in.collection") == {
+        "outcome": "partial", "count": 2, "rejected_count": 2}
+    for identity in ("private", str(uid), "/usr/", "pam_unix", "plasmalogin-helper", "rhost="):
+        assert identity not in text and identity not in caplog.text
+
+
 def test_monitor_signal_and_probe_failure_are_private_and_survive_export(tmp_path, caplog, monkeypatch):
     from oh_no_parent_control import extension_monitor as module
 

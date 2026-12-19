@@ -22,31 +22,48 @@ from parent.oh_no_parent_control_parent.main import (
 def test_sign_in_notice_names_the_admitted_desktop_and_requires_the_greeter(tmp_path, monkeypatch):
     from dataclasses import replace
 
-    hook = tmp_path / "sddm-session"
-    selected = tmp_path / "display-manager.service"
-    monkeypatch.setattr(desktops, "LOGIN_MANAGERS", (desktops.GDM, replace(desktops.SDDM, hooks=hook)))
-    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", selected)
-    selected.symlink_to("sddm.service")
-    assert "only to GNOME." in _sign_in_notice()
-    hook.touch()
-    for os_id, expected in (("ubuntu", "KDE Plasma"), ("kubuntu", "KDE Plasma"), ("fedora", "GNOME")):
+    sddm = replace(desktops.SDDM, hooks=tmp_path / "sddm.sh")
+    plasma = replace(desktops.PLASMA_LOGIN, hooks=tmp_path / "plasmalogin.sh")
+    monkeypatch.setattr(desktops, "LOGIN_MANAGERS", (desktops.GDM, sddm, plasma))
+    assert "cannot sign in" in _sign_in_notice("unknown")
+    assert "cannot sign in" in _sign_in_notice("sddm")
+    sddm.hooks.touch()
+    for os_id in ("ubuntu", "kubuntu"):
         monkeypatch.setattr(desktops, "_running_os_id", lambda: os_id)
-        notice = _sign_in_notice()
-        assert f"only to {expected}." in notice
+        notice = _sign_in_notice("sddm")
+        assert "only to KDE Plasma." in notice
         assert "must use the sign-in screen each time" in notice
         assert "after they sign out" in notice
-    selected.unlink()
-    selected.symlink_to("gdm.service")
-    monkeypatch.setattr(desktops, "_running_os_id", lambda: "ubuntu")
-    assert "only to GNOME." in _sign_in_notice()
+        assert "choose KDE Plasma once" not in notice
+    monkeypatch.setattr(desktops, "_running_os_id", lambda: "fedora")
+    assert "only to GNOME." in _sign_in_notice("gdm")
+    assert "cannot sign in" in _sign_in_notice("sddm")
+    assert "cannot sign in" in _sign_in_notice("plasmalogin")
+    plasma.hooks.touch()
+    assert "choose KDE Plasma once" in _sign_in_notice("plasmalogin")
+    plasma.hooks.with_suffix(".disabled").touch()
+    assert "cannot sign in" in _sign_in_notice("plasmalogin")
 
 
 def test_kubuntu_support_is_separate_from_ubuntu():
     release = {"ID": "ubuntu", "NAME": "Ubuntu", "VERSION_ID": "26.04"}
     support = {"ubuntu26.04-x86_64": True, "kubuntu26.04-x86_64": False}
-    for plasma, name, supported in ((False, "Ubuntu 26.04", True), (True, "Kubuntu 26.04", False)):
-        found = platform_support.detect(release, "x86_64", support, plasma=plasma)
+    for manager, name, supported in (("gdm", "Ubuntu 26.04", True), ("sddm", "Kubuntu 26.04", False)):
+        found = platform_support.detect(release, "x86_64", support, manager=manager)
         assert (found.name, found.official_support) == (name, supported)
+
+
+def test_fedora_support_follows_the_configured_manager_even_without_hooks():
+    for version in ("44", "45"):
+        release = {"ID": "fedora", "NAME": "Fedora Linux", "VERSION_ID": version, "VARIANT_ID": "kde"}
+        kde, workstation = f"fedora{version}-kde-x86_64", f"fedora{version}-x86_64"
+        support = {kde: False, workstation: True}
+        found = platform_support.detect(release, "x86_64", support, manager="plasmalogin")
+        assert found == platform_support.Platform(kde, f"Fedora KDE {version}", False)
+        assert platform_support.detect(release, "x86_64", support, manager="gdm").official_support
+        for manager in ("sddm", "unknown"):
+            found = platform_support.detect(release, "x86_64", support, manager=manager)
+            assert not found.official_support and found.family != workstation
 
 
 class FakeDropDown:

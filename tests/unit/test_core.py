@@ -1779,7 +1779,8 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(accounts.extension, (0, 0))
         self.assertEqual(extensions.calls, [(1001, False)])
 
-    def test_turning_limits_on_resets_only_a_gated_saved_desktop(self):
+    @mock.patch("oh_no_parent_control.core.configured_login_manager", return_value="gdm")
+    def test_turning_limits_on_resets_only_a_gated_saved_desktop(self, _configured_manager):
         gated = {"Session": "plasma", "XSession": "xfce", "SessionType": "x11"}
         for saved, expected in (
                 (gated, {"Session": "", "XSession": "", "SessionType": "wayland"}),
@@ -1808,7 +1809,8 @@ class CoreTests(unittest.TestCase):
                     self.assertEqual(target, 991)  # The kiosk account is never a target.
                 self.assertEqual(accounts.saved_session, gated)
 
-    def test_saved_desktop_reset_failure_keeps_limits_on(self):
+    @mock.patch("oh_no_parent_control.core.configured_login_manager", return_value="gdm")
+    def test_saved_desktop_reset_failure_keeps_limits_on(self, _configured_manager):
         accounts, preferences = Accounts(), Preferences()
         accounts.limit_type = 0
         accounts.saved_session = {"Session": "plasma", "XSession": "", "SessionType": "wayland"}
@@ -4740,7 +4742,8 @@ def test_signed_out_gdm_still_requires_the_extension_when_both_routes_are_instal
     accounts, preferences = Accounts(), Preferences()
     accounts.limit_type = 0
     extensions = mock.Mock(set_enabled=mock.Mock(side_effect=ChildExtensionUnavailable))
-    broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions)
+    sessions = mock.Mock(for_user=mock.Mock(return_value=()))
+    broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions, sessions=sessions)
 
     with pytest.raises(BackendFailure):
         broker.set_parent_control(1003, 1001, True, 60)
@@ -4748,6 +4751,14 @@ def test_signed_out_gdm_still_requires_the_extension_when_both_routes_are_instal
     extensions.set_enabled.assert_called_once_with(1001, True, recover_global_switch=True)
     assert not preferences.load(1001)["parent_control_enabled"]
     assert accounts.limit_type == 0
+
+    # With Plasma still running, only the next GDM sign-in needs a change.
+    sessions.for_user.return_value = (local_session("plasma", 1001, service="sddm", desktop="KDE"),)
+    accounts.saved_session.update(Session="plasma", XSession="plasma", SessionType="wayland")
+    extensions.set_enabled.reset_mock()
+    assert broker.set_parent_control(1003, 1001, True, 60)["parent_control_enabled"]
+    extensions.set_enabled.assert_not_called()
+    assert accounts.saved_session == {"Session": "", "XSession": "", "SessionType": "wayland"}
 
 
 def test_live_gnome_requires_extension_even_with_inactive_plasma_login_selected(
@@ -4759,9 +4770,11 @@ def test_live_gnome_requires_extension_even_with_inactive_plasma_login_selected(
     monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", alias)
     gnome = local_session("gnome", 1001, service="gdm-password", desktop="gnome")
     sessions = mock.Mock(for_user=mock.Mock(return_value=(gnome,)))
-    extensions = mock.Mock(set_enabled=mock.Mock(side_effect=ChildExtensionUnavailable))
+    extensions = mock.Mock(set_enabled=mock.Mock(side_effect=(ChildExtensionUnavailable, None)))
     accounts, preferences = Accounts(), Preferences()
     accounts.limit_type = 0
+    saved_session = {"Session": "plasma", "XSession": "xfce", "SessionType": "x11"}
+    accounts.saved_session = saved_session.copy()
     broker = make_broker(accounts=accounts, preferences=preferences, extensions=extensions, sessions=sessions)
 
     with pytest.raises(BackendFailure):
@@ -4770,6 +4783,11 @@ def test_live_gnome_requires_extension_even_with_inactive_plasma_login_selected(
     extensions.set_enabled.assert_called_once_with(1001, True, recover_global_switch=True)
     assert not preferences.load(1001)["parent_control_enabled"]
     assert accounts.limit_type == 0
+
+    assert broker.set_parent_control(1003, 1001, True, 60)["parent_control_enabled"]
+    assert extensions.set_enabled.call_count == 2
+    assert accounts.limit_type == 2
+    assert accounts.saved_session == saved_session
 
 
 def test_gnome_recovery_revalidates_the_childs_desktop_on_a_system_selected_for_sddm(offline_display_manager):

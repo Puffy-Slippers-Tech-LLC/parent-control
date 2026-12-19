@@ -2019,3 +2019,9 @@ msgstr "మద్దతు లేని ప్లాట్‌ఫారమ్ న
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "తెర సమయ పరిమితి ఉన్నప్పుడు ఈ చిన్నారి %(desktop)sలో మాత్రమే సైన్ ఇన్ చేయగలరు. ప్రతిసారీ సైన్ ఇన్ తెరను ఉపయోగించాలి. ఇప్పుడు వేరే డెస్క్‌టాప్‌లో సైన్ ఇన్ అయి ఉంటే, సైన్ అవుట్ చేసిన తర్వాత ఈ మార్పు అమలులోకి వస్తుంది."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "తెర సమయ పరిమితి ఉన్నప్పుడు ఈ చిన్నారి ప్రస్తుత సెట్టింగ్‌లతో సైన్ ఇన్ చేయలేరు."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "వేరే డెస్క్‌టాప్‌ను ఎంచుకుని ఉంటే, సైన్ ఇన్ చేసేటప్పుడు ఒకసారి KDE Plasma ఎంచుకోండి."

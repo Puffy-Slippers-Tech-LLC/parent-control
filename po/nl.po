@@ -2019,3 +2019,9 @@ msgstr "De melding over het niet-ondersteunde platform sluiten."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Met een schermtijdlimiet kan dit kind zich alleen aanmelden bij %(desktop)s. Het kind moet elke keer het aanmeldscherm gebruiken. Is het nu aangemeld bij een ander bureaublad, dan geldt de wijziging nadat het zich afmeldt."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Met een schermtijdlimiet kan dit kind zich met de huidige instellingen niet aanmelden."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Als er een andere bureaubladomgeving is geselecteerd, kies dan bij het aanmelden één keer KDE Plasma."

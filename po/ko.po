@@ -2013,3 +2013,9 @@ msgstr "지원되지 않는 플랫폼 알림을 닫습니다."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "화면 사용 시간 제한이 켜져 있으면 이 자녀는 %(desktop)s에만 로그인할 수 있습니다. 매번 로그인 화면을 사용해야 합니다. 지금 다른 데스크톱에 로그인되어 있다면 로그아웃한 뒤에 변경 사항이 적용됩니다."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "화면 사용 시간 제한이 켜져 있으면 이 자녀는 현재 설정으로 로그인할 수 없습니다."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "다른 데스크톱이 선택되어 있다면 로그인할 때 KDE Plasma를 한 번 선택하세요."

@@ -1,10 +1,9 @@
 """Whether the running OS is an officially supported product family.
 
 The package carries data/platform-support.json, generated from the development
-registry. A family is ``<os-release ID><VERSION_ID>-<machine>``, for example
-``ubuntu26.10-x86_64``. Stock Kubuntu ships Ubuntu's os-release, so Ubuntu with
-the Plasma sign-in pairing is the Kubuntu family. A family missing from that map,
-or an unreadable map or os-release, counts as not officially supported.
+registry. The configured login manager distinguishes families that share
+an OS ID and package. Missing sign-in hooks do not change the family.
+An unknown family or unreadable map counts as unsupported.
 """
 
 from __future__ import annotations
@@ -25,20 +24,29 @@ class Platform:
     official_support: bool
 
 
-def distribution_id(os_id: str, *, plasma: bool) -> str:
-    return "kubuntu" if plasma and os_id == "ubuntu" else os_id
+def distribution_id(os_id: str, *, manager: str) -> str:
+    return "kubuntu" if manager == "sddm" and os_id == "ubuntu" else os_id
 
 
-def detect(release: dict[str, str], machine: str, support: dict, *, plasma: bool) -> Platform:
-    if distribution_id(release.get("ID", ""), plasma=plasma) == "kubuntu":
-        release = {**release, "ID": "kubuntu", "NAME": "Kubuntu"}
-    family = f"{release.get('ID', '')}{release.get('VERSION_ID', '')}-{machine}"
-    name = f"{release.get('NAME', 'Linux')} {release.get('VERSION_ID', '')}".strip()
+def detect(release: dict[str, str], machine: str, support: dict, *, manager: str) -> Platform:
+    os_id = distribution_id(release.get("ID", ""), manager=manager)
+    version = release.get("VERSION_ID", "")
+    name = "Kubuntu" if os_id == "kubuntu" else release.get("NAME", "Linux")
+    family = f"{os_id}{version}"
+    if os_id == "fedora":
+        if manager == "plasmalogin":
+            family += "-kde"
+            name = "Fedora KDE"
+        elif manager != "gdm":
+            # In particular, an upgrade may have retained SDDM.
+            return Platform("unknown", f"{name} {version}".strip(), False)
+    family += f"-{machine}"
+    name = f"{name} {version}".strip()
     return Platform(family, name, support.get(family) is True)
 
 
 @cache
-def current(*, plasma: bool) -> Platform:
+def current(*, manager: str) -> Platform:
     try:
         release = platform.freedesktop_os_release()
     except OSError:
@@ -50,4 +58,4 @@ def current(*, plasma: bool) -> Platform:
             raise ValueError("official_support must be an object")
     except (OSError, ValueError, KeyError, TypeError):
         support = {}
-    return detect(release, platform.machine(), support, plasma=plasma)
+    return detect(release, platform.machine(), support, manager=manager)

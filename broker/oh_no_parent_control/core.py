@@ -29,8 +29,8 @@ from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
 from .desktops import (
-    GDM_UNGATED_DESKTOPS, broker_manages_use, default_requires_child_extension, desktop_pairing,
-    login_manager, needs_logind_protection, paired_session,
+    GDM_UNGATED_DESKTOPS, broker_manages_use, configured_login_manager, default_requires_child_extension,
+    desktop_pairing, login_manager, needs_logind_protection, paired_session,
 )
 from .display_config import read_monitors_config
 from .grant_store import (
@@ -5671,7 +5671,7 @@ class Broker:
                 self._settle_daily_credit_edit(pending, committed=True)
             if time_repair_pending:
                 self._recover_grant_record_locked(target)
-            if enabled and extension_changed:
+            if enabled and toggle_changed and configured_login_manager() == "gdm":
                 self._reset_gated_saved_session(target.uid)
             return saved
         except SoftAppsGrantRunning:

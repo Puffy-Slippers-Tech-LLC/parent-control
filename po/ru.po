@@ -2023,3 +2023,9 @@ msgstr "Закрыть уведомление о неподдерживаемо�
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "С ограничением экранного времени этот ребёнок может входить только в %(desktop)s. Каждый раз нужно использовать экран входа в систему. Если он сейчас вошёл в другую среду рабочего стола, изменение вступит в силу после выхода из системы."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "С ограничением экранного времени этот ребёнок не сможет войти в систему при текущих настройках."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Если выбрана другая рабочая среда, при входе один раз выберите KDE Plasma."

@@ -2019,3 +2019,9 @@ msgstr "A nem támogatott platformról szóló értesítés bezárása."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Képernyőidő-korláttal ez a gyermek csak a %(desktop)s-ba jelentkezhet be. Minden alkalommal a bejelentkezési képernyőt kell használnia. Ha most egy másik asztali környezetbe van bejelentkezve, a módosítás a kijelentkezése után lép életbe."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Képernyőidő-korláttal ez a gyermek a jelenlegi beállítások mellett nem tud bejelentkezni."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Ha másik asztali környezet van kiválasztva, bejelentkezéskor egyszer válassza a KDE Plasma környezetet."

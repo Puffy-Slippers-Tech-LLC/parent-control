@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import pytest
 
 from oh_no_parent_control import diagnostics
+from oh_no_parent_control.desktops import SDDM
 from oh_no_parent_control.logs import DailyLogWriter
 from common.oh_no_parent_control_ui.diagnostic_events import encode, event
 from common.oh_no_parent_control_ui.diagnostic_bundle import validate_bundle
@@ -1239,6 +1240,9 @@ def test_download_saves_exact_archive_privately(tmp_path, route):
 
 WRONG_PASSWORD = ('pam_unix(sddm:auth): authentication failure; logname= uid=0 euid=0 tty= ruser= '
                   'rhost=  user=private-child')
+PLASMA_LOGIN_WRONG_PASSWORD = WRONG_PASSWORD.replace('sddm', 'plasmalogin')
+SDDM_NATIVE = {'_EXE': str(SDDM.helper)}
+PLASMA_LOGIN_NATIVE = {'_EXE': '/usr/libexec/plasmalogin-helper'}
 
 
 def _sign_in_line(message, **overrides):
@@ -1286,13 +1290,18 @@ LOCK_SCREEN = {'_UID': '1001', '_EXE': '/usr/libexec/kscreenlocker_greet'}
 
 
 @pytest.mark.parametrize('message,source,expected', [
-    (WRONG_PASSWORD, {}, dict(service='sddm', step='password', outcome='wrong-credential')),
-    (WRONG_PASSWORD.replace('sddm', 'gdm-password').replace('-child', '-parent'), {},
+    (WRONG_PASSWORD, SDDM_NATIVE, dict(service='sddm', step='password', outcome='wrong-credential')),
+    (WRONG_PASSWORD.replace('sddm', 'gdm-password').replace('-child', '-parent'),
+     {'_EXE': '/usr/libexec/gdm-session-worker'},
      dict(service='gdm', role='parent', step='password', outcome='wrong-credential')),
-    (WRONG_PASSWORD.replace('-child', '-stranger'), {},
-     dict(service='sddm', role='other', step='password', outcome='wrong-credential')),
+    (PLASMA_LOGIN_WRONG_PASSWORD, PLASMA_LOGIN_NATIVE,
+     dict(service='plasmalogin', step='password', outcome='wrong-credential')),
+    (PLASMA_LOGIN_WRONG_PASSWORD.replace('-child', '-stranger'), PLASMA_LOGIN_NATIVE,
+     dict(service='plasmalogin', role='other', step='password', outcome='wrong-credential')),
     ('onpc.session-limit entry outcome=denied-no-time service=sddm target=[Child user]', {},
      dict(service='sddm', step='entry', outcome='denied-no-time')),
+    ('onpc.session-limit account outcome=denied-unsupported-route service=plasmalogin-autologin '
+     'target=[Child user]', {}, dict(service='plasmalogin', step='account', outcome='denied-unsupported-route')),
     ('onpc.session-limit check service=gdm-password error=Error category=no-reply line=412', {},
      dict(service='gdm', step='check', outcome='denied-check-error', error_type='Error', category='no-reply', line=412)),
     ('onpc.plasma-locker check service=kde-fingerprint error=ValueError category=other line=40', {},
@@ -1307,8 +1316,8 @@ LOCK_SCREEN = {'_UID': '1001', '_EXE': '/usr/libexec/kscreenlocker_greet'}
     ('pam_oh_no_parent_control(kde-face:auth): onpc.plasma-locker outcome=interrupted',
      {**LOCK_SCREEN, '_EXE': '/usr/libexec/kscreenlocker_worker'},
      dict(service='kde-face', outcome='interrupted')),
-    ('pam_oh_no_parent_control(sddm:account): onpc.pam limited sign-in outcome=denied route=helper-failed', {},
-     dict(service='sddm', step='check', outcome='interrupted')),
+    ('pam_oh_no_parent_control(plasmalogin:account): onpc.pam limited sign-in outcome=denied route=helper-failed',
+     PLASMA_LOGIN_NATIVE, dict(service='plasmalogin', step='check', outcome='interrupted')),
     ('pam_oh_no_parent_control(private:account): onpc.pam limited sign-in outcome=denied route=non-gdm '
      'service=private', {}, dict(step='route', outcome='denied-unsupported-route')),
 ])
@@ -1323,13 +1332,13 @@ def test_sign_in_history_is_chronological_and_discards_unreviewed_lines(monkeypa
     interrupted = 'pam_oh_no_parent_control(kde:auth): onpc.plasma-locker outcome=interrupted'
     accepted = 'onpc.session-limit account outcome=accepted service=sddm target=[Child user]'
     events, observation = _collect_sign_in(monkeypatch, caplog, [
-        _sign_in_line(accepted, __REALTIME_TIMESTAMP='1792266290000000'), _sign_in_line(WRONG_PASSWORD),
+        _sign_in_line(accepted, __REALTIME_TIMESTAMP='1792266290000000'), _sign_in_line(WRONG_PASSWORD, **SDDM_NATIVE),
         _sign_in_line(accepted, _UID='1001'), _sign_in_line(accepted, _TRANSPORT='stdout'),
         _sign_in_line(accepted + ' private'), _sign_in_line(interrupted),
         _sign_in_line(accepted, **LOCK_SCREEN), _sign_in_line(interrupted, _UID='1001'),
         _sign_in_line(interrupted, _UID='1001', _EXE='/home/private-child/kscreenlocker_greet'),
         _sign_in_line('onpc.session-limit check service=sddm error=private category=other line=1'),
-        _sign_in_line(WRONG_PASSWORD, __REALTIME_TIMESTAMP='private'), 'private', '[]',
+        _sign_in_line(WRONG_PASSWORD, __REALTIME_TIMESTAMP='private', **SDDM_NATIVE), 'private', '[]',
     ])
     # The newest line comes first. An unreviewed error name keeps its row as other.
     assert [(row['outcome'], row['error_type']) for row in events] == [
@@ -1339,20 +1348,20 @@ def test_sign_in_history_is_chronological_and_discards_unreviewed_lines(monkeypa
 
 @pytest.mark.parametrize("retries_unavailable", (False, True))
 def test_locker_retries_cannot_displace_sign_in_and_unlock_results(monkeypatch, caplog, retries_unavailable):
-    history = [WRONG_PASSWORD,
-               'onpc.session-limit authentication outcome=denied-no-time service=sddm target=[Child user]',
-               'onpc.session-limit entry outcome=accepted service=sddm target=[Child user]',
+    history = ['onpc.session-limit authentication outcome=denied-no-time service=plasmalogin target=[Child user]',
+               'onpc.session-limit entry outcome=accepted service=plasmalogin target=[Child user]',
                'onpc.plasma-locker service=kde outcome=denied-no-time status=6']
     history.extend(['onpc.plasma-locker check service=kde error=RuntimeError category=other line=22',
                     'onpc.plasma-locker service=kde outcome=refused status=4'] * 75)
     history.append('onpc.plasma-locker service=kde outcome=accepted status=0')
-    rows = [_sign_in_line(message, __REALTIME_TIMESTAMP=str(1792266283591440 + i * 1000000))
-            for i, message in enumerate(history)]
+    rows = [_sign_in_line(PLASMA_LOGIN_WRONG_PASSWORD, **PLASMA_LOGIN_NATIVE)]
+    rows.extend(_sign_in_line(message, __REALTIME_TIMESTAMP=str(1792266283591440 + i * 1000000))
+                for i, message in enumerate(history, start=1))
     events, observation = _collect_sign_in(monkeypatch, caplog, rows[::-1],
                                            retries_unavailable=retries_unavailable)
     assert [(row['service'], row['outcome']) for row in events[:4]] == [
-        ('sddm', 'wrong-credential'), ('sddm', 'denied-no-time'),
-        ('sddm', 'accepted'), ('kde', 'denied-no-time')]
+        ('plasmalogin', 'wrong-credential'), ('plasmalogin', 'denied-no-time'),
+        ('plasmalogin', 'accepted'), ('kde', 'denied-no-time')]
     assert events[-1]['outcome'] == 'accepted' and events[-1]['step'] == 'unlock'
     if not retries_unavailable:
         assert [row['outcome'] for row in events[-3:-1]] == ['denied-check-error', 'refused']

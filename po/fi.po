@@ -2019,3 +2019,9 @@ msgstr "Sulje tukemattoman alustan ilmoitus."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Ruutuaikarajan ollessa käytössä tämä lapsi voi kirjautua vain työpöytäympäristöön %(desktop)s. Hänen on käytettävä kirjautumisnäyttöä joka kerta. Jos hän on nyt kirjautuneena toiseen työpöytään, muutos tulee voimaan, kun hän kirjautuu ulos."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Ruutuaikarajan ollessa käytössä tämä lapsi ei voi kirjautua sisään nykyisillä asetuksilla."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Jos valittuna on jokin muu työpöytäympäristö, valitse kirjautuessasi kerran KDE Plasma."

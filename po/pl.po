@@ -2023,3 +2023,9 @@ msgstr "Zamknij powiadomienie o nieobsługiwanej platformie."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Przy limicie czasu przed ekranem to dziecko może logować się tylko do %(desktop)s. Za każdym razem musi użyć ekranu logowania. Jeśli jest teraz zalogowane w innym środowisku pulpitu, zmiana zacznie obowiązywać po jego wylogowaniu."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Przy limicie czasu przed ekranem to dziecko nie może się zalogować przy obecnych ustawieniach."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Jeśli wybrano inne środowisko graficzne, podczas logowania wybierz raz KDE Plasma."

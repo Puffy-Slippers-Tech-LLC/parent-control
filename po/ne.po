@@ -2019,3 +2019,9 @@ msgstr "असमर्थित प्लेटफर्मको सूचन�
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "स्क्रिन समय सीमा हुँदा यो बच्चाले %(desktop)s मा मात्र साइन इन गर्न सक्छ। हरेक पटक साइन इन गर्ने स्क्रिन प्रयोग गर्नुपर्छ। अहिले अर्को डेस्कटपमा साइन इन गरिएको छ भने, साइन आउट गरेपछि यो परिवर्तन लागू हुन्छ।"
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "स्क्रिन समय सीमा हुँदा यो बच्चाले हालका सेटिङमा साइन इन गर्न सक्दैन।"
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "अर्को डेस्कटप चयन गरिएको छ भने साइन इन गर्दा एक पटक KDE Plasma छान्नुहोस्।"

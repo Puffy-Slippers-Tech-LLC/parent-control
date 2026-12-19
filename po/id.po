@@ -2013,3 +2013,9 @@ msgstr "Tutup pemberitahuan platform yang tidak didukung."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Dengan batas waktu layar, anak ini hanya dapat masuk ke %(desktop)s. Anak harus menggunakan layar masuk setiap kali masuk. Jika saat ini ia sedang masuk di desktop lain, perubahan berlaku setelah ia keluar."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Dengan batas waktu layar, anak ini tidak dapat masuk dengan pengaturan saat ini."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Jika desktop lain dipilih, pilih KDE Plasma satu kali saat masuk."

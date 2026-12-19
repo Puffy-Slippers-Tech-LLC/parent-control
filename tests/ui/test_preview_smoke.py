@@ -105,6 +105,21 @@ def test_parent_reports_partial_app_limits_and_remains_usable(
     assert "may be unrestricted" in ui.text("parent-policy-warning")
 
 
+@pytest.mark.parametrize("scenario", ("fedora-kde", "fedora-workstation"))
+def test_parent_fedora_sign_in_advice_and_support_notice(
+        launch_ui, automation, wait_for_accessible_state, scenario):
+    ui = start_parent(launch_ui, automation, wait_for_accessible_state, scenario=scenario)
+    wait_parent_ready(ui, wait_for_accessible_state)
+    advice = ui.text("parent-screen-limit-gnome-only-notice")
+    assert "must use the sign-in screen each time" in advice
+    if scenario == "fedora-kde":
+        assert "only to KDE Plasma." in advice and "choose KDE Plasma once at sign-in" in advice
+        assert ui.text("parent-platform-notice-title") == "Fedora KDE 44 — Experimental Compatibility"
+    else:
+        assert "only to GNOME." in advice and "Plasma" not in advice
+        assert ui.absent("parent-platform-notice-title", within="parent-window")
+
+
 @pytest.mark.parametrize("launcher", ("parent_preview", "parent_component_preview"))
 def test_parent_loads_management_controls_and_switches_child(
         launch_ui, automation, wait_for_accessible_state, launcher):

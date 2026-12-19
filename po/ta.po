@@ -2019,3 +2019,9 @@ msgstr "ஆதரிக்கப்படாத தள அறிவிப்ப�
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "திரை நேர வரம்பு இருக்கும்போது இந்தக் குழந்தை %(desktop)s-இல் மட்டுமே உள்நுழைய முடியும். ஒவ்வொரு முறையும் உள்நுழைவுத் திரையைப் பயன்படுத்த வேண்டும். இப்போது வேறொரு டெஸ்க்டாப்பில் உள்நுழைந்திருந்தால், வெளியேறிய பிறகு இந்த மாற்றம் நடைமுறைக்கு வரும்."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "திரை நேர வரம்பு இருக்கும்போது இந்தக் குழந்தையால் தற்போதைய அமைப்புகளுடன் உள்நுழைய முடியாது."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "வேறொரு பணிமேடை தேர்ந்தெடுக்கப்பட்டிருந்தால், உள்நுழையும்போது ஒருமுறை KDE Plasma என்பதைத் தேர்ந்தெடுக்கவும்."

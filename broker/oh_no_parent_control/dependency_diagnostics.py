@@ -17,6 +17,7 @@ import time
 
 from common.oh_no_parent_control_ui.diagnostic_events import get_logger, operation
 from . import config
+from .desktops import LOGIN_MANAGERS, PLASMA_LOGIN, SDDM
 from .plasma_lock import LOCK_SCREEN_PROGRAMS
 
 LOG = get_logger("execution-policy")
@@ -33,6 +34,16 @@ GNOME_SHELL_UNITS = frozenset({
 KIOSK_LOG = get_logger("kiosk")
 SIGN_IN_LOG = get_logger("sign-in")
 KIOSK_APP_UNIT = "oh-no-parent-control-app.service"
+GDM_SESSION_WORKERS = ("/usr/libexec/gdm-session-worker", "/usr/lib/gdm3/gdm-session-worker",
+                       "/usr/lib/gdm/gdm-session-worker")
+PASSWORD_HELPERS = {
+    "gdm-password": GDM_SESSION_WORKERS,
+    "sddm": (str(SDDM.helper),),
+    "plasmalogin": (str(PLASMA_LOGIN.helper),),
+}
+PASSWORD_FAILURE_PREFIX = (
+    r"pam_unix\((" + "|".join(PASSWORD_HELPERS) + r"):auth\): authentication failure; "
+)
 ADMISSION_STAGES = (
     'arguments', 'identity', 'attestation', 'payload', 'enforcement', 'executable-inventory',
     'privileged-inventory', 'directory-layout', 'manager-generation', 'runtime', 'recovery',
@@ -450,19 +461,17 @@ def _admission_marker(item):
     fields = dict(source='pam', role='none', stage='authentication', outcome='allowed',
                   reason='none', session='unknown', transport='unknown', recovery='none',
                   status=-256, errno=-1, line=0, count=0)
-    native = executable in ('/usr/libexec/gdm-session-worker', '/usr/lib/gdm3/gdm-session-worker',
-                            '/usr/lib/gdm/gdm-session-worker', '/usr/lib/systemd/systemd-executor',
-                            '/lib/systemd/systemd-executor')
-    if native:
+    gdm_worker = executable in GDM_SESSION_WORKERS
+    if gdm_worker or executable in ('/usr/lib/systemd/systemd-executor', '/lib/systemd/systemd-executor'):
         if message == ('pam_unix(gdm-password:auth): user [oh-no-parent-control] has blank '
-                       'password; authenticated without it') and 'gdm-session-worker' in executable:
+                       'password; authenticated without it') and gdm_worker:
             fields.update(source='authentication', role='gate', reason='passwordless-authenticated')
             return 'kiosk.admission-journal', fields
         wrapper = re.fullmatch(
             r'pam_oh_no_parent_control\((gdm-password|systemd-user):(account|session)\): (.+)', message)
         if wrapper is None:
             return None
-        if (wrapper[1] == 'gdm-password') != ('gdm-session-worker' in executable):
+        if (wrapper[1] == 'gdm-password') != gdm_worker:
             return None
         fields['role'] = 'gate' if wrapper[1] == 'gdm-password' else 'manager'
         message = wrapper[3]
@@ -681,6 +690,14 @@ def collect_kiosk_admission_diagnostics():
                           recognized_count=0, rejected_count=0, dropped_count=0)
 
 
+def _sign_in_service(name):
+    # History can outlive the hooks or the configured display manager.
+    for manager in LOGIN_MANAGERS:
+        if manager.signs_in(name) or name in (manager.greeter_service, manager.automatic_service):
+            return manager.unit.removesuffix(".service")
+    return name  # The catalogue keeps reviewed locker services and maps others to "other".
+
+
 def _sign_in_event(item, roles):
     """Project one exact reviewed sign-in or unlock line; a name only selects a role."""
     message = item.get("MESSAGE")
@@ -689,44 +706,41 @@ def _sign_in_event(item, roles):
     fields = dict(role="child", step="unlock", outcome="interrupted", status=-1,
                   error_type="none", category="none", line=0)
 
-    def service(name):
-        # The catalogue names each lock-screen service and reports any other as "other".
-        return "gdm" if name.startswith("gdm-") else "sddm" if name.startswith("sddm") else name
-
     if match := re.fullmatch(
             r"pam_oh_no_parent_control\(([^():]+):auth\): onpc\.plasma-locker outcome=interrupted", message):
         # The native lock screen runs as the child. Accept only this line from it.
         if item.get("_EXE") in map(str, LOCK_SCREEN_PROGRAMS):
-            return {**fields, "service": service(match[1])}
+            return {**fields, "service": _sign_in_service(match[1])}
         return None
     if item.get("_UID") != "0":
         return None
     if match := re.fullmatch(
             r"onpc\.session-limit (authentication|account|entry) outcome=(accepted|denied-no-time|"
             r"denied-check-error|denied-unsupported-route) service=(\S+) target=\[Child user\]", message):
-        return {**fields, "service": service(match[3]), "step": match[1], "outcome": match[2]}
+        return {**fields, "service": _sign_in_service(match[3]), "step": match[1], "outcome": match[2]}
     if match := re.fullmatch(
             r"onpc\.plasma-locker service=(\S+) outcome=(accepted|wrong-credential|denied-no-time|refused) "
             r"status=([0-9]{1,2})", message):
-        return {**fields, "service": service(match[1]), "outcome": match[2], "status": int(match[3])}
+        return {**fields, "service": _sign_in_service(match[1]), "outcome": match[2], "status": int(match[3])}
     if match := re.fullmatch(
             r"onpc\.(?:session-limit|plasma-locker) check service=(\S+) error=([A-Za-z]+) "
             r"category=([a-z-]+) line=([0-9]{1,5})", message):
-        return {**fields, "service": service(match[1]), "step": "check",
+        return {**fields, "service": _sign_in_service(match[1]), "step": "check",
                 "outcome": "denied-check-error", "error_type": match[2], "category": match[3],
                 "line": int(match[4])}
     if match := re.fullmatch(
             r"pam_oh_no_parent_control\(([^():]+):(?:auth|account|session)\): onpc\.pam limited sign-in "
             r"outcome=denied route=(?:(helper-failed)|x11|unverified-type|non-gdm service=.+)", message):
-        return {**fields, "service": service(match[1]), "step": "check" if match[2] else "route",
+        return {**fields, "service": _sign_in_service(match[1]), "step": "check" if match[2] else "route",
                 "outcome": "interrupted" if match[2] else "denied-unsupported-route"}
-    if match := re.fullmatch(
-            r"pam_unix\((gdm-password|sddm):auth\): authentication failure; .* user=(.+)", message):
+    if match := re.fullmatch(PASSWORD_FAILURE_PREFIX + r".* user=(.+)", message):
+        if item.get("_EXE") not in PASSWORD_HELPERS[match[1]]:
+            return None
         try:
             role = roles.get(pwd.getpwnam(match[2]).pw_uid, "other")
         except KeyError:
             role = "other"
-        return {**fields, "service": service(match[1]), "role": role, "step": "password",
+        return {**fields, "service": _sign_in_service(match[1]), "role": role, "step": "password",
                 "outcome": "wrong-credential"}
     return None
 
@@ -738,7 +752,7 @@ def _sign_in_history(deadline):
     retries = r"onpc\.plasma-locker (?:check |service=\S+ outcome=refused )"
     history = (r"onpc\.(session-limit|plasma-locker) |pam_oh_no_parent_control\([^)]*\): onpc\."
                r"(pam limited sign-in|plasma-locker) (?!.* route=entry )"
-               r"|pam_unix\((gdm-password|sddm):auth\): authentication failure; ")
+               r"|" + PASSWORD_FAILURE_PREFIX)
 
     def read(pattern, limit):
         return _journal([
@@ -763,7 +777,7 @@ def collect_sign_in_diagnostics(roles):
 
     A wrong password reaches only native PAM, and the sign-in helpers run
     outside the broker. Their journal lines are the one shared record across
-    GDM, SDDM and the Plasma lock screen.
+    GDM, SDDM, Plasma Login Manager and the Plasma lock screen.
     """
     try:
         lines, partial = _sign_in_history(time.monotonic() + 5)

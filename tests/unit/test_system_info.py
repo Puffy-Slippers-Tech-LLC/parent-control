@@ -253,6 +253,7 @@ def test_rpm_collection_does_not_depend_on_distribution_identity(monkeypatch, tm
     selected = tmp_path / "display-manager.service"
     selected.symlink_to("plasmalogin.service")
     monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", selected)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME-Kiosk:GNOME:" + SECRET)
     monkeypatch.setitem(sys.modules, "apt", None)
     monkeypatch.setattr(info, "_bounded_read", lambda path: (
         f'ID={os_id}\nVERSION_ID="44"' if str(path) == "/etc/os-release"
@@ -262,11 +263,39 @@ def test_rpm_collection_does_not_depend_on_distribution_identity(monkeypatch, tm
     query = Mock(return_value=subprocess.CompletedProcess([], 0, "\n".join(
         f"{name}\t1.2\tx86_64" for name in info.RPM_DIAGNOSTIC_PACKAGES), ""))
     monkeypatch.setattr(info.subprocess, "run", query)
-    result = info.collect_system_info(Mock())
-    assert result["login_manager"] == "plasmalogin"
+    report = with_system_info(build_bundle([]), info.collect_system_info(Mock()))
+    with ZipFile(BytesIO(validate_bundle(report))) as archive:
+        result = json.loads(archive.read("system-info.json"))["system"]
+    assert result["login_manager"] == "plasmalogin" and result["desktop"] == "gnome-kiosk"
+    assert SECRET not in json.dumps(result)
     assert result["dependencies"]["status"] == "complete"
+    packages = {row["name"] for row in result["dependencies"]["packages"]}
+    assert {"plasma-login-manager", "plasma-workspace", "kscreenlocker", "kwin", "gnome-kiosk"} <= packages
+    assert not packages.intersection({"gdm", "gnome-shell"})
     assert result["os"]["id"] == (os_id if os_id in info.OS_IDS else "unknown")
     query.assert_called_once()
+
+
+def test_rpm_missing_alternative_is_normal_but_missing_selected_locker_is_partial(monkeypatch):
+    monkeypatch.setitem(sys.modules, "apt", None)
+
+    def collect(manager, absent):
+        output = "\n".join(f"package {name} is not installed" if name in absent
+                           else f"{name}\t6.8.4\tx86_64" for name in info.RPM_DIAGNOSTIC_PACKAGES)
+        reply = subprocess.CompletedProcess([], len(absent), output, "")
+        monkeypatch.setattr(info.subprocess, "run", Mock(return_value=reply))
+        result = info.dependency_info(manager=manager)
+        return result["status"], {row["name"]: row["status"] for row in result["packages"]}
+
+    gnome = {"gdm", "gnome-shell"}
+    plasma = {"plasma-login-manager", "plasma-workspace", "kscreenlocker", "kwin", "layer-shell-qt"}
+    for manager, present, absent in (("gdm", gnome, plasma), ("plasmalogin", plasma, gnome)):
+        status, packages = collect(manager, absent)
+        assert status == "complete" and present <= packages.keys() and absent.isdisjoint(packages)
+    status, packages = collect("plasmalogin", {"kscreenlocker"})
+    assert status == "partial" and packages["kscreenlocker"] == "missing"
+    assert gnome.isdisjoint(packages)
+
 
 def test_runtime_roots_track_declared_dependencies():
     control = (Path(__file__).resolve().parents[2] / "debian/control").read_text()

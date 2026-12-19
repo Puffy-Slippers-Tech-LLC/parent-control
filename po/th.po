@@ -2013,3 +2013,9 @@ msgstr "ปิดประกาศแพลตฟอร์มที่ไม่
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "เมื่อมีขีดจำกัดเวลาหน้าจอ เด็กคนนี้จะลงชื่อเข้าใช้ได้เฉพาะ %(desktop)s เท่านั้น เด็กต้องใช้หน้าจอลงชื่อเข้าใช้ทุกครั้ง หากตอนนี้ลงชื่อเข้าใช้เดสก์ท็อปอื่นอยู่ การเปลี่ยนแปลงจะมีผลหลังจากออกจากระบบ"
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "เมื่อมีขีดจำกัดเวลาหน้าจอ เด็กคนนี้จะลงชื่อเข้าใช้ด้วยการตั้งค่าปัจจุบันไม่ได้"
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "หากเลือกเดสก์ท็อปอื่นไว้ ให้เลือก KDE Plasma หนึ่งครั้งเมื่อลงชื่อเข้าใช้"

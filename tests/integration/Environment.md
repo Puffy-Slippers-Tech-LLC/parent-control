@@ -132,8 +132,9 @@ success or red failure. It keeps each VM's detailed output in the printed log
 directory. A failed VM does not stop the others.
 
 Ctrl+C stops single and batch runs. It powers off an in-progress install or
-update boot and leaves the VM and disk for inspection. On an SSH host the remote
-creation step finishes first. The client publishes any confirmed row for a
+update boot and leaves the VM and disk for inspection. An SSH host creates one VM
+at a time: the VM being created or replaced finishes first, and queued VMs stop
+unchanged. The client publishes any confirmed row for a
 created VM after host cleanup, including after a failed or interrupted install.
 On the local host, Ctrl+C can interrupt creation itself and leave an unregistered
 domain and disk to inspect. A terminal Ctrl+C stops local baseline preparation

@@ -96,8 +96,9 @@ if [[ $mode == --headless ]]; then
     # the service; sshd's configuration check requires its runtime directory.
     install -d -m 0755 '/run/sshd'
     # A VM batch opens one connection per VM at once; OpenSSH's default starts
-    # dropping new connections while 10 are still authenticating.
-    printf '%s\n' '# Managed by ./setup.sh --server' 'MaxStartups 200' \
+    # dropping new connections while 10 are still authenticating. A bare number
+    # raises only the final limit and keeps that early drop, so set all three.
+    printf '%s\n' '# Managed by ./setup.sh --server' 'MaxStartups 200:30:200' \
         > '/etc/ssh/sshd_config.d/10-onpc-maxstartups.conf'
     chmod 0644 '/etc/ssh/sshd_config.d/10-onpc-maxstartups.conf'
     /usr/sbin/sshd -t

@@ -538,14 +538,6 @@ msgstr "Zatvorite obavijest da su potrebne administratorske ovlasti."
 msgid "(None)"
 msgstr "(Ništa)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Opozovi jednokratno odobrenje"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Opozovi"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minute"
@@ -1975,9 +1967,6 @@ msgstr "Odobriti pristup računu %(target)s\nna %(duration)s\n\n✗ Uvjetno blok
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Uvjetno blokirane aplikacije ostaju dopuštene preostalo vrijeme: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Status ograničenja aplikacija:"
-
 msgid "App Limit Status"
 msgstr "Status ograničenja aplikacija"
 
@@ -2009,8 +1998,9 @@ msgstr "Bit ćeš odjavljen i tvoj će se mjerač vremena pauzirati. Sve što ni
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Eksperimentalna kompatibilnost"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Ova verzija distribucije nije službeno podržana. Aplikacija je dostupna za testiranje i rane povratne informacije."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Nije službeno podržano (testiranje / rane povratne informacije)."
 
 msgid "Supported platforms"
 msgstr "Podržane platforme"

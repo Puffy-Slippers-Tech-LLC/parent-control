@@ -538,14 +538,6 @@ msgstr "Yönetici gereksinimi bildirimini kapatın."
 msgid "(None)"
 msgstr "(Yok)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Tek seferlik izni iptal et"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "İptal et"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "dakika"
@@ -1963,9 +1955,6 @@ msgstr "%(target)s için erişim izni ver\n%(duration)s süreyle\n\n✗ Geçici 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Geçici izin verilebilen engellenmiş uygulamalara kalan süre boyunca izin verilmeye devam eder: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Uygulama sınırlarının durumu:"
-
 msgid "App Limit Status"
 msgstr "Uygulama Sınırlarının Durumu"
 
@@ -1997,8 +1986,9 @@ msgstr "Oturumun kapatılacak ve zamanlayıcın duraklatılacak. Kaydetmediğin 
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Deneysel Uyumluluk"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Bu dağıtım sürümü resmi olarak desteklenmiyor. Uygulama test ve erken geri bildirim için kullanılabilir."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Resmi olarak desteklenmiyor (test/erken geri bildirim)."
 
 msgid "Supported platforms"
 msgstr "Desteklenen platformlar"

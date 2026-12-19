@@ -159,8 +159,7 @@ External Polkit/sign-in prompts keep their provider APIs and own credential inpu
 | `parent-custom-daily-limit` | Text/value get/set and Enter activation; both setters normalize explicit whole-minute duration tokens to digits (`15m` to `15`); ordinary 0–1439 validation remains |
 | `parent-time-status` | Boolean expansion value. The row subtitle describes the read failure, saved-time availability or time left today. |
 | `parent-time-remaining`, `parent-time-explanation` | Today's total and the expanded calculation group. The group's `getText` returns the translated captions, any status below its caption, durations, and the `+` and `=` signs in reading order. |
-| `parent-app-limit-status-label` | `getText` reads the **App limit status:** label. The bar is visible on either tab with a readable balance. |
-| `parent-time-soft-blocks-status` | `getText` reads the translated countdown or blocked status. `getValue` reports soft-app seconds, including zero when blocked. Saved seconds hold steady. |
+| `parent-time-soft-blocks-status` | Visible on either tab with a readable balance. `getText` reads the translated countdown or blocked status. `getValue` reports soft-app seconds, including zero when blocked. Saved seconds hold steady. |
 | `parent-access-status-toggle` | Info button. `activate` toggles the popover and boolean `getValue`/`setValue` read or set its open state. |
 | `parent-access-status-popover`, `parent-access-status-content` | Popover and explanation for the selected child. `getText` reads the full popover, including its title and subtitle, or just the explanation. |
 | `parent-access-status-close` | `activate` dismisses the popover and resets the toggle. |

@@ -538,14 +538,6 @@ msgstr "Закрыть уведомление о правах администр
 msgid "(None)"
 msgstr "(Нет)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Отозвать разовое разрешение"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Отозвать"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "минут"
@@ -1973,9 +1965,6 @@ msgstr "Предоставить доступ %(target)s\nна %(duration)s\n\n�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Приложения с возможностью временной разблокировки остаются разрешёнными на оставшееся время: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Статус ограничений приложений:"
-
 msgid "App Limit Status"
 msgstr "Статус ограничений приложений"
 
@@ -2007,8 +1996,9 @@ msgstr "Ты выйдешь из системы, и таймер останов�
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Экспериментальная совместимость"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Эта версия дистрибутива официально не поддерживается. Приложение доступно для тестирования и ранних отзывов."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Официально не поддерживается (тестирование и ранние отзывы)."
 
 msgid "Supported platforms"
 msgstr "Поддерживаемые платформы"

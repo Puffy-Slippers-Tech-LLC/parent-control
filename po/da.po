@@ -538,14 +538,6 @@ msgstr "Luk meddelelsen om, at administratorrettigheder kræves."
 msgid "(None)"
 msgstr "(Ingen)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Tilbagekald engangsbevilling"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Tilbagekald"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minutter"
@@ -1969,9 +1961,6 @@ msgstr "Giv %(target)s adgang\ni %(duration)s\n\n✗ Ingen ekstra tid til beting
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Betinget blokerede apps forbliver tilladt i den resterende tid: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Status for appbegrænsninger:"
-
 msgid "App Limit Status"
 msgstr "Status for appbegrænsninger"
 
@@ -2003,8 +1992,9 @@ msgstr "Du bliver logget ud, og din timer sættes på pause. Alt, du ikke har ge
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Eksperimentel kompatibilitet"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Denne distributionsversion understøttes ikke officielt. Appen er tilgængelig til test og tidlig feedback."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Understøttes ikke officielt (test/tidlig feedback)."
 
 msgid "Supported platforms"
 msgstr "Understøttede platforme"

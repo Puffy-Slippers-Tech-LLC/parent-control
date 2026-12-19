@@ -248,7 +248,7 @@ class ParentAccountSelector(Gtk.MenuButton):
 
     def __init__(self, on_selected):
         super().__init__(
-            hexpand=True, valign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
             css_classes=["account-picker"],
         )
         self._on_selected = on_selected
@@ -256,15 +256,16 @@ class ParentAccountSelector(Gtk.MenuButton):
         self._choice_buttons = {}
         self._selected = Gtk.INVALID_LIST_POSITION
         self._choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        # Natural width shows every name in full beside the compact selector.
         choices_scroll = Gtk.ScrolledWindow(
-            child=self._choices, propagate_natural_height=True,
+            child=self._choices, propagate_natural_width=True,
+            propagate_natural_height=True,
             max_content_height=420, hscrollbar_policy=Gtk.PolicyType.NEVER,
         )
         set_automation_id(choices_scroll, "parent-child-choices")
         popover = Gtk.Popover(child=choices_scroll)
         set_automation_id(popover, "parent-child-popover")
         self.set_popover(popover)
-        self.set_create_popup_func(self._prepare_popover)
         self._show_selection()
 
         bind_ui(self, get_value=self._ui_value, set_value=self._ui_select,
@@ -278,18 +279,12 @@ class ParentAccountSelector(Gtk.MenuButton):
             raise ValueError("unknown child account UID")
         self._choice_buttons[value].emit("clicked")
 
-    def _prepare_popover(self, _button):
-        # Ellipsized account labels have a tiny minimum width. Size the menu
-        # from the visible selector on every open, including after a resize.
-        self.get_popover().set_size_request(self.get_width(), -1)
-
     @staticmethod
     def _content(label, icon_file, automation_id):
-        row = Gtk.Box(spacing=14, valign=Gtk.Align.CENTER)
+        row = Gtk.Box(spacing=10, valign=Gtk.Align.CENTER)
         set_automation_id(row, automation_id)
         avatar = Adw.Avatar(
-            size=50, show_initials=True, text=label,
-            css_classes=["account-avatar"],
+            size=38, show_initials=True, text=label,
         )
         texture = None
         if icon_file:
@@ -571,9 +566,8 @@ class ParentWindow(Adw.ApplicationWindow):
         # feedback button does not force it into a narrow symmetric allocation.
         header.set_centering_policy(Adw.CenteringPolicy.LOOSE)
         add_identified_window_controls(header, "parent-window-controls")
-        # Use a title-bar-specific raster at its native display size. Shrinking
-        # the detailed 512 px launcher artwork here makes its fine neon edges
-        # visibly soft, while the pre-rendered asset stays crisp at 48 px.
+        # Use the title-bar-specific raster. Shrinking the detailed 512 px
+        # launcher artwork here makes its fine neon edges visibly soft.
         title_brand = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=10,
@@ -583,7 +577,7 @@ class ParentWindow(Adw.ApplicationWindow):
         title_logo = Gtk.Image.new_from_file(
             str(branding_asset_path("app_logo_titlebar.png")),
         )
-        title_logo.set_pixel_size(48)
+        title_logo.set_pixel_size(32)
         accessible_text(title_logo, 
             [Gtk.AccessibleProperty.LABEL], [m.APP_NAME_S_LOGO % {'app_name': app_name()}],
         )
@@ -653,14 +647,14 @@ class ParentWindow(Adw.ApplicationWindow):
         # Keep native window actions and the desktop's decoration layout, with
         # the application menu immediately before the window controls.
         header_actions = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
-        feedback_content = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        feedback_content = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
         feedback_content.append(Gtk.Image(
-            icon_name="onpc-feedback-symbolic", pixel_size=20,
+            icon_name="onpc-feedback-symbolic", pixel_size=16,
         ))
         feedback_content.append(localized(Gtk.Label, label=m.FEEDBACK))
         feedback_button = localized(Gtk.Button, 
             child=feedback_content, css_classes=["parent-header-feedback"],
-            valign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER, margin_start=48, margin_end=6,
         )
         describe_control(feedback_button, m.FEEDBACK, m.SEND_FEEDBACK_ABOUT_THE_APP,
                          automation_id="parent-feedback-button")
@@ -694,15 +688,32 @@ class ParentWindow(Adw.ApplicationWindow):
         # every major surface shares one visual column.
         account_section = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
-            spacing=8,
+            spacing=6,
             hexpand=True,
             css_classes=["account-section"],
         )
-        account_label = localized(Gtk.Label, 
-            label=m.CHILD_ACCOUNT, xalign=0, css_classes=["section-title"],
+        # The status wraps, down to its CSS minimum width, before the child's
+        # name is shortened.
+        account_bar = Gtk.CenterBox(
+            hexpand=True, shrink_center_last=False, css_classes=["account-bar"],
         )
-        account_heading = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
-        account_heading.append(account_label)
+        account_identity = Gtk.Box()
+        account_bar.set_start_widget(account_identity)
+        self._account = ParentAccountSelector(self._account_changed)
+        describe_control(
+            self._account, m.SELECTED_CHILD,
+            m.CHOOSE_THE_CHILD_WHOSE_SCREEN_TIME_AND_APP_POLICY_ARE_DISPLAYED,
+            automation_id="parent-child-selector",
+        )
+        account_identity.append(self._account)
+        account_label = localized(Gtk.Label,
+            label=m.CHILD, valign=Gtk.Align.CENTER, css_classes=["account-badge"],
+        )
+        # A DropDown's visible selection is its AT-SPI name.  Connect the
+        # enduring role label as well, so assistive technology identifies
+        # the control's purpose independently of the selected child.
+        account_label.set_mnemonic_widget(self._account)
+        account_identity.append(account_label)
         account_info = Gtk.ToggleButton(
             icon_name=INFO_ICON,
             valign=Gtk.Align.CENTER,
@@ -720,7 +731,7 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         set_automation_id(account_info_text, "parent-child-account-info-text")
         account_info_popover = Gtk.Popover(
-            child=account_info_text, position=Gtk.PositionType.RIGHT,
+            child=account_info_text, position=Gtk.PositionType.BOTTOM,
         )
         set_automation_id(account_info_popover, "parent-child-account-info-popover")
         account_info_popover.set_parent(account_info)
@@ -731,32 +742,30 @@ class ParentWindow(Adw.ApplicationWindow):
             ),
         )
         account_info_popover.connect("closed", lambda *_: account_info.set_active(False))
-        account_heading.append(account_info)
-        account_section.append(account_heading)
-        account_actions = Gtk.Box(
-            hexpand=True,
-            css_classes=["account-actions"],
-        )
-        self._account = ParentAccountSelector(self._account_changed)
-        describe_control(
-            self._account, m.SELECTED_CHILD,
-            m.CHOOSE_THE_CHILD_WHOSE_SCREEN_TIME_AND_APP_POLICY_ARE_DISPLAYED,
-            automation_id="parent-child-selector",
-        )
-        # A DropDown's visible selection is its AT-SPI name.  Connect the
-        # enduring section label as well, so assistive technology identifies
-        # the control's purpose independently of the selected child.
-        account_label.set_mnemonic_widget(self._account)
-        account_actions.append(self._account)
-        account_actions.append(Gtk.Separator(
+        account_identity.append(account_info)
+        account_identity.append(Gtk.Separator(
             orientation=Gtk.Orientation.VERTICAL,
-            valign=Gtk.Align.CENTER,
             css_classes=["account-actions-separator"],
         ))
-        revoke_content = Gtk.Box(
-            spacing=16, valign=Gtk.Align.CENTER,
-            css_classes=["revoke-grant-content"],
+        self._time_soft_blocks = SoftBlockStatus(
+            "parent-time-soft-blocks-status",
+            icon=Gtk.Image(
+                icon_name=SOFT_BLOCKED_ICON, pixel_size=17, valign=Gtk.Align.CENTER,
+                margin_start=8, accessible_role=Gtk.AccessibleRole.PRESENTATION,
+                css_classes=["policy-soft-blocked"],
+            ),
         )
+        self._time_soft_blocks.add_css_class("soft-block-status")
+        # Inside the capsule's own content, so the capsule hugs its text.
+        self._time_soft_blocks.get_center_widget().append(self._access_status_button())
+        self._time_soft_blocks.set_visible(False)
+        account_bar.set_center_widget(self._time_soft_blocks)
+        account_actions = Gtk.Box()
+        account_bar.set_end_widget(account_actions)
+        account_actions.append(Gtk.Separator(
+            orientation=Gtk.Orientation.VERTICAL,
+            css_classes=["account-actions-separator"],
+        ))
         revoke_svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="40" '
             'viewBox="0 0 32 40" fill="none" stroke="#ff2920" '
@@ -765,39 +774,16 @@ class ParentWindow(Adw.ApplicationWindow):
             ' 8-4 14-10 14-19V7c-5-1-10-2-14-5Z"/>'
             '<path d="m11 15 10 10m0-10L11 25"/></svg>'
         )
-        revoke_gicon = Gio.BytesIcon.new(GLib.Bytes.new(revoke_svg.encode("utf-8")))
-        revoke_icon = Gtk.Image(
-            gicon=revoke_gicon, pixel_size=40,
-            css_classes=["revoke-grant-icon"],
-        )
-        revoke_content.append(revoke_icon)
-        revoke_labels = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=3,
-            valign=Gtk.Align.CENTER, hexpand=True,
-        )
-        revoke_labels.append(localized(Gtk.Label, 
-            label=m.REVOKE_ONE_TIME_GRANT_2, xalign=0,
-            css_classes=["revoke-grant-title"],
+        revoke_content = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        revoke_content.append(Gtk.Image(
+            gicon=Gio.BytesIcon.new(GLib.Bytes.new(revoke_svg.encode("utf-8"))),
+            pixel_size=20,
         ))
-        self._revoke_description = localized(Gtk.Label, 
-            label=m.REVOKES_ONE_TIME_SCREEN_TIME_AND_APP_ACCESS_GRANTS,
-            xalign=0, wrap=True, width_request=270, max_width_chars=36,
-            css_classes=["revoke-grant-description"],
-        )
-        revoke_labels.append(self._revoke_description)
-        revoke_content.append(revoke_labels)
-        revoke_action = Gtk.Box(
-            spacing=10, valign=Gtk.Align.CENTER,
-            css_classes=["revoke-grant-action"],
-        )
-        revoke_action.append(Gtk.Image(gicon=revoke_gicon, pixel_size=28))
-        revoke_action.append(localized(Gtk.Label,
-            label=m.REVOKE, valign=Gtk.Align.CENTER,
-        ))
-        revoke_content.append(revoke_action)
-        self._revoke = localized(Gtk.Button, 
-            child=revoke_content, valign=Gtk.Align.FILL,
-            width_request=320, css_classes=["revoke-grant-button"],
+        revoke_content.append(localized(Gtk.Label, label=m.REVOKE_GRANT))
+        self._revoke = localized(Gtk.Button,
+            child=revoke_content, valign=Gtk.Align.CENTER,
+            tooltip_text=m.REVOKES_ONE_TIME_SCREEN_TIME_AND_APP_ACCESS_GRANTS,
+            css_classes=["revoke-grant-button"],
             sensitive=False,
         )
         describe_control(
@@ -807,7 +793,7 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         self._revoke.connect("clicked", self._confirm_revoke)
         account_actions.append(self._revoke)
-        account_section.append(account_actions)
+        account_section.append(account_bar)
         self._no_users_message = localized(Gtk.Label, 
             label=m.NO_INTERACTIVE_NON_ADMINISTRATOR_ACCOUNT_WAS_FOUND,
             xalign=0, wrap=True, visible=False,
@@ -815,36 +801,9 @@ class ParentWindow(Adw.ApplicationWindow):
         )
         set_automation_id(self._no_users_message, "parent-no-users-message")
         account_section.append(self._no_users_message)
-        self._time_soft_blocks = SoftBlockStatus(
-            "parent-time-soft-blocks-status",
-            icon=Gtk.Image(
-                icon_name=SOFT_BLOCKED_ICON, pixel_size=19, valign=Gtk.Align.CENTER,
-                accessible_role=Gtk.AccessibleRole.PRESENTATION,
-                css_classes=["policy-soft-blocked"],
-            ),
-        )
-        self._time_soft_blocks.set_halign(Gtk.Align.FILL)
-        self._time_soft_blocks.add_css_class("soft-block-status")
-        status_label = localized(
-            Gtk.Label, label=m.APP_LIMIT_STATUS_LABEL, xalign=0, wrap=True, margin_end=16,
-            css_classes=["soft-block-status-label"],
-        )
-        set_automation_id(status_label, "parent-app-limit-status-label")
-        self._time_soft_blocks.set_start_widget(status_label)
-        self._time_soft_blocks.set_end_widget(self._access_status_button())
-        self._time_soft_blocks.set_visible(False)
-        account_section.append(self._time_soft_blocks)
-        account_blank = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        account_blank.append(Gtk.Box(height_request=24))
-        account_frames = Gtk.Box(hexpand=True)
-        account_frames.append(Gtk.Box(hexpand=True, css_classes=["account-picker"]))
-        account_frames.append(Gtk.Separator(
-            orientation=Gtk.Orientation.VERTICAL,
-            css_classes=["account-actions-separator"]))
-        account_frames.append(Gtk.Box(width_request=320, css_classes=["revoke-grant-button"]))
-        account_blank.append(account_frames)
         content.append(Adw.Clamp(
-            child=self._stage_panel("account", account_section, account_blank),
+            child=self._stage_panel("account", account_section,
+                                   Gtk.Box(css_classes=["account-bar"])),
             maximum_size=CONTENT_MAX_WIDTH,
             tightening_threshold=CONTENT_MAX_WIDTH,
             css_classes=["account-clamp"],
@@ -867,7 +826,7 @@ class ParentWindow(Adw.ApplicationWindow):
                 child=Gtk.Box(spacing=8, halign=Gtk.Align.CENTER),
                 hexpand=True,
             )
-            button.get_child().append(Gtk.Image(icon_name=icon_name))
+            button.get_child().append(Gtk.Image(icon_name=icon_name, pixel_size=17))
             button.get_child().append(localized(Gtk.Label, label=label))
             describe_control(
                 button, label, m.SHOW_THE_LABEL_S_PAGE % {'label': label},
@@ -1418,23 +1377,25 @@ class ParentWindow(Adw.ApplicationWindow):
     def _platform_notice(self):
         # Shares the content column with the account section. Closing hides
         # it until the next launch.
-        notice = Gtk.Box(spacing=12, css_classes=["platform-notice"])
+        notice = Gtk.Box(spacing=8, css_classes=["platform-notice"])
         flask = Gtk.Image.new_from_file(str(Path(__file__).with_name("experimental.svg")))
-        flask.set_pixel_size(36)
+        flask.set_pixel_size(18)
+        flask.set_margin_start(8)
         notice.append(flask)
-        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
-                         hexpand=True, valign=Gtk.Align.CENTER)
         title = localized(Gtk.Label,
             label=m.PLATFORM_EXPERIMENTAL_COMPATIBILITY % {"platform": self._platform.name},
             xalign=0, wrap=True, css_classes=["platform-notice-title"],
         )
         set_automation_id(title, "parent-platform-notice-title")
-        labels.append(title)
-        labels.append(localized(Gtk.Label,
-            label=m.THIS_DISTRO_VERSION_IS_NOT_OFFICIALLY_SUPPORTED,
-            xalign=0, wrap=True, css_classes=["platform-notice-subtitle"],
+        notice.append(title)
+        notice.append(Gtk.Label(
+            label="·", accessible_role=Gtk.AccessibleRole.PRESENTATION,
+            css_classes=["platform-notice-subtitle"],
         ))
-        notice.append(labels)
+        notice.append(localized(Gtk.Label,
+            label=m.NOT_OFFICIALLY_SUPPORTED_TESTING_EARLY_FEEDBACK,
+            xalign=0, wrap=True, hexpand=True, css_classes=["platform-notice-subtitle"],
+        ))
         info = localized(Gtk.Button,
             icon_name=INFO_ICON, tooltip_text=m.SUPPORTED_PLATFORMS,
             valign=Gtk.Align.CENTER, css_classes=["flat", "info-popover-toggle"],
@@ -2177,8 +2138,9 @@ class ParentWindow(Adw.ApplicationWindow):
         self._load_policy_warnings()
         selected = self._account.get_selected()
         child_name = self._users[selected][1].split(maxsplit=1)[0]
-        set_text(self._revoke_description, 'label', m.REVOKES_ONE_TIME_SCREEN_TIME_AND_APP_ACCESS_GRANTS_GRANTED_TO_CH % {'child_name': child_name}
-        )
+        set_text(self._revoke, 'tooltip-text',
+                 m.REVOKES_ONE_TIME_SCREEN_TIME_AND_APP_ACCESS_GRANTS_GRANTED_TO_CH
+                 % {'child_name': child_name})
         set_text(self._access_status_explanation, 'label',
                  m.SOFT_BLOCKED_ACCESS_EXPLANATION % {'child_name': child_name})
         self._loading = True

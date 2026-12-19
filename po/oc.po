@@ -538,14 +538,6 @@ msgstr "Tampar l'avís que cal un administrador."
 msgid "(None)"
 msgstr "(Cap)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Revocar l'autorizacion ponctuala"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Revocar"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minutas"
@@ -1969,9 +1961,6 @@ msgstr "Acordar l’accès a %(target)s\npendent %(duration)s\n\n✗ Pas cap de 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Las aplicacions que se pòdon desblocar temporàriament demòran autorizadas pendent lo temps restant : %(duration)s."
 
-msgid "App limit status:"
-msgstr "Estat de las limitacions d’aplicacions :"
-
 msgid "App Limit Status"
 msgstr "Estat de las limitacions d’aplicacions"
 
@@ -2003,8 +1992,9 @@ msgstr "Ta session serà tampada e ton temporizador serà mes en pausa. Tot çò
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Compatibilitat experimentala"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Aquesta version de la distribucion es pas oficialament presa en carga. L’aplicacion es disponibla per de tèsts e de primièrs retorns."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Pas oficialament pres en carga (tèsts/primièrs retorns)."
 
 msgid "Supported platforms"
 msgstr "Plataformas presas en carga"

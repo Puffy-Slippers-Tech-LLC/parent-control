@@ -538,14 +538,6 @@ msgstr "Tanca l'avís que cal un administrador."
 msgid "(None)"
 msgstr "(Cap)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Revoca el permís puntual"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Revoca"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minuts"
@@ -1969,9 +1961,6 @@ msgstr "Concedir accés a %(target)s\ndurant %(duration)s\n\n✗ Sense temps add
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Les aplicacions que es poden desbloquejar temporalment continuen permeses durant el temps restant: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Estat dels límits d’aplicacions:"
-
 msgid "App Limit Status"
 msgstr "Estat dels límits d’aplicacions"
 
@@ -2003,8 +1992,9 @@ msgstr "Es tancarà la teva sessió i el temporitzador es posarà en pausa. Perd
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Compatibilitat experimental"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Aquesta versió de la distribució no és compatible oficialment. L’aplicació està disponible per fer proves i donar comentaris inicials."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "No és compatible oficialment (proves/comentaris inicials)."
 
 msgid "Supported platforms"
 msgstr "Plataformes compatibles"

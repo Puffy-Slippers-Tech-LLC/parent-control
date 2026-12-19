@@ -538,14 +538,6 @@ msgstr "关闭需要管理员权限的提示。"
 msgid "(None)"
 msgstr "（无）"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "撤销临时授权"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "撤销"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "分钟"
@@ -1961,9 +1953,6 @@ msgstr "允许 %(target)s 访问\n时长为 %(duration)s\n\n✗ 不为可临时�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "可临时解除封锁的应用在剩余的 %(duration)s 内仍可使用。"
 
-msgid "App limit status:"
-msgstr "应用限制状态："
-
 msgid "App Limit Status"
 msgstr "应用限制状态"
 
@@ -1995,8 +1984,9 @@ msgstr "你将被注销，计时器也会暂停。未保存的内容都会丢失
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — 实验性兼容"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "此发行版版本未获得官方支持。本应用可用于测试和提供早期反馈。"
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "未获得官方支持（用于测试和早期反馈）。"
 
 msgid "Supported platforms"
 msgstr "支持的平台"

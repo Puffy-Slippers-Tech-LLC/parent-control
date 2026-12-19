@@ -538,14 +538,6 @@ msgstr "أغلق إشعار اشتراط صلاحيات المسؤول."
 msgid "(None)"
 msgstr "(لا شيء)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "إلغاء المنحة لمرة واحدة"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "إلغاء المنحة"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "دقائق"
@@ -1993,9 +1985,6 @@ msgstr "منح %(target)s حق الوصول\nلمدة %(duration)s\n\n✗ لا �
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "تبقى التطبيقات المحظورة القابلة للسماح المؤقت مسموحًا بها طوال الوقت المتبقي: %(duration)s."
 
-msgid "App limit status:"
-msgstr "حالة قيود التطبيقات:"
-
 msgid "App Limit Status"
 msgstr "حالة قيود التطبيقات"
 
@@ -2027,8 +2016,9 @@ msgstr "سيتم تسجيل خروجك وسيتوقف مؤقتك مؤقتًا. �
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — التوافق التجريبي"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "إصدار التوزيعة هذا غير مدعوم رسميًا. التطبيق متاح للاختبار ولجمع الملاحظات المبكرة."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "غير مدعوم رسميًا (للاختبار والملاحظات المبكرة)."
 
 msgid "Supported platforms"
 msgstr "المنصات المدعومة"

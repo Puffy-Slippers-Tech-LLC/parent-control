@@ -538,14 +538,6 @@ msgstr "Sulje ilmoitus ylläpito-oikeuksien tarpeesta."
 msgid "(None)"
 msgstr "(Ei mitään)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Peru kertaluonteinen lupa"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Peru lupa"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minuuttia"
@@ -1969,9 +1961,6 @@ msgstr "Myönnä tilille %(target)s käyttöoikeus\najaksi %(duration)s\n\n✗ E
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Ehdollisesti estetyt sovellukset pysyvät sallittuina jäljellä olevan ajan: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Sovellusrajoitusten tila:"
-
 msgid "App Limit Status"
 msgstr "Sovellusrajoitusten tila"
 
@@ -2003,8 +1992,9 @@ msgstr "Sinut kirjataan ulos, ja ajastimesi pysähtyy. Kaikki tallentamaton työ
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Kokeellinen yhteensopivuus"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Tätä jakeluversiota ei tueta virallisesti. Sovellus on saatavilla testausta ja varhaista palautetta varten."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Ei tueta virallisesti (testaus / varhainen palaute)."
 
 msgid "Supported platforms"
 msgstr "Tuetut alustat"

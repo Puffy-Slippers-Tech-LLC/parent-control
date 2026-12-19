@@ -538,14 +538,6 @@ msgstr "A rendszergazdai jogosultságot kérő értesítés bezárása."
 msgid "(None)"
 msgstr "(Nincs)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Egyszeri engedély visszavonása"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Visszavonás"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "perc"
@@ -1969,9 +1961,6 @@ msgstr "Hozzáférés engedélyezése %(target)s számára\n%(duration)s időtar
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "A feltételesen tiltott alkalmazások a hátralévő időben engedélyezve maradnak: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Alkalmazáskorlátok állapota:"
-
 msgid "App Limit Status"
 msgstr "Alkalmazáskorlátok állapota"
 
@@ -2003,8 +1992,9 @@ msgstr "A rendszer kijelentkeztet, és az időzítőd megáll. Minden el nem men
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Kísérleti kompatibilitás"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Ez a disztribúcióverzió hivatalosan nem támogatott. Az alkalmazás tesztelésre és korai visszajelzésre érhető el."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Hivatalosan nem támogatott (tesztelés/korai visszajelzés)."
 
 msgid "Supported platforms"
 msgstr "Támogatott platformok"

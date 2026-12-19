@@ -538,14 +538,6 @@ msgstr "اعلان نیاز به مدیر را ببندید."
 msgid "(None)"
 msgstr "(هیچ‌کدام)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "لغو مجوز یک‌باره"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "لغو مجوز"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "دقیقه"
@@ -1969,9 +1961,6 @@ msgstr "اعطای دسترسی به %(target)s\nبه مدت %(duration)s\n\n✗
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "برنامه‌های مسدودِ قابل اجازهٔ موقت در زمان باقی‌مانده مجاز می‌مانند: %(duration)s."
 
-msgid "App limit status:"
-msgstr "وضعیت محدودیت برنامه‌ها:"
-
 msgid "App Limit Status"
 msgstr "وضعیت محدودیت برنامه‌ها"
 
@@ -2003,8 +1992,9 @@ msgstr "از حساب خارج می‌شوی و زمان‌سنجت مکث می�
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — سازگاری آزمایشی"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "این نسخه از توزیع به‌طور رسمی پشتیبانی نمی‌شود. برنامه برای آزمایش و ارائهٔ بازخورد اولیه در دسترس است."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "به‌طور رسمی پشتیبانی نمی‌شود (آزمایش/بازخورد اولیه)."
 
 msgid "Supported platforms"
 msgstr "سکوهای پشتیبانی‌شده"

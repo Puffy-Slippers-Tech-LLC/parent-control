@@ -538,14 +538,6 @@ msgstr "Zavře oznámení o požadavku na správce."
 msgid "(None)"
 msgstr "(Žádné)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Odvolat jednorázové povolení"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Odvolat"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minuty"
@@ -1975,9 +1967,6 @@ msgstr "Udělit přístup účtu %(target)s\nna %(duration)s\n\n✗ Podmíněně
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Podmíněně blokované aplikace zůstávají povolené po zbývající čas: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Stav omezení aplikací:"
-
 msgid "App Limit Status"
 msgstr "Stav omezení aplikací"
 
@@ -2009,8 +1998,9 @@ msgstr "Budeš odhlášen a časovač se pozastaví. Vše, co nemáš uložené,
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Experimentální kompatibilita"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Tato verze distribuce není oficiálně podporována. Aplikace je k dispozici pro testování a první zpětnou vazbu."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Není oficiálně podporováno (testování / první zpětná vazba)."
 
 msgid "Supported platforms"
 msgstr "Podporované platformy"

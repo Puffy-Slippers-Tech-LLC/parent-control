@@ -538,14 +538,6 @@ msgstr "Chiudi l’avviso sui privilegi di amministratore."
 msgid "(None)"
 msgstr "(Nessuno)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Revoca il permesso temporaneo"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Revoca"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minuti"
@@ -1967,9 +1959,6 @@ msgstr "Concedere l’accesso a %(target)s\nper %(duration)s\n\n✗ Nessun tempo
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Le app sbloccabili temporaneamente restano consentite per il tempo rimanente: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Stato dei limiti delle app:"
-
 msgid "App Limit Status"
 msgstr "Stato dei limiti delle app"
 
@@ -2001,8 +1990,9 @@ msgstr "La tua sessione verrà chiusa e il timer verrà messo in pausa. Tutto ci
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Compatibilità sperimentale"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Questa versione della distribuzione non è supportata ufficialmente. L’app è disponibile per test e primi riscontri."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Non supportata ufficialmente (test/primi riscontri)."
 
 msgid "Supported platforms"
 msgstr "Piattaforme supportate"

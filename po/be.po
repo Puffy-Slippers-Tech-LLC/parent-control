@@ -538,14 +538,6 @@ msgstr "Закрыйце паведамленне пра неабходнасц�
 msgid "(None)"
 msgstr "(Няма)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Адклікаць аднаразовы дазвол"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Адклікаць"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "хвіліны"
@@ -1975,9 +1967,6 @@ msgstr "Даць доступ %(target)s\nна %(duration)s\n\n✗ Прагра�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Праграмы з магчымасцю часовага разблакіравання застаюцца дазволенымі на астатні час: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Стан абмежаванняў праграм:"
-
 msgid "App Limit Status"
 msgstr "Стан абмежаванняў праграм"
 
@@ -2009,8 +1998,9 @@ msgstr "Вы выйдзеце з сістэмы, і таймер прыпыні�
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Эксперыментальная сумяшчальнасць"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Гэтая версія дыстрыбутыва афіцыйна не падтрымліваецца. Праграма даступная для тэставання і ранніх водгукаў."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Афіцыйна не падтрымліваецца (тэставанне і раннія водгукі)."
 
 msgid "Supported platforms"
 msgstr "Падтрымліваемыя платформы"

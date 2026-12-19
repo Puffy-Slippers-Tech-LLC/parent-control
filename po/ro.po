@@ -538,14 +538,6 @@ msgstr "Închide notificarea privind necesitatea unui administrator."
 msgid "(None)"
 msgstr "(Niciuna)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Revocă permisiunea unică"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Revocă"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minute"
@@ -1975,9 +1967,6 @@ msgstr "Acordați acces pentru %(target)s\npentru %(duration)s\n\n✗ Fără tim
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Aplicațiile blocate condiționat rămân permise pentru timpul rămas: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Starea limitelor aplicațiilor:"
-
 msgid "App Limit Status"
 msgstr "Starea limitelor aplicațiilor"
 
@@ -2009,8 +1998,9 @@ msgstr "Vei fi deconectat, iar cronometrul tău va fi pus pe pauză. Tot ce nu a
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Compatibilitate experimentală"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Această versiune a distribuției nu este acceptată oficial. Aplicația este disponibilă pentru testare și feedback timpuriu."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Nu este acceptat oficial (testare/feedback timpuriu)."
 
 msgid "Supported platforms"
 msgstr "Platforme acceptate"

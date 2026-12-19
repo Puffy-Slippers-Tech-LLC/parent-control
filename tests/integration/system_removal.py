@@ -2792,7 +2792,8 @@ def retained_desktops(enter, state):
     """Sign the child and parent into Plasma and leave both locked behind the greeter.
 
     The child first answers its native lock screen once, brought forward by the
-    parent's sign-out. Parent then names Kubuntu as experimental. Runs before
+    parent's sign-out. Parent's platform notice then follows the installed
+    support map: experimental Kubuntu, or none once supported. Runs before
     the saved balance exists, since the child's sign-in or unlock would start it.
     """
     from system_entry_retry import desktop_session

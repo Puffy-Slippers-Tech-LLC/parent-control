@@ -8,7 +8,7 @@ verify a sign-in. The distribution determines how to install the hooks.
 
 | Target | Sign-in and desktop | Package | Status |
 | --- | --- | --- | --- |
-| [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | Working, unreleased |
+| [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | [Qualified](#kubuntu-qualification-result) on x86_64; not yet marked officially supported |
 | [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | Proposed |
 
 Today the [Fedora Workstation RPM](../Fedora-Packaging.md) supports GDM
@@ -811,13 +811,15 @@ SDDM settings, theme and `pam-auth-update` profiles belong only in the DEB.
 
 ### Kubuntu 26.04 LTS
 
-The following describes the working DEB. The proposed
+The following describes the qualified DEB. The proposed
 [station route](#shared-station-routing) and [activation sequence](#shared-plasma-installation)
 replace the locked-password and launcher arrangement together.
 
 Kubuntu already maps to the Ubuntu 26.04 DEB build. One DEB serves both
-desktops. Kubuntu has its own `official_support` flag. Stock Kubuntu reports
-`ID=ubuntu`, so the [Parent App's experimental notice](../../common/oh_no_parent_control_ui/platform_support.py)
+desktops. Kubuntu has its own `official_support` flag in the
+[environment registry](../../config/environment.json). It stays off until the
+owner enables it, so the Parent App still shows its experimental notice.
+Stock Kubuntu reports `ID=ubuntu`, so the [Parent App's experimental notice](../../common/oh_no_parent_control_ui/platform_support.py)
 treats Ubuntu with SDDM as its default login manager as Kubuntu.
 Stock SDDM and Plasma satisfy `gdm3 | sddm` and
 `gnome-shell | plasma-session-wayland`. Reminders need Plasma's layer-shell QML
@@ -1141,6 +1143,28 @@ On Kubuntu, check that existing and new accounts keep the default theme
 or their explicit selection. SDDM must show its greeter after automatic
 refusal and accept normal password sign-in. Check GDM's different response
 on Ubuntu.
+
+### Kubuntu qualification result
+
+Kubuntu 26.04 LTS x86_64 with SDDM and Plasma Wayland passed these checks on
+clean installed systems. Admission, unlock and return, expiry and recovery,
+the station, the panel, package lifecycle and limits without the widget
+passed with the shared Ubuntu DEB. The [scenario catalogue](../../tests/e2e/scenarios.json)
+lists the Kubuntu cases and their requirements. The
+[requirement manifest](../../tests/requirements.json) names their test files,
+including installed system checks 325–332. Shared-code changes select them from there.
+
+The qualification has these limits:
+
+- The stock SDDM greeter may show only **Login Failed** at zero time, as
+  [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement)
+  allows. The Plasma lock screen shows the time-limit explanation.
+- GDM automatic sign-in was checked for refusal only.
+- Upgrades do not apply, because this is the first Kubuntu release.
+- Package lifecycle checks once recorded an unexplained broker fault that did
+  not recur.
+- The greeter runs on X11. The child's desktop and the station stay on Wayland.
+- Only x86_64 was qualified. Kubuntu 26.10 is not qualified.
 
 ### Fedora KDE qualification
 

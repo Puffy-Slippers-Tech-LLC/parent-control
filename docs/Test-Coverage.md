@@ -262,7 +262,7 @@ Variant: installation: clean
 
 - On a supported computer without the app, use the shared guarded SSH administrator helper to install the verified supplied release with the documented package command. Read the actual completion and reboot notice.
 - Restart using the shared LIFE02 system command. At sign-in, check that personal accounts remain available and the Oh No! Parent Control request station is offered.
-- Sign in as the parent, open Oh No! Parent Control, select a child and read fresh Screen Limits and App Limits settings. Switch User, enter the request station, read its form, and Cancel back to sign-in.
+- Sign in as the parent, open Oh No! Parent Control, read its platform notice, select a child and read fresh Screen Limits and App Limits settings. Switch User, enter the request station, read its form, and Cancel back to sign-in.
 
 ### Scenario 3
 

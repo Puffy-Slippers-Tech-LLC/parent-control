@@ -270,7 +270,7 @@ PLASMA_STEPS = {
     'launcher': {'launcher-ready': 'ui:plasma-launcher-ready', 'launcher-search': 'ui:plasma-launcher-search',
                  'launcher-result': 'ui:plasma-launcher-result', 'parent-notice': 'ui:restart-parent-read',
                  'parent-close': 'ui:restart-parent-close', 'parent-closed': 'ui:restart-parent-closed'},
-    # Parent signs in and opens Parent, which names Kubuntu as experimental.
+    # Parent signs in and opens Parent, whose platform notice follows the installed support map.
     'parent-notice': {**sddm_sign_in('parent'), 'parent-desktop': 'system:parent-plasma-desktop',
                       'parent-command': 'ui:plasma-parent-command-launch', 'parent-window': 'ui:parent-window',
                       'parent-platform': 'ui:parent-platform-notice'},

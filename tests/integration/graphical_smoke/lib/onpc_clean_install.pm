@@ -23,6 +23,7 @@ sub run {
     my $desktop = onpc_gdm::sign_in_challenge($journey, 'after-reboot',
         'reboot-installed-greeter', 'reboot-parent-focused', 'reboot-desktop');
     onpc_parent::launch($journey, $desktop, 'management', 'reboot-desktop');
+    $journey->seen('parent-platform');
     my $selected = onpc_parent::select_child($journey, 'child',
         $journey->seen('child-picker-opened'), 'child-picker-opened',
         'child-choice-highlighted', 'parent-selected');

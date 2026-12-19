@@ -1000,7 +1000,7 @@ Bindings: installation = clean.
 
 1. V(parent,fresh) → LIFE04(install) → FILE06(notice).
 2. LIFE02 → GDM01 → UI13(personal accounts, station).
-3. P0 → PARENT03(defaults) → PARENT04(App Limits) → UI13(unblocked rows) → DESK03 → REQUEST01 → REQUEST03 → REQUEST12(cancel).
+3. P0 → platform notice (`AccessibleUI.parent_platform_notice`: experimental unless the installed support map marks this family supported, otherwise absent) → PARENT03(defaults) → PARENT04(App Limits) → UI13(unblocked rows) → DESK03 → REQUEST01 → REQUEST03 → REQUEST12(cancel).
 
 ### E2E-003
 

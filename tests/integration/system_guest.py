@@ -1148,7 +1148,7 @@ def verify_pam():
         runtime = list(re.finditer(
             r'^account\s+required\s+pam_oh_no_parent_control\.so\s*$', account_stack, re.M))
         malcontent = list(re.finditer(
-            r'^account\s+required\s+pam_malcontent\.so(?:\s+[^\n]*)?$', account_stack, re.M))
+            r'^account\s+requisite\s+pam_malcontent\.so(?:\s+[^\n]*)?$', account_stack, re.M))
         require(len(runtime) == 1 and len(malcontent) == 1 and
                 malcontent[0].start() < runtime[0].start(), 'pam-runtime-cap')
         require('oh-no-parent-control-clear-session-runtime-max' not in contents[session],

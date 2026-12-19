@@ -8,7 +8,8 @@ import stat
 import subprocess
 import time
 
-from distro_pam import LOCKER_SERVICES, LOGIN_CHECK, TIME_CHECK, logical_lines, run, sddm_installed
+from distro_pam import (CHECK_MODULE, LOCKER_SERVICES, LOGIN_CHECK, TIME_CHECK, check_autologin_tail,
+                        logical_lines, reaches, run, sddm_installed, time_policy, verify_session)
 from lifecycle_migration import GROUP, STATE_DIRECTORY, erase, read, write
 
 
@@ -33,8 +34,6 @@ FENCE = RUNTIME / 'sddm-session-ready'
 PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
 ENV_SCRIPTS = ('00-oh-no-parent-control.sh', 'zz-oh-no-parent-control.sh')
 TMPFILES = '/usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf'
-CHECK_MODULE = 'pam_oh_no_parent_control.so'
-SDDM_SESSION_TEST = 'session [success=1 default=ignore] pam_succeed_if.so quiet service != sddm'
 GREETER_SESSION_TEST = 'session [success=1 default=ignore] pam_succeed_if.so quiet service != sddm-greeter'
 COMMON_STACKS = {'common-auth': 'auth', 'common-account': 'account', 'common-session': 'session',
                  'common-session-noninteractive': 'session', 'common-password': 'password'}
@@ -82,30 +81,51 @@ def pam_entries(name, kind):
     entries = []
     for line in logical_lines(read(PAM / name)[1].decode()):
         field, _, rest = line.partition(' ')
+        # @include imports every management type. Check each common file's
+        # contents before relying on its name to classify service includes.
+        if name in COMMON_STACKS and field.removeprefix('-') != COMMON_STACKS[name]:
+            raise ValueError(f'unexpected PAM rule in {name}')
         if field in (kind, '-' + kind) or (field == '@include' and COMMON_STACKS.get(rest, kind) == kind):
             entries.append(line)
     return entries
 
 
-def reaches(entries, target, *, native_expiry=False, exempt=None):
-    """Reject a native early success or a jump across an owned boundary."""
-    index = entries.index(target)
-    for position, entry in enumerate(entries[:index]):
-        if entry == exempt and position == index - 1:
-            continue
-        if native_expiry and entry.endswith(' pam_unix.so'):
-            entry = entry.replace('new_authtok_reqd=done', '')
-        if (entry.startswith('@include ') or re.search(r'\b(?:include|sufficient|reset)\b|=done\b', entry) or
-                any(position + int(skip) >= index for skip in re.findall(r'=(\d+)\b', entry))):
-            raise ValueError('effective SDDM PAM stack can skip the product check')
-    return index
+def verify_account(account):
+    # A required failure can be remembered until after retained entry. Verify
+    # the native decision as a unit, including the Unix success jump over deny.
+    primary = [f'account requisite {CHECK_MODULE} reset',
+               'account [success=1 new_authtok_reqd=done default=ignore] pam_unix.so',
+               'account requisite pam_deny.so',
+               'account required pam_permit.so']
+    if account[:len(primary)] != primary:
+        raise ValueError('unverified native SDDM account policy')
+    # pam-auth-update can order the two equal-priority profiles either way.
+    station = f'account required {CHECK_MODULE} kiosk'
+    policy = time_policy('ubuntu')['account']
+    additional = account[len(primary):]
+    if additional[:len(policy) + 1] not in ([station, *policy], [*policy, station]):
+        raise ValueError('unverified SDDM account checks')
+    # Even optional and sufficient modules can request password renewal.
+    # The native local-user shortcut only tests local account membership.
+    if additional[len(policy) + 1:] not in ([], ['account sufficient pam_localuser.so']):
+        raise ValueError('unverified native denial after the SDDM account decision')
 
 
 def verify_pam():
     try:
+        session = pam_entries('common-session', 'session')
+        systemd = verify_session(session, registration=True)
+        verify_session(pam_entries('common-session-noninteractive', 'session'))
         for service in ('sddm', 'sddm-autologin', 'sddm-greeter'):
-            reaches(pam_entries(service, 'account'), '@include common-account')
-            reaches(pam_entries(service, 'session'), '@include common-session')
+            account = pam_entries(service, 'account')
+            boundary = reaches(account, '@include common-account')
+            if service == 'sddm' and (boundary or len(account) != 1):
+                raise ValueError('SDDM account validation must use only common-account')
+            if service == 'sddm-autologin':
+                check_autologin_tail(account[boundary + 1:], service)
+            outer = pam_entries(service, 'session')
+            boundary = reaches(outer, '@include common-session')
+            verify_session(outer[:boundary] + session + outer[boundary + 1:])
         reaches(pam_entries('sddm', 'auth'), '@include common-auth')
         reaches(pam_entries('sddm', 'password'), '@include common-password')
 
@@ -114,30 +134,20 @@ def verify_pam():
                                rf'{re.escape(CHECK_MODULE)} sddm-station', auth[0])
         if station is None or auth[int(station[1]) + 1] != 'auth required pam_permit.so':
             raise ValueError('SDDM station authentication is not the first common PAM check')
-        account = pam_entries('common-account', 'account')
-        reaches(account, 'account required ' + CHECK_MODULE + ' kiosk', native_expiry=True)
-        reaches(account, 'account [success=6 default=ignore] ' + CHECK_MODULE + ' locker-inner',
-                native_expiry=True)
+        verify_account(pam_entries('common-account', 'account'))
 
-        session = pam_entries('common-session', 'session')
-        systemd, = [i for i, row in enumerate(session) if ' pam_systemd.so' in row]
-        desktop = reaches(session, 'session requisite ' + CHECK_MODULE + ' desktop', exempt=SDDM_SESSION_TEST)
-        kiosk = reaches(session, 'session required ' + CHECK_MODULE + ' kiosk')
-        if (desktop == 0 or session[desktop - 1] != SDDM_SESSION_TEST or
-                not max(desktop, kiosk) < systemd or
-                any(' pam_env.so' in row for row in session[:max(desktop, kiosk)])):
-            raise ValueError('SDDM desktop and station checks must precede PAM session registration')
         observation = f'session optional pam_exec.so quiet quiet_log type=open_session {TIME_CHECK} --observe-greeter'
         observer = reaches(session, observation, exempt=GREETER_SESSION_TEST)
         if not systemd < observer or session[observer - 1] != GREETER_SESSION_TEST:
             raise ValueError('SDDM greeter observation must follow PAM session registration')
 
         password = pam_entries('common-password', 'password')
-        renewal = password.index('password requisite ' + CHECK_MODULE + ' renew')
-        if password[renewal - 3:renewal] != [
-                'password [success=3 default=ignore] pam_succeed_if.so quiet service != sddm',
-                'password [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control',
-                'password [success=1 default=ignore] pam_succeed_if.so quiet user ingroup sudo']:
+        renewal = ['password [success=3 default=ignore] pam_succeed_if.so quiet service != sddm',
+                   'password [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control',
+                   'password [success=1 default=ignore] pam_succeed_if.so quiet user ingroup sudo',
+                   f'password requisite {CHECK_MODULE} renew']
+        start = reaches(password, renewal[0])
+        if password[start:start + len(renewal)] != renewal:
             raise ValueError('SDDM password renewal checks are out of order')
     except (IndexError, ValueError) as error:
         raise ValueError(f'SDDM PAM integration could not be verified: {error}') from error
@@ -200,9 +210,8 @@ def native_rules(service):
 
 
 def locker_integrations(*, refresh=False):
-    # Wrap every lock-screen service, shipped or not. An unwrapped service
-    # would reach only common-auth, which leaves the time check to an
-    # account step that KScreenLocker never runs.
+    # An unwrapped service reaching common-auth refuses limited unlock.
+    # Wrap every factor so it can complete the protected conversation.
     services = LOCKER_SERVICES
     if refresh:
         # A dpkg trigger never enrolls a desktop or touches the SDDM setup.

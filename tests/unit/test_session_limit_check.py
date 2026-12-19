@@ -1,5 +1,7 @@
+import errno
 import os
 import re
+import signal
 import stat
 import unittest
 from dataclasses import replace
@@ -534,6 +536,12 @@ def plasma_entry(monkeypatch, gdm, wayland_entries):
         monkeypatch.setenv("DESKTOP_SESSION", selection)
         monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
         monkeypatch.setenv("ONPC_PAM_UID", "1002")
+        gdm.pam_parent = mock.Mock(return_value=2345)
+        gdm.prctl = mock.Mock(return_value=0)
+        monkeypatch.setenv("ONPC_PAM_PID", "2345")
+        monkeypatch.setattr(session_limit_check.os, "getppid", gdm.pam_parent)
+        monkeypatch.setattr(session_limit_check, "CDLL", lambda *_args, **_kwargs:
+                            SimpleNamespace(prctl=gdm.prctl))
         gdm.sign_in = lambda step: gdm.outcome(step=step, service=service)
         return gdm
 
@@ -580,6 +588,34 @@ def test_plasma_fresh_account_checks_time_and_only_a_verified_entry_starts_saved
     assert entry.verify_fresh.call_args_list == [mock.call(entry.connection, 1002, "child", service)] * 2
     entry.verify_command.assert_called_once_with(manager, entry.selection, entry.command)
     assert entry.helper_attempt.call_args_list == [mock.call(manager, "child")] * 2
+    assert entry.prctl.call_args_list == [
+        mock.call(session_limit_check.PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0),
+    ] * 2
+
+
+@pytest.mark.parametrize("caller", ["missing", "reparented", "exits-during-setup", "cannot-arm"])
+def test_plasma_refuses_caller_loss_before_connecting_to_the_broker(plasmalogin, monkeypatch, journal, caller):
+    if caller == "missing":
+        monkeypatch.delenv("ONPC_PAM_PID")
+    elif caller == "reparented":
+        # A live subreaper is also a different process from the PAM caller.
+        plasmalogin.pam_parent.return_value = 42
+    elif caller == "exits-during-setup":
+        plasmalogin.pam_parent.side_effect = [2345, 1]
+    else:
+        plasmalogin.prctl.return_value = -1
+        monkeypatch.setattr(session_limit_check, "get_errno", lambda: errno.EPERM)
+    bus = mock.Mock(return_value=plasmalogin.connection)
+    monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", bus)
+    assert plasmalogin.sign_in(ENTER) == "ERROR"
+    assert plasmalogin.prctl.call_count == int(caller in {"exits-during-setup", "cannot-arm"})
+    plasmalogin.helper_attempt.assert_not_called()
+    bus.assert_not_called()
+    cause, outcome = (call.args[1] for call in journal.call_args_list)
+    error_type = "PermissionError" if caller == "cannot-arm" else "ValueError"
+    assert re.fullmatch(rf"onpc\.session-limit check service=plasmalogin error={error_type} "
+                        r"category=other line=[1-9][0-9]*", cause)
+    assert outcome == "onpc.session-limit entry outcome=denied-check-error service=plasmalogin target=[Child user]"
 
 
 @pytest.mark.parametrize("step,replacement_uid", [(ACCOUNT, 1003), (ENTER, 1003), (ENTER, 0)])
@@ -721,7 +757,7 @@ def test_plasma_refuses_fresh_entry_if_the_greeter_evidence_changes_before_openi
     assert plasmalogin.calls == ["GetTimeStatus"]
 
 
-def test_first_greeter_after_boot_may_start_the_broker(monkeypatch, tmp_path, plasmalogin_hooks):
+def test_first_greeter_after_boot_may_start_the_broker(monkeypatch, tmp_path, plasmalogin_hooks, journal):
     """Nothing else asks for the on-demand broker before the first greeter."""
     (tmp_path / "cmdline").write_bytes(
         b"plasmalogin-helper\0--socket\0/run/socket\0--id\0" +
@@ -733,9 +769,11 @@ def test_first_greeter_after_boot_may_start_the_broker(monkeypatch, tmp_path, pl
     connection.call_sync.return_value = GLib.Variant("(b)", (True,))
     monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", lambda *_args: connection)
     for name, value in {
-        "PAM_SERVICE": "plasmalogin-greeter", "PAM_TYPE": "open_session", "PAM_USER": "plasmalogin",
+        "PAM_SERVICE": "plasmalogin-greeter", "PAM_TYPE": "close_session", "PAM_USER": "plasmalogin",
     }.items():
         monkeypatch.setenv(name, value)
+    assert session_limit_check.main(["--observe-greeter"]) == 1  # Wrong PAM phase.
+    monkeypatch.setenv("PAM_TYPE", "open_session")
     assert session_limit_check.main(["--observe-greeter"]) == 1  # Hook marker missing.
     plasmalogin_hooks.touch()
     monkeypatch.setenv("PAM_USER", "sddm")
@@ -747,8 +785,18 @@ def test_first_greeter_after_boot_may_start_the_broker(monkeypatch, tmp_path, pl
     *call, flags, timeout, _cancellable = connection.call_sync.call_args.args
     assert (call[3], call[4].unpack()) == ("ObserveGreeter", ("plasmalogin-greeter", 4321))
     assert (flags, timeout) == (Gio.DBusCallFlags.NONE, 25_000)
-    connection.call_sync.side_effect = GLib.Error("the broker did not start")
+    connection.call_sync.side_effect = Gio.DBusError.new_for_dbus_error(
+        "org.freedesktop.DBus.Error.NoReply", "private-canary"
+    )
     assert session_limit_check.main(["--observe-greeter"]) == 1  # The greeter still starts.
+    *ignored, unavailable = (call.args[1] for call in journal.call_args_list)
+    assert ignored == [
+        "onpc.pam diagnostic stage=greeter-observation reason=unexpected-pam-type",
+        "onpc.pam diagnostic stage=greeter-observation reason=unconfirmed",
+        "onpc.pam diagnostic stage=greeter-observation reason=unconfirmed",
+    ]
+    assert re.fullmatch(r"onpc\.pam diagnostic stage=greeter-observation reason=check-error "
+                        r"error=[A-Za-z]+ category=no-reply line=[1-9][0-9]*", unavailable)
 
 
 def test_plasma_reads_only_the_paired_root_helper_attempt(monkeypatch, tmp_path):
@@ -810,7 +858,7 @@ def test_plasma_checks_the_effective_protected_wayland_entry(wayland_entries):
     ("--authenticate", AUTHENTICATE, "authentication"), ("--account", ACCOUNT, "account"),
     ("--enter", ENTER, "entry")])
 @pytest.mark.parametrize("outcome,status", [
-    ("ALLOWED", 0), ("DENIED", 1), ("ERROR", 2), ("UNPAIRED", 3), ("REFUSED", 5)])
+    ("ALLOWED", 0), ("DENIED", 6), ("ERROR", 2), ("UNPAIRED", 3), ("REFUSED", 5)])
 def test_helper_modes_return_and_log_the_policy_result(
         monkeypatch, journal, argument, step, label, outcome, status):
     monkeypatch.setenv("PAM_USER", "child")

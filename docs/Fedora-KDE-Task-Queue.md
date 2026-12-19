@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [x] | 001 | Check that children can return to their work on Fedora | Baseline | Native sign-in, retained input and session identity before product changes | Password return and typing passed on Fedora 44 and 45 |
 | [x] | 002 | Share the rules for entering a Plasma desktop | 001 | Manager identity, fresh entry and retained-session evidence | Shared entry and return checks passed on the host, and all four packages built |
-| [ ] | 003 | [Check the account before spending saved time](Fedora-KDE-Tasks/003.md) | 002 | Effective PAM ordering, renewal and cancellation | 2–4 h |
+| [x] | 003 | Check the account before spending saved time | 002 | Effective PAM ordering, renewal and cancellation | 1,002 host checks passed and all four packages built |
 | [ ] | 004 | [Share how the two packages set up Plasma](Fedora-KDE-Tasks/004.md) | 002, 003 | One installer for the desktop hooks, ownership and activation | 2–3 h |
 | [ ] | 005 | [Open only the request station from either Plasma sign-in screen](Fedora-KDE-Tasks/005.md) | 003, 004 | Verified Wayland selection, reserved account and SDDM switch to the gate | 2–4 h |
 | [ ] | 007 | [Keep the screen lock protected through Fedora updates](Fedora-KDE-Tasks/007.md) | 003, 004 | Native PAM ownership, replacement, retirement and retry | 2–4 h |

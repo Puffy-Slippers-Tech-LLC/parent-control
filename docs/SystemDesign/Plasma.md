@@ -291,12 +291,14 @@ full `Exec` with the helper's command, including the gate when present.
 Reject a basename match from another directory, a shadowed vendor path,
 a mismatched command or an ambiguous selection.
 
-**Planned PAM integration.** The [common session hook](../../data/pam-configs/oh-no-parent-control-kiosk-only)
-will run once as `requisite` before registration on both distributions.
-It checks limited desktop entry and the independent station identity.
-One decision avoids a second entry call on the same PAM handle. Keep the
-[time block](../../data/pam-configs/oh-no-parent-control-session-limits),
-including cap replacement and the worker's inner-handle exemption.
+**PAM integration.** Both distributions use one [common session hook](../../data/pam-configs/oh-no-parent-control-kiosk-only)
+with `requisite` control. It checks the station's identity independently
+of time policy. For limited Plasma entry, each account attempt clears
+the previous proof before native checks can stop the stack. A fresh
+sign-in consumes the new proof before calling the broker. The
+[time block](../../data/pam-configs/oh-no-parent-control-session-limits)
+stops on Malcontent failure, preserves the worker's inner-handle exemption
+and replaces the runtime cap on success.
 The [shared](../../packaging/distro_pam.py), [Ubuntu](../../packaging/ubuntu_plasma.py)
 and [Fedora](../../packaging/fedora_pam.py) verifiers check skip destinations
 and placement before `pam_systemd` and any session `pam_env`,
@@ -308,7 +310,9 @@ shared helper. Keep desktop policy in Python.
 
 **Time-limit explanation.** The [PAM module](../../tools/pam_oh_no_parent_control.c)
 uses `pam_info` on both normal Plasma services for confirmed
-exhaustion. Plasma Login Manager 6.8.4 [forwards the information](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L321-L344),
+exhaustion. The helper reserves a distinct result for this case so
+an interpreter startup failure cannot produce that explanation.
+Plasma Login Manager 6.8.4 [forwards the information](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L321-L344),
 then [reports account refusal as an authentication error](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L232-L243).
 The [greeter's failure handler](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Main.qml#L369-L390)
 overwrites that same message with **Login Failed**. On Fedora the child
@@ -327,8 +331,9 @@ wrapper and any saved copy. See [Kubuntu's dpkg handling](#kubuntu-2604-lts)
 and the proposed [Fedora RPM handling](#native-pam-updates).
 
 A service the system ships no rules for wraps PAM's `other` rules, which PAM
-would use for it anyway. An unwrapped service would reach only the common
-authentication hook, which leaves the time check to the account step.
+would use for it anyway. If an unwrapped locker reaches common authentication,
+that hook refuses limited or unverified accounts. It recognizes the root
+worker's inner attempt and leaves wrapped exemptions to the final check.
 Keep early successes inside the native PAM substack. Administrators, the
 station and confirmed unrestricted accounts keep their native authentication.
 Check the exemption again before returning success. A change during a prompt
@@ -935,27 +940,30 @@ shutdown, removal preflight, abort and retry.
 
 #### Fedora account ordering
 
-The RPM currently [prepends its block](../../packaging/fedora_pam.py) to
-the selected profile. On both guests `plasmalogin` runs `pam_nologin` then
+The [Fedora PAM helper](../../packaging/fedora_pam.py) can prepare the
+Plasma rules and render the two service adapters for verification. The
+current RPM still selects the ordinary profile without publishing either
+adapter or the manager hook. On both guests `plasmalogin` runs `pam_nologin` then
 includes `password-auth`, whose native account rule is `required pam_unix.so`.
 A `required` failure can be remembered while PAM keeps executing. Simply
 adding a pairing could start saved time on a retained desktop before an
 expired account is refused. Moving the call below a `required` line alone
 has the same problem. [Linux-PAM control flow](https://github.com/linux-pam/linux-pam/blob/master/libpam/pam_dispatch.c#L200-L274)
 
-For the normal Fedora Plasma service, make native account success a
-prerequisite to the managed account decision.
+The prepared normal service requires native account success before
+the managed account decision.
 
 * Use an owned `/etc/pam.d/plasmalogin` adapter for the verified vendor
   service. Delegate authentication and session to the vendor file by
   absolute path. In the account section make `pam_nologin` requisite and
   retain the `password-auth` include. Keep the vendor file intact.
-* In the owned authselect profile, guard the usual account block so
-  `plasmalogin` reaches it **once**, after native policy. On the observed
-  linear stack, only `pam_unix` success continues. Propagate every other
-  result immediately, including `PAM_NEW_AUTHTOK_REQD`. Keep existing
-  behavior for other services. Validate the effective rules and enabled
-  features on activation and native service updates. Never replace an
+* For `plasmalogin`, the owned authselect profile runs the observed
+  `pam_unix` rule before the shared account block. Only success continues.
+  Every other result returns immediately, including `PAM_NEW_AUTHTOK_REQD`.
+  A second service check skips the original Unix rule only on that route.
+  GDM and other services keep the original order. Check the service rules
+  before changing the profile and verify the effective rules and enabled
+  features after activation and on native service updates. Never replace an
   unfamiliar stack with a copy of the observed `local` rules.
 * [Plasma Login Manager accepts a successful password change directly](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamHandle.cpp#L65-L75).
   Run the vendor password rules as a substack so their early success
@@ -976,16 +984,17 @@ working GDM installation. Do not force authselect or enable `nullok`.
 
 Fedora runs `pam_selinux.so open` before the session include. A
 [domain transition can clear the parent-death signal](https://github.com/torvalds/linux/blob/v6.18/security/selinux/hooks.c#L2497-L2498).
-Pass the original PAM caller PID from before fork, rearm after exec and
-recheck the parent before any broker action. Verify cancellation across
-the actual domain transition. Keep the broker's live-caller and deadline
-checks.
+The native module passes the original PAM caller PID from before fork.
+The helper checks that PID before and after rearming the signal following
+exec, before any broker action. The broker also checks the live caller
+and deadline. Cancellation across the actual domain transition still
+requires installed verification.
 
 #### Native PAM updates
 
 Apply the [locker rules](#direct-plasma-unlock) to all five services.
-The native fallback `other` denies access on both Fedora guests. Set
-`LOCKER_ADMIN_GROUP` to `wheel` on Fedora and keep `sudo` on Ubuntu.
+The native fallback `other` denies access on both Fedora guests. The
+module checks `wheel` on Fedora and `sudo` on Ubuntu.
 
 Keep the existing old/new digest receipts. The RPM adapter reads file
 ownership, digest algorithm and digest from the installed RPM database
@@ -1007,6 +1016,13 @@ the common hook must refuse a limited account. The locker never runs the
 account phase itself. Preserve native access for confirmed exempt accounts
 and the verified inner worker. A trigger failure alone cannot prevent an
 unprotected unlock.
+
+The prepared Fedora profile runs the locker's native authentication in a
+PAM substack so an early success still reaches the exemption check after
+the prompt. It keeps the effective native rules inside the owned profile
+and verifies the jump past their originals after selection. Other services
+continue through the original rules. The dedicated wrapper still owns
+the final check when present.
 
 #### SELinux and the system bus
 

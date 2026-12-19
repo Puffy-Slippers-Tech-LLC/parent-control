@@ -62,13 +62,15 @@
 #endif
 #define ADMISSION_DATA "oh-no-parent-control.kiosk-admission"
 #define ACCOUNT_DATA "oh-no-parent-control.kiosk-account-checked"
-#define DESKTOP_DATA "oh-no-parent-control.desktop-checked"
 #define PLASMA_FRESH_DATA "oh-no-parent-control.plasma-fresh-account"
 #define SDDM_STATION_DATA "oh-no-parent-control.sddm-station"
 #define LOCKER_LOCAL_USER_DATA "oh-no-parent-control.locker-local-user"
 #define SDDM_SERVICE "sddm"
 #define PLASMA_LOGIN_SERVICE "plasmalogin"
 #define RUNTIME_MAX_DATA "systemd.runtime_max_sec"
+
+/* Internal result from the helper, before PAM account reconciliation ends. */
+enum { FRESH_ACCOUNT = _PAM_RETURN_VALUES };
 
 struct plasma_fresh_account {
     uid_t uid;
@@ -100,6 +102,14 @@ runtime_cap(pam_handle_t *pamh)
 {
     const void *runtime_max = NULL;
     return pam_get_data(pamh, RUNTIME_MAX_DATA, &runtime_max) == PAM_SUCCESS ? runtime_max : NULL;
+}
+
+static int
+pam_diagnostic(pam_handle_t *pamh, const char *stage, const char *reason, int code)
+{
+    pam_syslog(pamh, code == PAM_SUCCESS ? LOG_INFO : LOG_WARNING,
+               "onpc.pam diagnostic stage=%s reason=%s code=%d", stage, reason, code);
+    return code;
 }
 
 static int
@@ -244,12 +254,12 @@ static int
 kiosk_identity(pam_handle_t *pamh, const char **user, const char **service)
 {
     if (pam_get_user(pamh, user, NULL) != PAM_SUCCESS || *user == NULL || **user == '\0')
-        return PAM_USER_UNKNOWN;
+        return pam_diagnostic(pamh, "identity", "user-unavailable", PAM_USER_UNKNOWN);
     if (strcmp(*user, KIOSK_ACCOUNT_NAME) != 0)
         return PAM_IGNORE;
     if (pam_get_item(pamh, PAM_SERVICE, (const void **) service) != PAM_SUCCESS ||
         *service == NULL || **service == '\0')
-        return PAM_SERVICE_ERR;
+        return pam_diagnostic(pamh, "identity", "service-unavailable", PAM_SERVICE_ERR);
     /* The child-invoked login-shell route is qualified as su-l on both
      * targets. Unfamiliar graphical names still undergo account/lease checks. */
     if (strcmp(*service, "su-l") == 0)
@@ -335,12 +345,54 @@ release_account(pam_handle_t *pamh, void *data, int status)
     free(data);
 }
 
+static int
+clear_fresh_account(pam_handle_t *pamh)
+{
+    const void *account = NULL;
+    int result = pam_get_data(pamh, PLASMA_FRESH_DATA, &account);
+    if (result == PAM_NO_MODULE_DATA)
+        return PAM_SUCCESS;
+    if (result != PAM_SUCCESS)
+        return pam_diagnostic(pamh, "fresh-account", "read-failed", result);
+    if (account == NULL)
+        return result;
+    result = pam_set_data(pamh, PLASMA_FRESH_DATA, NULL, NULL);
+    return pam_diagnostic(pamh, "fresh-account",
+                          result == PAM_SUCCESS ? "proof-cleared" : "clear-failed", result);
+}
+
+static int
+remember_fresh_account(pam_handle_t *pamh, const char *user, const char *service, uid_t uid)
+{
+    struct plasma_fresh_account *account = malloc(sizeof(*account) + strlen(user) + 1);
+    if (account == NULL)
+        return pam_diagnostic(pamh, "fresh-account", "allocation-failed", PAM_BUF_ERR);
+    account->uid = uid;
+    account->service = service;
+    strcpy(account->username, user);
+    int result = pam_set_data(pamh, PLASMA_FRESH_DATA, account, release_account);
+    if (result != PAM_SUCCESS) {
+        free(account);
+        return pam_diagnostic(pamh, "fresh-account", "store-failed", result);
+    }
+    return result;
+}
+
 static struct sddm_station *
 sddm_station_data(pam_handle_t *pamh)
 {
     const void *data = NULL;
     return pam_get_data(pamh, SDDM_STATION_DATA, &data) == PAM_SUCCESS ?
         (struct sddm_station *) data : NULL;
+}
+
+static void
+clear_station_account(pam_handle_t *pamh, struct sddm_station *station)
+{
+    if (station != NULL && station->account_checked) {
+        station->account_checked = 0;
+        pam_diagnostic(pamh, "station-account", "proof-cleared", PAM_SUCCESS);
+    }
 }
 
 static int
@@ -409,17 +461,19 @@ open_sddm_station(pam_handle_t *pamh, const struct sddm_station *station,
 {
     const char *type = pam_getenv(pamh, "XDG_SESSION_TYPE");
     const char *class = pam_getenv(pamh, "XDG_SESSION_CLASS");
-    if (station == NULL || !station->account_checked || type == NULL || strcmp(type, "wayland") != 0 ||
-        class == NULL || strcmp(class, "user") != 0 ||
-        check_sddm_station(pamh, station, user, service, "--kiosk-session") != PAM_SUCCESS)
-        return PAM_SESSION_ERR;
+    if (station == NULL || !station->account_checked)
+        return pam_diagnostic(pamh, "station-session", "proof-missing", PAM_SESSION_ERR);
+    if (type == NULL || strcmp(type, "wayland") != 0 || class == NULL || strcmp(class, "user") != 0)
+        return pam_diagnostic(pamh, "station-session", "invalid-session-metadata", PAM_SESSION_ERR);
+    if (check_sddm_station(pamh, station, user, service, "--kiosk-session") != PAM_SUCCESS)
+        return pam_diagnostic(pamh, "station-session", "verification-failed", PAM_SESSION_ERR);
 
     /* SDDM passed the selected entry's metadata. Register and start the
      * actual station instead. This hook precedes pam_systemd. */
     if (pam_putenv(pamh, "DESKTOP_SESSION=oh-no-parent-control") != PAM_SUCCESS ||
         pam_putenv(pamh, "XDG_SESSION_DESKTOP=oh-no-parent-control") != PAM_SUCCESS ||
         pam_putenv(pamh, "XDG_CURRENT_DESKTOP=GNOME-Kiosk:GNOME") != PAM_SUCCESS)
-        return PAM_SESSION_ERR;
+        return pam_diagnostic(pamh, "station-session", "environment-failed", PAM_SESSION_ERR);
     return PAM_SUCCESS;
 }
 
@@ -439,13 +493,24 @@ explain_no_time(pam_handle_t *pamh, const char *username)
 }
 
 static int
+session_helper_failed(pam_handle_t *pamh, const char *operation, const char *reason,
+                      int code, int result)
+{
+    pam_diagnostic(pamh, "session-helper", reason, code);
+    if (operation != NULL)
+        pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=helper-failed");
+    return result;
+}
+
+static int
 run_session_limit_check(pam_handle_t *pamh, const char *username, const char *service,
                         const char *operation, const uid_t *expected_uid)
 {
     char *user_environment = NULL, *service_environment = NULL;
     char *desktop_environment = NULL, *type_environment = NULL;
     char uid_environment[sizeof("ONPC_PAM_UID=18446744073709551615")];
-    char *environment[7] = {NULL};
+    char pid_environment[sizeof("ONPC_PAM_PID=-2147483648")];
+    char *environment[8] = {NULL};
     char *arguments[] = {(char *) SESSION_LIMIT_CHECK_PATH, (char *) operation, NULL};
     const char *desktop = NULL, *type = NULL;
     const char *plasma = plasma_service(service);
@@ -461,11 +526,12 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
         asprintf(&service_environment, "PAM_SERVICE=%s", service) < 0 ||
         (desktop != NULL && asprintf(&desktop_environment, "DESKTOP_SESSION=%s", desktop) < 0) ||
         (type != NULL && asprintf(&type_environment, "XDG_SESSION_TYPE=%s", type) < 0)) {
+        int error = errno;
         free(user_environment);
         free(service_environment);
         free(desktop_environment);
         free(type_environment);
-        return PAM_BUF_ERR;
+        return session_helper_failed(pamh, operation, "environment-failed", error, PAM_BUF_ERR);
     }
     environment[count++] = user_environment;
     environment[count++] = service_environment;
@@ -474,10 +540,14 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
         snprintf(uid_environment, sizeof(uid_environment), "ONPC_PAM_UID=%lu", (unsigned long) *expected_uid);
         environment[count++] = uid_environment;
     }
+    if (plasma != NULL) {
+        snprintf(pid_environment, sizeof(pid_environment), "ONPC_PAM_PID=%ld", (long) parent);
+        environment[count++] = pid_environment;
+    }
     if (desktop_environment != NULL)
         environment[count++] = desktop_environment;
     if (type_environment != NULL)
-        environment[count] = type_environment;
+        environment[count++] = type_environment;
     child = fork();
     if (child == 0) {
         /* Keep the entry worker's bus connection tied to the Plasma helper
@@ -495,40 +565,40 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
         execve(SESSION_LIMIT_CHECK_PATH, arguments, environment);
         _exit(127);
     }
+    int fork_error = errno;
     free(user_environment);
     free(service_environment);
     free(desktop_environment);
     free(type_environment);
-    if (child < 0) return PAM_SYSTEM_ERR;
+    if (child < 0)
+        return session_helper_failed(pamh, operation, "fork-failed", fork_error, PAM_SYSTEM_ERR);
     do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
-    const int code = waited >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 127;
+    if (waited < 0)
+        return session_helper_failed(pamh, operation, "wait-failed", errno, PAM_SYSTEM_ERR);
+    if (WIFSIGNALED(status))
+        return session_helper_failed(pamh, operation, "signalled", WTERMSIG(status), PAM_SYSTEM_ERR);
+    const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 127;
     if (code == 0) return PAM_SUCCESS;
-    if (code == 1) {
-        if (operation != NULL && plasma != NULL)
+    if (code == 1 && operation == NULL)
+        return PAM_ACCT_EXPIRED;  /* The no-argument check could not confirm an exemption. */
+    if (code == 6 && operation != NULL) {
+        /* Exit 1 from an admission step can be a Python startup failure. */
+        if (plasma != NULL)
             explain_no_time(pamh, username);
         return PAM_ACCT_EXPIRED;
     }
     /* The service signs in through no paired login manager. */
     if (code == 3) return PAM_IGNORE;
     if (code == 4 && plasma != NULL && expected_uid != NULL &&
-        operation != NULL && strcmp(operation, "--account") == 0) {
-        struct plasma_fresh_account *account = malloc(sizeof(*account) + strlen(username) + 1);
-        if (account == NULL)
-            return PAM_BUF_ERR;
-        account->uid = *expected_uid;
-        account->service = plasma;
-        strcpy(account->username, username);
-        int result = pam_set_data(pamh, PLASMA_FRESH_DATA, account, release_account);
-        if (result != PAM_SUCCESS)
-            free(account);
-        return result;
-    }
+        operation != NULL && strcmp(operation, "--account") == 0)
+        return FRESH_ACCOUNT;
     /* This route is unsupported for a limited child. */
     if (code == 5) return PAM_PERM_DENIED;
-    /* The helper logs its own failed checks (2). */
-    if (code != 2 && operation != NULL)
-        pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=helper-failed");
-    return PAM_SYSTEM_ERR;
+    /* Named steps using exit 2 already logged the reason they could not check. */
+    if (code == 2 && operation != NULL)
+        return PAM_SYSTEM_ERR;
+    return session_helper_failed(pamh, operation, code == 127 ? "launch-failed" : "unexpected-exit",
+                                 code, PAM_SYSTEM_ERR);
 }
 
 /* The marker is set on a new PAM handle by the socket-activated root worker.
@@ -570,24 +640,54 @@ locker_unrestricted(pam_handle_t *pamh, const char *user, const char *service,
 }
 
 static int
+locker_local_user(pam_handle_t *pamh, const char *user)
+{
+    const void *original = NULL;
+    return pam_get_data(pamh, LOCKER_LOCAL_USER_DATA, &original) == PAM_SUCCESS &&
+        original != NULL && strcmp(original, user) == 0;
+}
+
+static int
+locker_verify_exemption(pam_handle_t *pamh, const char *user, const char *service, const char *stage)
+{
+    uid_t uid = getuid();
+    gid_t primary_group;
+    if (geteuid() != uid || !locker_identity(uid, user, &primary_group))
+        return pam_diagnostic(pamh, stage, "identity-unverified", PAM_USER_UNKNOWN);
+    if (!locker_unrestricted(pamh, user, service, uid, primary_group))
+        return pam_diagnostic(pamh, stage, "exemption-unconfirmed", PAM_PERM_DENIED);
+    if (!locker_account_matches(uid, user))
+        return pam_diagnostic(pamh, stage, "identity-changed", PAM_USER_UNKNOWN);
+    return PAM_IGNORE;
+}
+
+static int
+locker_common_authenticate(pam_handle_t *pamh, const char *user, const char *service)
+{
+    /* The root worker checks policy after native PAM. For a wrapped local
+     * exemption, locker-finish rechecks it after native authentication. */
+    if (locker_inner(pamh, service, LOCKER_INNER_NATIVE) || locker_local_user(pamh, user))
+        return PAM_IGNORE;
+
+    /* KScreenLocker has no account step. The prepared Fedora profile calls
+     * this again after native prompts to recheck an unwrapped exemption. */
+    return locker_verify_exemption(pamh, user, service, "locker-common");
+}
+
+static int
 locker_finish(pam_handle_t *pamh, const char *user, const char *service)
 {
     if (locker_factor(service) < 0)
-        return PAM_SERVICE_ERR;
+        return pam_diagnostic(pamh, "locker-finish", "unsupported-service", PAM_SERVICE_ERR);
     if (locker_inner(pamh, service, LOCKER_INNER_NATIVE)) {
         int result = pam_putenv(pamh, LOCKER_INNER_ENV "=" LOCKER_INNER_REACHED);
-        return result == PAM_SUCCESS ? PAM_IGNORE : result;
+        return result == PAM_SUCCESS ? PAM_IGNORE :
+            pam_diagnostic(pamh, "locker-finish", "inner-state-failed", result);
     }
 
-    const void *original = NULL;
-    uid_t uid = getuid();
-    gid_t primary_group;
-    if (pam_get_data(pamh, LOCKER_LOCAL_USER_DATA, &original) != PAM_SUCCESS || original == NULL ||
-        strcmp(original, user) != 0 || geteuid() != uid || !locker_identity(uid, user, &primary_group))
-        return PAM_USER_UNKNOWN;
-    if (!locker_unrestricted(pamh, user, service, uid, primary_group))
-        return PAM_PERM_DENIED;
-    return locker_account_matches(uid, user) ? PAM_IGNORE : PAM_USER_UNKNOWN;
+    if (!locker_local_user(pamh, user))
+        return pam_diagnostic(pamh, "locker-finish", "attempt-mismatch", PAM_USER_UNKNOWN);
+    return locker_verify_exemption(pamh, user, service, "locker-finish");
 }
 
 static int
@@ -714,7 +814,6 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
     const char *service = NULL, *user = NULL, *runtime_max;
     const uid_t *expected_uid = NULL;
-    const void *previous_account = NULL;
     uid_t uid;
     int result;
     (void) flags;
@@ -724,17 +823,18 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
     }
     if (argc == 1 && strcmp(argv[0], "kiosk") == 0) {
         struct sddm_station *station = sddm_station_data(pamh);
-        if (station != NULL)
-            station->account_checked = 0;
+        clear_station_account(pamh, station);
         result = kiosk_identity(pamh, &user, &service);
         if (station != NULL && (result != PAM_SUCCESS || strcmp(service, SDDM_SERVICE) != 0))
-            return PAM_PERM_DENIED;
+            return pam_diagnostic(pamh, "station-account", "proof-mismatch", PAM_PERM_DENIED);
         if (result != PAM_SUCCESS)
             return result == PAM_IGNORE ? PAM_SUCCESS : result;
         if (strcmp(service, SDDM_SERVICE) == 0) {
             result = check_sddm_station(pamh, station, user, service, "--kiosk-account");
             if (result == PAM_SUCCESS)
                 station->account_checked = 1;
+            else
+                pam_diagnostic(pamh, "station-account", "verification-failed", result);
             return result;
         }
         if (strcmp(service, "systemd-user") == 0)
@@ -746,28 +846,35 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
             return PAM_SYSTEM_ERR;
         return result;
     }
-    if (argc != 0)
-        return PAM_SERVICE_ERR;
     result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
     if (result != PAM_SUCCESS || service == NULL || service[0] == '\0')
-        return PAM_SERVICE_ERR;
+        return pam_diagnostic(pamh, "account", "service-unavailable", PAM_SERVICE_ERR);
     const char *plasma = plasma_service(service);
-    if (plasma != NULL || pam_get_data(pamh, PLASMA_FRESH_DATA, &previous_account) == PAM_SUCCESS) {
-        result = pam_set_data(pamh, PLASMA_FRESH_DATA, NULL, NULL);
-        if (result != PAM_SUCCESS)
-            return result;
+    if (argc == 1 && strcmp(argv[0], "reset") == 0) {
+        if (plasma == NULL)
+            return PAM_IGNORE;
+        /* Native policy can stop before the ordinary account hook. Clear
+         * both proofs before that happens on a reused PAM handle. */
+        clear_station_account(pamh, sddm_station_data(pamh));
+        result = clear_fresh_account(pamh);
+        return result == PAM_SUCCESS ? PAM_IGNORE : result;
     }
+    if (argc != 0)
+        return PAM_SERVICE_ERR;
+    result = clear_fresh_account(pamh);
+    if (result != PAM_SUCCESS)
+        return result;
     /* Only a limited child has a time policy here. polkit-1 authenticates
      * within a session (the station's Pause timer confirms as the child). */
     runtime_max = runtime_cap(pamh);
     if (strcmp(service, "polkit-1") == 0 || runtime_max == NULL)
         return PAM_SUCCESS;
     if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
-        return PAM_USER_UNKNOWN;
+        return pam_diagnostic(pamh, "account", "user-unavailable", PAM_USER_UNKNOWN);
     if (plasma != NULL) {
         const struct passwd *identity = pam_modutil_getpwnam(pamh, user);
         if (identity == NULL || strcmp(identity->pw_name, user) != 0)
-            return PAM_USER_UNKNOWN;
+            return pam_diagnostic(pamh, "account", "identity-unverified", PAM_USER_UNKNOWN);
         uid = identity->pw_uid;
         expected_uid = &uid;
     }
@@ -779,15 +886,22 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
                    "onpc.pam limited sign-in outcome=denied route=non-gdm service=%s", service);
         return PAM_PERM_DENIED;
     }
-    if (result != PAM_SUCCESS || strcmp(runtime_max, "infinity") == 0)
+    if (result != PAM_SUCCESS && result != FRESH_ACCOUNT)
         return result;
     /* Preserve Malcontent's time policy, but lock the desktop at expiry
      * rather than keep a login-time kill timer. */
-    result = pam_set_data(pamh, RUNTIME_MAX_DATA, (void *) "infinity", NULL);
-    pam_syslog(pamh, result == PAM_SUCCESS ? LOG_INFO : LOG_ERR,
-               "onpc.pam session runtime cap outcome=%s stage=before-session status=%d",
-               result == PAM_SUCCESS ? "cleared" : "failed", result);
-    return result;
+    if (strcmp(runtime_max, "infinity") != 0) {
+        int cap_result = pam_set_data(pamh, RUNTIME_MAX_DATA, (void *) "infinity", NULL);
+        pam_syslog(pamh, cap_result == PAM_SUCCESS ? LOG_INFO : LOG_ERR,
+                   "onpc.pam session runtime cap outcome=%s stage=before-session status=%d",
+                   cap_result == PAM_SUCCESS ? "cleared" : "failed", cap_result);
+        if (cap_result != PAM_SUCCESS)
+            return cap_result;
+    }
+    if (result == FRESH_ACCOUNT)
+        return expected_uid != NULL ? remember_fresh_account(pamh, user, plasma, uid) :
+            pam_diagnostic(pamh, "fresh-account", "identity-unverified", PAM_SYSTEM_ERR);
+    return PAM_SUCCESS;
 }
 
 PAM_EXTERN int
@@ -811,7 +925,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **argv)
     if (argc == 1)
         return locker_authenticate(pamh, username, service);
     if (locker_factor(service) >= 0)
-        return PAM_IGNORE;  /* The dedicated auth hook holds the unlock. */
+        return locker_common_authenticate(pamh, username, service);
     result = run_session_limit_check(pamh, username, service, "--authenticate", NULL);
     return result == PAM_IGNORE ? PAM_SUCCESS : result;
 }
@@ -833,15 +947,24 @@ pam_sm_chauthtok(pam_handle_t *pamh, int flags, int argc, const char **argv)
     const char *user = NULL, *service = NULL;
     if (argc != 1 || strcmp(argv[0], "renew") != 0)
         return PAM_SERVICE_ERR;
+    int result = clear_fresh_account(pamh);
+    if (result != PAM_SUCCESS)
+        return result;
     if (!(flags & PAM_UPDATE_AUTHTOK) || !(flags & PAM_CHANGE_EXPIRED_AUTHTOK))
         return PAM_SUCCESS;
     if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0' ||
         pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS ||
         service == NULL || *service == '\0')
         return PAM_SERVICE_ERR;
-    /* SDDM accepts a successful password change without rerunning account.
-     * The password has now changed. Requiring sign-in with it ensures a
-     * limited child reaches account validation before entry or return. */
+    /* UID 0 remains a recovery account even without the distro's admin group. */
+    struct passwd account, *identity = NULL;
+    char buffer[16384];
+    if (getpwnam_r(user, &account, buffer, sizeof(buffer), &identity) == 0 &&
+        identity != NULL && identity->pw_uid == 0 && strcmp(identity->pw_name, user) == 0)
+        return PAM_SUCCESS;
+    /* Both Plasma managers accept a successful password change without
+     * rerunning account. Require a limited child to sign in again with the
+     * new password before desktop entry or return. */
     if (run_session_limit_check(pamh, user, service, NULL, NULL) != PAM_SUCCESS) {
         pam_syslog(pamh, LOG_INFO, "onpc.pam password renewed outcome=reauthentication-required");
         return PAM_PERM_DENIED;
@@ -855,6 +978,7 @@ enter_desktop(pam_handle_t *pamh)
     const char *user = NULL, *service = NULL, *type;
     const uid_t *expected_uid = NULL;
     const void *fresh_account = NULL;
+    uid_t uid;
     int result;
     /* X11 runs the child's startup files before the session command can
      * gate it. Wayland does not by itself identify that command. */
@@ -867,15 +991,27 @@ enter_desktop(pam_handle_t *pamh)
     if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0' ||
         pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS ||
         service == NULL || *service == '\0')
-        return PAM_SESSION_ERR;
+        return pam_diagnostic(pamh, "entry", "identity-unavailable", PAM_SESSION_ERR);
     result = pam_get_data(pamh, PLASMA_FRESH_DATA, &fresh_account);
     if (result == PAM_SUCCESS && fresh_account != NULL) {
         const struct plasma_fresh_account *account = fresh_account;
         if (strcmp(account->service, service) != 0 || strcmp(account->username, user) != 0)
+            return pam_diagnostic(pamh, "fresh-account", "mismatch", PAM_SESSION_ERR);
+        uid = account->uid;
+        expected_uid = &uid;
+        /* Consume this account proof before doing work that can spend time. */
+        result = pam_set_data(pamh, PLASMA_FRESH_DATA, NULL, NULL);
+        if (result != PAM_SUCCESS) {
+            pam_diagnostic(pamh, "fresh-account", "consume-failed", result);
             return PAM_SESSION_ERR;
-        expected_uid = &account->uid;
-    } else if (plasma_service(service) != NULL)
+        }
+    } else if (plasma_service(service) != NULL) {
+        if (result == PAM_SUCCESS || result == PAM_NO_MODULE_DATA)
+            pam_diagnostic(pamh, "fresh-account", "missing", PAM_SESSION_ERR);
+        else
+            pam_diagnostic(pamh, "fresh-account", "read-failed", result);
         return PAM_SESSION_ERR;
+    }
     result = run_session_limit_check(pamh, user, service, "--enter", expected_uid);
     if (result != PAM_SUCCESS) {
         pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=entry status=%d",
@@ -892,29 +1028,16 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
     const void *checked = NULL;
     int result;
     (void) flags;
-    if (argc != 1)
+    if (argc != 1 || strcmp(argv[0], "kiosk") != 0)
         return PAM_SERVICE_ERR;
-    if (strcmp(argv[0], "desktop") == 0) {
-        if (runtime_cap(pamh) == NULL)
-            return PAM_SUCCESS;
-        result = enter_desktop(pamh);
-        if (result != PAM_SUCCESS)
-            return result;
-        return pam_set_data(pamh, DESKTOP_DATA, (void *) "allowed", NULL);
-    }
-    if (strcmp(argv[0], "kiosk") != 0)
-        return PAM_SERVICE_ERR;
-    if (runtime_cap(pamh) != NULL &&
-        pam_get_data(pamh, DESKTOP_DATA, &checked) != PAM_SUCCESS) {
-        result = enter_desktop(pamh);
-        if (result != PAM_SUCCESS)
-            return result;
-    }
     result = kiosk_identity(pamh, &user, &service);
     const struct sddm_station *station = sddm_station_data(pamh);
     if (station != NULL && (result != PAM_SUCCESS || strcmp(service, SDDM_SERVICE) != 0))
+        return pam_diagnostic(pamh, "station-session", "proof-mismatch", PAM_SESSION_ERR);
+    if (result == PAM_IGNORE)
+        return runtime_cap(pamh) != NULL ? enter_desktop(pamh) : PAM_SUCCESS;
+    if (result != PAM_SUCCESS)
         return PAM_SESSION_ERR;
-    if (result != PAM_SUCCESS) return result == PAM_IGNORE ? PAM_SUCCESS : PAM_SESSION_ERR;
     if (strcmp(service, SDDM_SERVICE) == 0)
         return open_sddm_station(pamh, station, user, service);
     if (strcmp(service, "systemd-user") == 0) return PAM_SUCCESS;
@@ -929,6 +1052,5 @@ pam_sm_close_session(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
     (void) pamh; (void) flags;
     /* Retain the removal lease until pam_end, including the root executor. */
-    return argc == 1 && (strcmp(argv[0], "kiosk") == 0 || strcmp(argv[0], "desktop") == 0)
-        ? PAM_SUCCESS : PAM_SERVICE_ERR;
+    return argc == 1 && strcmp(argv[0], "kiosk") == 0 ? PAM_SUCCESS : PAM_SERVICE_ERR;
 }

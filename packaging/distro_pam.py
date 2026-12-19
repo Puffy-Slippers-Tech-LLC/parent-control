@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
 """Owned Ubuntu/Fedora PAM transaction for the release-based kiosk runtime.
 
-Uses pam-auth-update's local-edit handling and the existing Fedora authselect
-owner. Does not inspect unrelated modules, included stacks or vendor callbacks.
+Uses pam-auth-update's local-edit handling and the Fedora authselect owner.
+The desktop adapters check the specific includes on their sign-in routes.
 The lifecycle keeps its own account quarantine/removal lease while calling us.
 """
 import argparse
@@ -43,6 +43,8 @@ PROFILES = ('oh-no-parent-control-session-limits', 'oh-no-parent-control-kiosk-o
 # Every PAM service KScreenLocker uses. Plasma 6.8 added face and U2F.
 LOCKER_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard', 'kde-face', 'kde-u2f')
 SDDM_PROFILES = ('oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter')
+CHECK_MODULE = 'pam_oh_no_parent_control.so'
+SESSION_CHECK = f'session requisite {CHECK_MODULE} kiosk'
 
 
 def run(arguments, *, input=None):
@@ -227,14 +229,14 @@ def time_policy(distribution):
             'account [success=4 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control',
             f'account [success=3 default=ignore] pam_succeed_if.so quiet user ingroup {group}',
             'account [success=2 default=ignore] pam_exec.so quiet quiet_log /usr/libexec/oh-no-parent-control-session-limit-check',
-            'account required pam_malcontent.so',
+            'account requisite pam_malcontent.so',
             'account required pam_oh_no_parent_control.so',
         ],
     }
 
 
 def logical_lines(text):
-    """Normalize PAM physical lines without interpreting modules or includes.
+    """Normalize PAM physical lines and case-insensitive type/control fields.
 
     Linux-PAM's pam_line.c replaces a trailing backslash with a space (also
     allowing trailing spaces/tabs), then trims at the first '#'. A comment
@@ -252,11 +254,60 @@ def logical_lines(text):
             continue
         normalized = ' '.join(pending.split())
         if normalized:
-            result.append(normalized)
+            kind, sep, rest = normalized.partition(' ')
+            # Preserve include targets, module paths, arguments and service names.
+            if kind.lower() != '@include':
+                control, space, arguments = rest.partition(' ')
+                if not control.startswith('['):
+                    rest = control.lower() + space + arguments
+            result.append(kind.lower() + sep + rest)
         pending = ''
     if pending:
         raise ValueError('unterminated PAM continuation')
     return result
+
+
+def reaches(entries, target, *, exempt=None):
+    """Require a single destination with no earlier success or jump past it."""
+    if entries.count(target) != 1:
+        raise ValueError(f'expected one PAM entry for {target}')
+    index = entries.index(target)
+    for position, entry in enumerate(entries[:index]):
+        if entry == exempt and position == index - 1:
+            continue
+        _, _, control = entry.partition(' ')
+        control = control.partition(']')[0] if control.startswith('[') else control.partition(' ')[0]
+        control = control.lower()
+        if (entry.startswith('@include ') or control in ('include', 'substack', 'sufficient') or
+                re.search(r'=(?:done|reset)\b', control) or
+                any(position + int(skip) >= index for skip in re.findall(r'=(\d+)\b', control))):
+            raise ValueError('effective PAM stack can skip the product check')
+    return index
+
+
+def check_autologin_tail(rows, service):
+    # A required refusal survives conventional PAM controls. A reset can
+    # discard it, including one hidden inside another include.
+    if any(not re.match(r'-?account (required|requisite|sufficient|optional) ', row) for row in rows):
+        raise ValueError(f'unsupported {service} account policy after managed checks')
+
+
+def session_registration(entries):
+    registrations = [row for row in entries if re.search(r'(?: |/)pam_systemd\.so(?: |$)', row)]
+    if len(registrations) != 1:
+        raise ValueError('expected one PAM session registration')
+    return reaches(entries, registrations[0])
+
+
+def verify_session(entries, *, registration=False):
+    """Refuse before a new session is registered or its environment changes."""
+    index = reaches(entries, SESSION_CHECK)
+    if sum(CHECK_MODULE in row for row in entries) != 1:
+        raise ValueError('conflicting PAM session checks')
+    if any(re.search(r'(?: |/)pam_(?:systemd|env)\.so(?: |$)', row) for row in entries[:index]):
+        raise ValueError('PAM check must precede session registration and environment changes')
+    if registration:
+        return session_registration(entries)
 
 
 def verify_time_policy(distribution, files):
@@ -274,23 +325,25 @@ def verify_time_policy(distribution, files):
         for stack in stacks:
             entries = [line for line in stack
                        if line.partition(' ')[0] in (kind, '-' + kind, '@include')]
-            if not any(entries[index:index + len(expected)] == expected for index in range(len(entries))):
+            if (entries.count(expected[-1]) != 1 or
+                    not any(entries[index:index + len(expected)] == expected for index in range(len(entries)))):
                 raise ValueError('PAM time policy was not activated; preserving local configuration')
 
 
-def verify(distribution, *, installed):
+def verify(distribution, *, installed, directory=None):
     """Verify our direct required entries, accepting unrelated native content.
 
     This checks effective distro output, not the staged input profiles. It is
     deliberately not an interpreter of every administrator/vendor PAM branch.
     Those branches keep their original ordering and denial authority.
     """
-    files = {name: logical_lines((PAM / name).read_text()) for name in FILES[distribution]}
+    directory = PAM if directory is None else directory
+    files = {name: logical_lines((directory / name).read_text()) for name in FILES[distribution]}
     active = '\n'.join(line for stack in files.values() for line in stack)
     if not installed:
         if distribution == 'ubuntu':
             for name in ('sddm', 'sddm-autologin', 'sddm-greeter', *LOCKER_SERVICES):
-                path = PAM / name
+                path = directory / name
                 if os.path.lexists(path):
                     active += '\n' + '\n'.join(logical_lines(path.read_text()))
         if re.search(r'pam_oh_no_parent_control(?:\.so)?|/usr/libexec/oh-no-parent-control-', active):
@@ -299,11 +352,12 @@ def verify(distribution, *, installed):
     groups = ([files['common-auth']], [files['common-account']],
               [files['common-session'], files['common-session-noninteractive']]) if distribution == 'ubuntu' else (
                   list(files.values()), list(files.values()), list(files.values()))
-    for kind, stacks, argument in zip(('auth', 'account', 'session'), groups, ('', 'kiosk', 'kiosk')):
-        # Account/session require exactly the kiosk option; no fallback mode.
-        required = f'{kind} required pam_oh_no_parent_control.so' + (f' {argument}' if argument else '')
-        if any(required not in stack for stack in stacks):
+    for stacks, required in zip(groups, (f'auth required {CHECK_MODULE}',
+                                         f'account required {CHECK_MODULE} kiosk', SESSION_CHECK)):
+        if any(stack.count(required) != 1 for stack in stacks):
             raise ValueError('PAM integration was not activated; preserving local configuration')
+    for stack in groups[2]:
+        verify_session([line for line in stack if line.startswith(('session ', '-session ', '@include '))])
     if '/usr/libexec/oh-no-parent-control-login-check' in active:
         raise ValueError('legacy external PAM login dispatch remains')
     verify_time_policy(distribution, files)

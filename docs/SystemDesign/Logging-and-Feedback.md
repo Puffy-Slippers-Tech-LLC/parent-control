@@ -242,6 +242,15 @@ screen share one record:
   lock-screen worker that stopped before its reply
 - a sign-in refused because it used an unsupported route
 
+The [native PAM module](../../tools/pam_oh_no_parent_control.c) also records
+local diagnostic details when it cannot verify a fresh account, the station,
+a locker exemption or the helper result. Fixed stage and reason labels and
+a numeric code distinguish these failures without recording the account,
+session, command or process ID. A failed greeter observation leaves the
+greeter available and records why the observation could not be used.
+These details stay in the local journal. The export continues to accept
+only the reviewed sign-in results above.
+
 Each row names the PAM service from its own line. Lines must arrive through
 syslog from root. The one exception is the lock screen's own `interrupted`
 line, accepted only from the installed lock-screen programs that the broker

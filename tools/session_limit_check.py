@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import os
 import pwd
+import signal
 import stat
 import sys
 import syslog
 import time
+from ctypes import CDLL, c_int, c_ulong, get_errno
 from enum import IntEnum
 from os import fstat
 from pathlib import Path
@@ -51,13 +53,13 @@ LOGIN_PATH = "/org/freedesktop/login1"
 LOGIN_SESSION_INTERFACE = "org.freedesktop.login1.Session"
 LOGIN_USER_INTERFACE = "org.freedesktop.login1.User"
 WAYLAND_SESSION_DIRS = (Path("/usr/local/share/wayland-sessions"), Path("/usr/share/wayland-sessions"))
+PR_SET_PDEATHSIG = 1
 # The PAM step that runs the helper.
 AUTHENTICATE, ACCOUNT, ENTER = "authenticate", "account", "enter"
 
 
 class AuthenticationOutcome(IntEnum):
     ALLOWED = 0
-    DENIED = 1
     ERROR = 2
     # Not a paired login manager: the PAM module applies the limited-child rule.
     UNPAIRED = 3
@@ -65,6 +67,8 @@ class AuthenticationOutcome(IntEnum):
     FRESH_ALLOWED = 4
     # The account is limited and this route cannot admit it.
     REFUSED = 5
+    # Confirmed exhaustion. Exit 1 also covers Python startup failures.
+    DENIED = 6
 
 
 def _call(connection, path: str, interface: str, method: str,
@@ -309,6 +313,20 @@ def _plasma_outcome(manager: LoginManager, uid: int, username: str, service: str
     return AuthenticationOutcome.DENIED
 
 
+def _bind_pam_caller() -> None:
+    # The native module supplies the PID it captured before fork. A SELinux
+    # exec transition can clear the signal set by the child before exec.
+    parent = os.getppid()
+    if parent <= 1 or os.environ.get("ONPC_PAM_PID") != str(parent):
+        raise ValueError("unverified PAM caller")
+    prctl = CDLL(None, use_errno=True).prctl
+    prctl.argtypes = (c_int, c_ulong, c_ulong, c_ulong, c_ulong)
+    if prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) != 0:
+        raise OSError(get_errno(), "cannot bind PAM caller lifetime")
+    if os.getppid() != parent:
+        raise ValueError("PAM caller exited before the helper was ready")
+
+
 def desktop_outcome(username: str, service: str, connection=None, now=None, *,
                     step: str = AUTHENTICATE, desktop: str = "", kind: str = "",
                     pam_uid: str | None = None) -> AuthenticationOutcome:
@@ -328,6 +346,8 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
         return AuthenticationOutcome.UNPAIRED
     plasma = manager is not None and manager.helper is not None
     try:
+        if plasma:
+            _bind_pam_caller()
         identity = pwd.getpwnam(username)
         if identity.pw_name != username or not 0 <= identity.pw_uid <= UINT32_MAX:
             raise ValueError("unverified account")
@@ -446,13 +466,20 @@ def main(arguments=None) -> int:
         # Its failure refuses limited children at this greeter, which can
         # still start.
         if os.environ.get("PAM_TYPE") != "open_session":
+            syslog.syslog(syslog.LOG_WARNING,
+                          "onpc.pam diagnostic stage=greeter-observation reason=unexpected-pam-type")
             return 1
         service = os.environ.get("PAM_SERVICE", "")
         user = os.environ.get("PAM_USER", "")
         try:
-            return 0 if observe_greeter(Gio.bus_get_sync(Gio.BusType.SYSTEM, None), service, user) else 1
-        except (GLib.Error, OSError, ValueError):
+            if observe_greeter(Gio.bus_get_sync(Gio.BusType.SYSTEM, None), service, user):
+                return 0
+        except (GLib.Error, OSError, ValueError) as error:
+            syslog.syslog(syslog.LOG_WARNING, "onpc.pam diagnostic stage=greeter-observation "
+                          f"reason=check-error {check_failure(error)}")
             return 1
+        syslog.syslog(syslog.LOG_WARNING, "onpc.pam diagnostic stage=greeter-observation reason=unconfirmed")
+        return 1
     if len(arguments) == 1 and arguments[0] in STEPS:
         step = STEPS[arguments[0]]
         service = os.environ.get("PAM_SERVICE", "")

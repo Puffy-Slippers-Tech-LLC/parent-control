@@ -927,6 +927,8 @@ Because the `RuntimeMaxSec` value Malcontent sets at sign-in would terminate a
 live session after a later grant, the native product
 PAM account module follows `pam_malcontent` and replaces its documented
 `systemd.runtime_max_sec` PAM data with `infinity` before a paired session opens.
+If Malcontent fails, PAM stops before the product can use a cap left by
+an earlier account check on the same handle to start saved time.
 This prevents even a one-second grant from creating a kill timer while the
 desktop starts. The same account step refuses limited entry through unpaired
 services, as the [session gate](#session-gate) describes. Exempt and confirmed

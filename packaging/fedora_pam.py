@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/python3 -I
 """Own a custom authselect profile without overwriting administrator PAM edits."""
 from __future__ import annotations
 
@@ -10,13 +10,21 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import sys
+
+if __name__ == '__main__':
+    sys.path.insert(0, '/usr/lib/oh-no-parent-control/lifecycle')
+from distro_pam import (CHECK_MODULE, FILES, LOCKER_SERVICES, SESSION_CHECK, TIME_CHECK,
+                        check_autologin_tail, logical_lines, reaches, session_registration,
+                        time_policy, verify, verify_session)
 
 PROFILE = 'custom/oh-no-parent-control'
 PROFILE_DIR = Path('/etc/authselect/custom/oh-no-parent-control')
 STATE = Path('/var/lib/oh-no-parent-control/fedora-authselect.json')
 STACK = Path('/usr/share/oh-no-parent-control/pam/managed-stack')
 PAM_DIR = Path('/etc/pam.d')
-PAM_FILES = ('system-auth', 'password-auth', 'fingerprint-auth', 'smartcard-auth')
+VENDOR_PAM = Path('/usr/lib/pam.d')
+PAM_FILES = FILES['fedora']
 BEGIN = '# BEGIN Oh No! Parent Control managed PAM\n'
 END = '# END Oh No! Parent Control managed PAM\n'
 
@@ -77,17 +85,116 @@ def save(record):
 
 
 def verify_pam(*, installed):
-    for name in PAM_FILES:
-        contents = (PAM_DIR / name).read_text()
-        has_module = 'pam_oh_no_parent_control.so' in contents
-        has_gate = '/usr/libexec/oh-no-parent-control-login-check' in contents
-        has_account = re.search(r'^account\s+required\s+pam_oh_no_parent_control\.so\s+kiosk\s*$', contents, re.M)
-        has_session = re.search(r'^session\s+required\s+pam_oh_no_parent_control\.so\s+kiosk\s*$', contents, re.M)
-        if (installed and (not (has_account and has_session) or has_gate)) or (not installed and (has_module or has_gate)):
-            raise ValueError('PAM integration does not match the requested state')
+    try:
+        verify('fedora', installed=installed, directory=PAM_DIR)
+    except ValueError as error:
+        raise ValueError(f'PAM integration does not match the requested state: {error}') from error
 
 
-def configure(action):
+# Only the normal Plasma service needs the native result before the managed
+# block. All other services keep the original Unix rule in its original place.
+UNIX = 'account required pam_unix.so'
+BEFORE = ('account [success=1 auth_err=ignore default=die] pam_succeed_if.so quiet service != plasmalogin\n'
+          'account [success=ok default=die] pam_unix.so\n')
+AFTER = 'account [success=1 auth_err=ignore default=die] pam_succeed_if.so quiet service = plasmalogin\n'
+
+
+def entries(path, kind):
+    return rules(path.read_text(), kind)
+
+
+def rules(text, kind):
+    return [row for row in logical_lines(text) if row.partition(' ')[0] in (kind, '-' + kind, '@include')]
+
+
+def locker_auth(name, previous):
+    """Contain native early successes for lockers even during wrapper replacement."""
+    auth = entries(PAM_DIR / name, 'auth')
+    prefix = rules(previous, 'auth')
+    native = auth[len(prefix):]
+    if (auth[:len(prefix)] != prefix or not native or
+            any(re.match(r'@include |-?auth include ', row) for row in native)):
+        raise ValueError(f'unsupported locker authentication policy in {name}')
+    # Keep the effective native rules intact. All other services still use
+    # the original template. For a locker, the second common check revalidates
+    # the exemption after the prompt and jumps over that same native sequence.
+    copy = PROFILE_DIR / ('locker-' + name)
+    guard = ('auth [success=2 auth_err=ignore default=die] pam_succeed_if.so quiet '
+             f'service notin {":".join(LOCKER_SERVICES)}\n'
+             f'auth substack {copy}\n'
+             f'auth [ignore={len(native)} default=die] {CHECK_MODULE}\n')
+    return copy, native, guard
+
+
+def check_password_auth(*, prepared):
+    # Inspect the effective selection, including enabled authselect features.
+    # Never substitute local's Unix rule for different native account policy.
+    account = entries(PAM_DIR / 'password-auth', 'account')
+    managed = [f'account required {CHECK_MODULE} kiosk', *time_policy('fedora')['account']]
+    guarded = [*logical_lines(BEFORE), *managed, *logical_lines(AFTER), UNIX]
+    if account != guarded and (prepared or account not in ([UNIX], [*managed, UNIX])):
+        raise ValueError('unsupported plasmalogin password-auth account policy; preserving it')
+    automatic = entries(PAM_DIR / 'system-auth', 'account')
+    if automatic[:len(managed)] == managed:
+        automatic = automatic[len(managed):]
+    elif prepared:
+        raise ValueError('missing plasmalogin-autologin system-auth account checks')
+    check_autologin_tail(automatic, 'plasmalogin-autologin')
+
+
+def plasma_adapters(*, native_profile=False):
+    """Render only. The desktop installer owns publication and removal."""
+    normal = VENDOR_PAM / 'plasmalogin'
+    automatic = VENDOR_PAM / 'plasmalogin-autologin'
+    greeter = VENDOR_PAM / 'plasmalogin-greeter'
+    for path in (normal, automatic, greeter):
+        secure(path)
+        if os.path.lexists(PAM_DIR / path.name):
+            raise ValueError(f'preserving local PAM service: {path.name}')
+    if entries(normal, 'account') != ['account required pam_nologin.so', 'account include password-auth']:
+        raise ValueError('unsupported plasmalogin account policy')
+    auth = entries(normal, 'auth')
+    if ('auth sufficient pam_selinux_permit.so' not in auth or
+            'auth substack password-auth' not in auth or
+            'password include password-auth' not in entries(normal, 'password')):
+        raise ValueError('unsupported plasmalogin authentication or password policy')
+    if 'auth required pam_permit.so' not in entries(automatic, 'auth'):
+        raise ValueError('unsupported plasmalogin-autologin authentication')
+    account = entries(automatic, 'account')
+    boundary = reaches(account, 'account include system-auth')
+    check_autologin_tail(account[boundary + 1:], automatic.name)
+    for service, name in ((normal, 'password-auth'), (automatic, 'system-auth')):
+        outer = entries(service, 'session')
+        index = reaches(outer, 'session include ' + name)
+        inner = entries(PAM_DIR / name, 'session')
+        if native_profile:
+            # Preview the single prepended rule before changing the selection.
+            inner.insert(0, SESSION_CHECK)
+        verify_session(outer[:index] + inner + outer[index + 1:], registration=True)
+    # The greeter has its own stack, without either common include.
+    if any(row.split()[-1] in ('system-auth', 'password-auth') for row in logical_lines(greeter.read_text())):
+        raise ValueError('unsupported plasmalogin-greeter common stack')
+    session = entries(greeter, 'session')
+    session_registration(session)
+    observe = f'session optional pam_exec.so quiet quiet_log type=open_session {TIME_CHECK} --observe-greeter'
+    reaches([*session, observe], observe)
+    return {
+        normal.name: (f'auth include {normal}\n'
+                      f'account requisite {CHECK_MODULE} reset\n'
+                      'account requisite pam_nologin.so\n'
+                      'account include password-auth\n'
+                      f'password substack {normal}\n'
+                      'password [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control\n'
+                      'password [success=1 default=ignore] pam_succeed_if.so quiet user ingroup wheel\n'
+                      f'password requisite {CHECK_MODULE} renew\n'
+                      f'session include {normal}\n'),
+        greeter.name: (f'auth include {greeter}\naccount include {greeter}\n'
+                       f'password include {greeter}\nsession include {greeter}\n'
+                       f'{observe}\n'),
+    }
+
+
+def configure(action, *, plasma=False):
     run('check')  # Never use --force or adopt locally edited generated stacks.
     current = selection()
     record = None
@@ -108,6 +215,15 @@ def configure(action):
     if action == 'remove' and record is None:
         verify_pam(installed=False)
         return
+    native_auth = {}
+    if action == 'install' and plasma:
+        original = current if record is None else record['original']
+        if original[0] != 'local':
+            raise ValueError('unsupported plasmalogin authselect profile; preserving it')
+        check_password_auth(prepared=False)
+        plasma_adapters(native_profile=current[0] != PROFILE)
+        if current[0] != PROFILE:
+            native_auth = {name: locker_auth(name, '') for name in PAM_FILES}
     if record is None:
         if current[0] == PROFILE or PROFILE_DIR.exists() or PROFILE_DIR.is_symlink():
             raise ValueError('reserved authselect profile already exists; preserving it')
@@ -125,29 +241,56 @@ def configure(action):
         else:
             run('create-profile', 'oh-no-parent-control', '-b', record['original'][0])
         replacement = {}
-        stack = BEGIN + STACK.read_text() + END
+        expected_auth = {}
+        stack = STACK.read_text()
         for name in PAM_FILES:
             path = PROFILE_DIR / name
             secure(path)
             contents = path.read_text()
+            previous = ''
             if existing:
                 if not contents.startswith(BEGIN) or contents.count(END) != 1:
                     raise ValueError('invalid owned managed PAM block')
-                contents = contents.split(END, 1)[1]
+                previous, contents = contents.split(END, 1)
             else:
                 if 'pam_malcontent.so' in contents or 'pam_oh_no_parent_control.so' in contents:
                     raise ValueError('base profile has conflicting parental-control PAM modules')
-            replacement[path] = stack + contents
+            managed = BEFORE + stack + AFTER if plasma and name == 'password-auth' else stack
+            if plasma:
+                copy, native, guard = native_auth.get(name) or locker_auth(name, previous)
+                if os.path.lexists(copy):
+                    if copy.name not in record['files'] or entries(copy, 'auth') != native:
+                        raise ValueError(f'preserving conflicting locker PAM file: {copy.name}')
+                else:
+                    replacement[copy] = '\n'.join(native) + '\n'
+                managed += guard
+                expected_auth[name] = rules(managed, 'auth') + native
+            replacement[path] = BEGIN + managed + END + contents
         for path, contents in replacement.items():
-            path.write_text(contents)
+            if path.name in PAM_FILES:
+                path.write_text(contents)
+            else:
+                with path.open('x') as stream:
+                    stream.write(contents)
+                    os.fchmod(stream.fileno(), 0o644)
         record['files'] = digests()
         record['phase'] = 'prepared'
         save(record)
         run('select', PROFILE, *record['original'][1:])
         run('check')
         verify_pam(installed=True)
+        if plasma:
+            if selection() != [PROFILE, *record['original'][1:]]:
+                raise ValueError('plasmalogin authselect features changed')
+            for name, expected in expected_auth.items():
+                if entries(PAM_DIR / name, 'auth') != expected:
+                    raise ValueError(f'locker authentication policy changed in {name}')
+            check_password_auth(prepared=True)
+            adapters = plasma_adapters()
         record['phase'] = 'installed'
         save(record)
+        if plasma:
+            return adapters
     else:
         if current != [PROFILE, *record['original'][1:]]:
             if current == record['original'] and record['phase'] == 'restored':

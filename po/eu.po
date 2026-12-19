@@ -2019,3 +2019,9 @@ msgstr "Itxi onartu gabeko plataformaren oharra."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Pantaila-denboraren mugarekin, haur honek %(desktop)s mahaigainean soilik has dezake saioa. Aldi bakoitzean saioa hasteko pantaila erabili behar du. Orain beste mahaigain batean saioa hasita badu, aldaketa saioa amaitzen duenean aplikatuko da."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Pantaila-denboraren mugarekin, haur honek ezin du saioa hasi uneko ezarpenekin."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Beste mahaigain bat hautatuta badago, hautatu KDE Plasma behin saioa hastean."

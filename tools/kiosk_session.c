@@ -31,10 +31,11 @@ main(int argc, char **argv)
         "--rcfile", "/usr/lib/rpm/rpmrc:/etc/rpmrc",
         "--macros", "/usr/lib/rpm/macros:/usr/lib/rpm/macros.d/macros.*:/etc/rpm/macros.*:/etc/rpm/macros",
         "--query", "--queryformat", "%{NAME}\t%{VERSION}\t%{ARCH}\n", "--",
-        "accountsservice", "fapolicyd", "gdm", "gnome-kiosk", "gnome-shell", "gjs",
-        "malcontent", "polkit", "systemd", "dbus", "glib2", "gtk4", "libadwaita",
+        "accountsservice", "fapolicyd", "gnome-kiosk", "gjs",
+        "malcontent", "polkit", "systemd", "dbus", "dbus-daemon", "glib2", "gtk4", "libadwaita",
         "webkitgtk6.0", "malcontent-libs", "malcontent-pam", "python3",
-        "python3-gobject", "python3-requests", "dconf", NULL};
+        "python3-gobject", "python3-requests", "dconf", "gdm", "gnome-shell",
+        "plasma-login-manager", "plasma-workspace", "kwin", "kscreenlocker", "layer-shell-qt", NULL};
     char *const *arguments = NULL;
     size_t i;
     (void) argv;

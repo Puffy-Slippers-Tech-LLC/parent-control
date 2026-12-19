@@ -230,10 +230,10 @@ password reaches only native PAM, and the time checks run in PAM helpers outside
 the broker, so they write fixed syslog lines. At export the
 [collector](../../broker/oh_no_parent_control/dependency_diagnostics.py)
 projects exact reviewed lines from the last 72 hours, matching the retention of
-product logs, into `sign-in.journal` events. GDM, SDDM and the Plasma lock
-screen share one record:
+product logs, into `sign-in.journal` events. GDM, SDDM, Plasma Login Manager
+and the Plasma lock screen share one record:
 
-- native refusal of the password at GDM or SDDM, with the account's role
+- native refusal of the password at any of the three managers, with the account's role
 - each helper step (authentication, account, entry) and its outcome
 - each Plasma lock screen result with its factor and native PAM status; a factor
   without hardware, such as a missing fingerprint reader, makes no attempt
@@ -252,7 +252,11 @@ greeter available and records why the observation could not be used.
 These details stay in the local journal. The export continues to accept
 only the reviewed sign-in results above.
 
-Each row names the PAM service from its own line. Lines must arrive through
+Each row identifies the service from its own line. The manager categories
+are `gdm`, `sddm` and `plasmalogin`, independent of the currently configured
+manager and hooks. Native password refusals require the journal's executable
+to match the service's GDM session worker, SDDM helper or Plasma Login Manager
+helper before the collector looks up a role. Lines must arrive through
 syslog from root. The one exception is the lock screen's own `interrupted`
 line, accepted only from the installed lock-screen programs that the broker
 already trusts: the greeter, or from Plasma 6.8 its PAM worker.
@@ -652,10 +656,16 @@ Fixed APT/RPM package lists use a ten-second read budget without dependency
 traversal or general software inventory. APT bindings are preferred when
 available, otherwise RPM; unsupported backends are unavailable, missing named
 packages partial. Only reviewed package names/numeric versions survive.
-Ubuntu with SDDM and a Plasma session or installed Plasma Wayland package
-is reported as Kubuntu. The requesting desktop is separate, including when
-the request station runs GNOME Kiosk. The package list prefers SDDM and
-Plasma on that pairing and retains the selected alternatives in the ZIP.
+Ubuntu with SDDM is reported as Kubuntu. Fedora retains its OS ID with
+either manager. The requesting desktop is separate, including when
+the request station runs GNOME Kiosk. The ZIP retains the configured
+manager and its desktop packages. The [fixed RPM query](../../tools/kiosk_session.c)
+reads both pairs. The [collector](../../common/oh_no_parent_control_ui/system_info.py)
+reports GDM and GNOME Shell for GDM, or Plasma Login Manager, Plasma
+Workspace, KWin, KScreenLocker and layer-shell-qt for Plasma Login Manager.
+Missing packages from the other pair do not make collection partial.
+When only GDK can supply display sizes and scales, the reading stays partial
+and the primary display remains unknown.
 Earlier reports without desktop and login manager remain readable.
 The bundled editor version is separately included.
 

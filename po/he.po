@@ -2019,3 +2019,9 @@ msgstr "סגירת ההודעה על פלטפורמה לא נתמכת."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "עם מגבלת זמן מסך, הילד הזה יכול להיכנס רק ל-%(desktop)s. בכל פעם עליו להשתמש במסך הכניסה. אם הוא מחובר כרגע לשולחן עבודה אחר, השינוי ייכנס לתוקף אחרי שייצא."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "עם מגבלת זמן מסך, הילד הזה לא יכול להיכנס עם ההגדרות הנוכחיות."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "אם נבחרה סביבת שולחן עבודה אחרת, יש לבחור ב־KDE Plasma פעם אחת בעת הכניסה."

@@ -1072,26 +1072,27 @@ access to arbitrary files under `/run`.
 
 ### Parent App and diagnostics
 
-**Proposed.** Derive sign-in advice and dependency reports from the
-[pairing](#login-manager-and-desktop-pairing).
+The [Parent App](../../parent/oh_no_parent_control_parent/main.py) names
+the [eligible desktop](#login-manager-and-desktop-pairing) beside the
+screen-time switch. An unknown manager, missing Plasma hook, suspended
+admission or ineligible OS gets an unavailable sign-in message. Plasma
+Login Manager may require choosing Plasma once when the account remembers
+another desktop. Only configured GDM triggers the
+[saved desktop reset](Screen-Time.md#session-gate) when limits turn on,
+even if the child is still using another desktop.
 
-* Replace the [SDDM-only sign-in note](../../parent/oh_no_parent_control_parent/main.py)
-  with the configured pairing's eligible desktop. Distinguish an unavailable
-  route from GNOME. A child with a remembered alternate choice may need to
-  pick Plasma once. Keep GDM's saved-choice reset local to GDM.
-* For Fedora with Plasma Login Manager selected, use [the existing families](../../config/environment.json)
-  `fedora44-kde-x86_64` and `fedora45-kde-x86_64` for the
-  [platform notice](../../common/oh_no_parent_control_ui/platform_support.py).
-  Keep this choice independent of hook readiness. Missing hooks or an
-  unsupported manager on KDE must never imply Workstation support.
-* Extend the [collector](../../broker/oh_no_parent_control/dependency_diagnostics.py)
-  and [sign-in diagnostics](Logging-and-Feedback.md#sign-in-and-unlock-results)
-  for the new service, including native denials. Verify helper provenance
-  and export only approved categories and role labels. Update the
-  [fixed RPM query](../../tools/kiosk_session.c) and
-  [system information](../../common/oh_no_parent_control_ui/system_info.py)
-  together. Report the selected pair and locker dependencies without
-  treating an absent alternative as a broken install.
+The [platform notice](../../common/oh_no_parent_control_ui/platform_support.py)
+uses the configured manager independently of admission and the requesting
+desktop. On Fedora, Plasma Login Manager selects the
+[KDE family](../../config/environment.json) (`fedora44-kde-x86_64` or
+`fedora45-kde-x86_64`). Only GDM selects Workstation. A retained SDDM or
+unknown manager gets no official support claim.
+
+[System information](Logging-and-Feedback.md#system-information-and-collection-state)
+reports the selected packages and the desktop requesting the export.
+[Sign-in results](Logging-and-Feedback.md#sign-in-and-unlock-results)
+identify the service that handled each attempt, including earlier attempts
+under a different manager.
 
 ## Development previews
 

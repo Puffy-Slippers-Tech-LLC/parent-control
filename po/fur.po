@@ -2019,3 +2019,9 @@ msgstr "Siere l’avîs de plateforme no supuartade."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Cul limit dal timp di schermi, chest frut al pues jentrâ dome in %(desktop)s. Al à di doprâ ogni volte la schermade di acès. Se cumò al è jentrât intun altri scritori, il cambiament al vâl dopo che al jes de session."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Cul limit dal timp di schermi, chest frut nol pues jentrâ cu lis impostazions atuâls."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Se al è selezionât un altri ambient grafic, sielç KDE Plasma une volte cuant che tu jentris."

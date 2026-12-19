@@ -2019,3 +2019,9 @@ msgstr "Sulge toetamata platvormi teade."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Ekraaniaja piiranguga saab see laps sisse logida ainult keskkonda %(desktop)s. Iga kord peab ta kasutama sisselogimiskuva. Kui ta on praegu sisse logitud mõnda teise töölauda, jõustub muudatus pärast tema väljalogimist."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Ekraaniaja piiranguga ei saa see laps praeguste seadistustega sisse logida."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Kui valitud on mõni muu töölauakeskkond, vali sisselogimisel üks kord KDE Plasma."

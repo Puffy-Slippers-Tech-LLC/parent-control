@@ -2011,3 +2011,9 @@ msgstr "サポート対象外のプラットフォームに関するお知らせ
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "利用時間の制限中、この子どもは %(desktop)s にしかログインできません。毎回ログイン画面を使う必要があります。現在ほかのデスクトップにログインしている場合、変更はログアウト後に適用されます。"
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "利用時間の制限中は、現在の設定ではこの子どもはログインできません。"
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "別のデスクトップが選択されている場合は、ログイン時に一度 KDE Plasma を選択してください。"

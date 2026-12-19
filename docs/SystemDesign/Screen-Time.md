@@ -1099,7 +1099,8 @@ first.
 
 **Saved desktop choice.** GDM remembers the last session a user picked, so a
 child who once picked another desktop would be returned at every sign-in
-without a message. When `set_parent_control` turns limits on, the broker resets
+without a message. When `set_parent_control` turns limits on with GDM
+configured, the broker resets
 the child's AccountsService `Session` to the empty string if it is set and not
 allowlisted, so GDM picks the distribution's default GNOME session. GDM falls
 back to the legacy `XSession` property when `Session` is empty, so `XSession`

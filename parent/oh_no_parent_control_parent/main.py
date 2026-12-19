@@ -133,14 +133,17 @@ CUSTOM_DAILY_LIMIT_SAVE_DELAY_MS = 350
 CATALOG_ROW_BATCH_SIZE = 8
 
 
-def _plasma_sign_in():
-    manager = desktops.default_login_manager()
-    return manager.signs_in("sddm") and manager.active and manager.admits_limited_desktop()
-
-
-def _sign_in_notice():
-    return m.SCREEN_TIME_LIMIT_SIGN_IN_NOTICE % {
-        "desktop": "KDE Plasma" if _plasma_sign_in() else "GNOME"}
+def _sign_in_notice(manager):
+    if manager == "gdm":
+        return m.SCREEN_TIME_LIMIT_SIGN_IN_NOTICE % {"desktop": "GNOME"}
+    # Both Plasma managers use their unit name as the normal PAM service.
+    pairing = desktops.login_manager(manager)
+    if pairing is None or not pairing.admits_limited_desktop():
+        return m.SCREEN_TIME_SIGN_IN_UNAVAILABLE
+    notice = m.SCREEN_TIME_LIMIT_SIGN_IN_NOTICE % {"desktop": "KDE Plasma"}
+    if manager == "plasmalogin":
+        notice += " " + m.CHOOSE_PLASMA_ONCE
+    return notice
 
 
 def _minutes_label(minutes):
@@ -384,10 +387,11 @@ class ParentWindow(Adw.ApplicationWindow):
     def __init__(self, application, *, client_factory=BrokerClient, defer_startup=False):
         super().__init__(application=application, title=app_name())
         self._preview = getattr(application, "_preview", False)
+        self._login_manager = desktops.configured_login_manager()
         if self._preview:
             from .preview_data import PREVIEW_PLATFORM as platform
         else:
-            platform = platform_support.current(plasma=_plasma_sign_in())
+            platform = platform_support.current(manager=self._login_manager)
         self._platform = platform
         set_automation_id(self, "parent-window")
         # The application ID ends in ``.Parent``, but the shared installed
@@ -935,7 +939,7 @@ class ParentWindow(Adw.ApplicationWindow):
         control_row.add_suffix(self._enabled)
         screen_limit_rows.append(control_row)
         sign_in_notice = localized(Gtk.Label,
-            label=_sign_in_notice(), xalign=0, wrap=True,
+            label=_sign_in_notice(self._login_manager), xalign=0, wrap=True,
             margin_start=12, margin_end=12, margin_top=10, margin_bottom=10,
         )
         set_automation_id(sign_in_notice, "parent-screen-limit-gnome-only-notice")

@@ -2019,3 +2019,9 @@ msgstr "Κλείσιμο της ειδοποίησης μη υποστηριζό
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Με όριο χρόνου οθόνης, αυτό το παιδί μπορεί να συνδέεται μόνο στο %(desktop)s. Πρέπει να χρησιμοποιεί την οθόνη σύνδεσης κάθε φορά. Αν είναι τώρα συνδεδεμένο σε άλλη επιφάνεια εργασίας, η αλλαγή θα ισχύσει μόλις αποσυνδεθεί."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Με όριο χρόνου οθόνης, αυτό το παιδί δεν μπορεί να συνδεθεί με τις τρέχουσες ρυθμίσεις."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Αν έχει επιλεγεί άλλο περιβάλλον εργασίας, επιλέξτε μία φορά το KDE Plasma κατά τη σύνδεση."

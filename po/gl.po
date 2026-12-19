@@ -2019,3 +2019,9 @@ msgstr "Pechar o aviso de plataforma non compatíbel."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Co límite de tempo de pantalla, este menor só pode iniciar sesión en %(desktop)s. Debe usar a pantalla de inicio de sesión cada vez. Se agora ten a sesión iniciada noutro escritorio, o cambio aplicarase cando peche a sesión."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Co límite de tempo de pantalla, este menor non pode iniciar sesión coa configuración actual."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Se está seleccionado outro escritorio, escolle KDE Plasma unha vez ao iniciar sesión."

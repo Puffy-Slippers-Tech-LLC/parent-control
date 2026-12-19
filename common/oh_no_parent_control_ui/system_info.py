@@ -50,11 +50,13 @@ PACKAGE_NAMES = frozenset(RUNTIME_ROOTS) | frozenset((
     "libdrm2", "libegl1", "libgl1", "libgbm1", "libepoxy0", "libpipewire-0.3-0",
     "libpulse0", "libasound2t64", "zlib1g", "libssl3t64", "libapt-pkg7.0",
 ))
+RPM_GNOME = ("gdm", "gnome-shell")
+RPM_PLASMA = ("plasma-login-manager", "plasma-workspace", "kwin", "kscreenlocker", "layer-shell-qt")
 RPM_DIAGNOSTIC_PACKAGES = (
-    "accountsservice", "fapolicyd", "gdm", "gnome-kiosk", "gnome-shell", "gjs",
+    "accountsservice", "fapolicyd", "gnome-kiosk", "gjs",
     "malcontent", "polkit", "systemd", "dbus", "dbus-daemon", "glib2", "gtk4", "libadwaita",
     "webkitgtk6.0", "malcontent-libs", "malcontent-pam", "python3",
-    "python3-gobject", "python3-requests", "dconf",
+    "python3-gobject", "python3-requests", "dconf", *RPM_GNOME, *RPM_PLASMA,
 )
 PACKAGE_NAMES = PACKAGE_NAMES | frozenset(RPM_DIAGNOSTIC_PACKAGES)
 ARCHITECTURES = ("amd64", "arm64", "armhf", "i386", "ppc64el", "s390x", "riscv64", "all",
@@ -112,7 +114,7 @@ def _dependency_row(name, raw_version, architecture, status="installed"):
             "architecture": category(architecture, ARCHITECTURES), "status": status}
 
 
-def dependency_info(cache=None, *, deadline=None, plasma=False):
+def dependency_info(cache=None, *, deadline=None, manager="unknown"):
     """Select the available package backend, independently of OS branding."""
     rows = [_dependency_row("quill", "2.0.3", "all", "bundled")]
     status = "complete"
@@ -122,17 +124,17 @@ def dependency_info(cache=None, *, deadline=None, plasma=False):
             try:
                 import apt
             except ImportError:
-                return _rpm_dependency_info(deadline=deadline)
+                return _rpm_dependency_info(deadline=deadline, manager=manager)
             cache = apt.Cache(memonly=True)
         for name in DIAGNOSTIC_PACKAGES:
             if time.monotonic() >= deadline:
                 status = "partial"
                 break
             alternative = DESKTOP_ALTERNATIVES.get(name)
-            if plasma and alternative:
-                name, alternative = alternative, name
+            if manager == "sddm" and alternative:
+                name = alternative
             installed = cache[name].installed if name in cache else None
-            if installed is None and alternative and alternative in cache:
+            if installed is None and manager == "unknown" and alternative and alternative in cache:
                 name, installed = alternative, cache[alternative].installed
             if installed is None:
                 status = "partial"
@@ -148,10 +150,9 @@ def dependency_info(cache=None, *, deadline=None, plasma=False):
     return {"status": status, "packages": rows}
 
 
-def _rpm_dependency_info(*, deadline=None):
+def _rpm_dependency_info(*, deadline, manager):
     """One read-only RPM query for fixed names; no installed-software inventory."""
     bundled = _dependency_row("quill", "2.0.3", "all", "bundled")
-    deadline = time.monotonic() + 10 if deadline is None else deadline
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         return {"status": "partial", "packages": [bundled]}
@@ -161,12 +162,14 @@ def _rpm_dependency_info(*, deadline=None):
             check=False, text=True, capture_output=True, timeout=remaining,
             env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"},
         )
-        if result.returncode not in (0, 1) or len(result.stdout) > 65536:
+        if len(result.stdout) > 65536:
             raise ValueError("Diagnostic RPM query failed")
         packages = {}
         missing_messages = {f"package {name} is not installed" for name in RPM_DIAGNOSTIC_PACKAGES}
+        missing = set()
         for line in result.stdout.splitlines():
             if line in missing_messages:
+                missing.add(line)
                 continue
             fields = line.split("\t")
             if len(fields) != 3 or fields[0] not in RPM_DIAGNOSTIC_PACKAGES:
@@ -179,8 +182,20 @@ def _rpm_dependency_info(*, deadline=None):
                                      key=lambda row: (row["architecture"], row["version"]))
             else:
                 packages[name] = _dependency_row(name, raw_version, architecture)
+        # rpm -q can return the number of missing packages. A complete
+        # desktop installation normally lacks the other desktop's packages.
+        if result.returncode not in (0, 1, len(missing)):
+            raise ValueError("Diagnostic RPM query failed")
+        if manager == "plasmalogin":
+            omit = RPM_GNOME
+        elif manager == "gdm":
+            omit = RPM_PLASMA
+        else:
+            # No supported selection. Report installed alternatives together
+            # without inferring a manager from the requesting desktop.
+            omit = set(RPM_GNOME + RPM_PLASMA) - packages.keys()
         rows = [packages.get(name, _dependency_row(name, "", "unknown", "missing"))
-                for name in RPM_DIAGNOSTIC_PACKAGES]
+                for name in RPM_DIAGNOSTIC_PACKAGES if name not in omit]
         status = "partial" if any(row["status"] == "missing" for row in rows) else "complete"
         return {"status": status, "packages": sorted([bundled, *rows], key=lambda row: row["name"])}
     except Exception:
@@ -352,18 +367,14 @@ def collect_system_info(connection):
     from broker.oh_no_parent_control.desktops import configured_login_manager
 
     desktop, manager = _desktop(), configured_login_manager()
-    plasma = manager == "sddm"
-    dependencies = dependency_info(plasma=plasma)
-    plasma_pairing = plasma and (desktop == "plasma" or any(
-        row["name"] == "plasma-session-wayland" and row["status"] == "installed"
-        for row in dependencies["packages"]))
+    dependencies = dependency_info(manager=manager)
     os_info = {"id": "unknown", "version": "unknown"}
     try:
         # Select fields rather than serializing os-release (which may contain
         # support URLs, custom host branding and arbitrary vendor metadata).
         release = dict(line.split("=", 1) for line in _bounded_read("/etc/os-release").splitlines()
                        if "=" in line and not line.startswith("#"))
-        os_id = distribution_id(release.get("ID", "").strip('"'), plasma=plasma_pairing)
+        os_id = distribution_id(release.get("ID", "").strip('"'), manager=manager)
         os_info = {"id": category(os_id, OS_IDS),
                    "version": version(release.get("VERSION_ID", "").strip('"'))}
     except (OSError, ValueError, UnicodeError):

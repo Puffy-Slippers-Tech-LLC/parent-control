@@ -2019,3 +2019,9 @@ msgstr "Tampar l’avís de plataforma pas presa en carga."
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "Amb la limitacion del temps d'ecran, aqueste mainatge pòt dobrir una session sonque dins %(desktop)s. Deu utilizar l’ecran de connexion cada còp. S'a ara una session dobèrta sus un autre burèu, lo cambiament s'aplicarà quand tamparà la session."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "Amb la limitacion del temps d'ecran, aqueste mainatge se pòt pas connectar amb los paramètres actuals."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "Se i a un autre burèu seleccionat, causissètz KDE Plasma un còp a la connexion."

@@ -2013,3 +2013,9 @@ msgstr "قوللانمايدىغان سۇپا ئۇقتۇرۇشىنى تاقاش.
 #, python-format
 msgid "With screen time limits, this child can sign in only to %(desktop)s. They must use the sign-in screen each time. If they are signed into another desktop now, the change applies after they sign out."
 msgstr "ئېكران ۋاقىت چەكلىمىسى بولغاندا، بۇ بالا پەقەت %(desktop)s غا كىرەلەيدۇ. ھەر قېتىم كىرىش ئېكرانىنى ئىشلىتىشى كېرەك. ئەگەر ئۇ ھازىر باشقا ئۈستەلئۈستىگە كىرگەن بولسا، ئۆزگەرتىش ئۇ چىققاندىن كېيىن كۈچكە ئىگە بولىدۇ."
+
+msgid "With screen time limits, this child cannot sign in with the current settings."
+msgstr "ئېكران ۋاقىت چەكلىمىسى بولغاندا، بۇ بالا نۆۋەتتىكى تەڭشەكلەر بىلەن كىرەلمەيدۇ."
+
+msgid "If another desktop is selected, choose KDE Plasma once at sign-in."
+msgstr "ئەگەر باشقا ئۈستەلئۈستى تاللانغان بولسا، كىرگەندە KDE Plasma نى بىر قېتىم تاللاڭ."

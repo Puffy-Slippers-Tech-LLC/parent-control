@@ -11,7 +11,7 @@
 | [x] | 005 | Open only the request station from either Plasma sign-in screen | 003, 004 | Verified Wayland selection, reserved account and SDDM switch to the gate | Host checks and all four builds passed. Both DEBs are free of the old launcher. |
 | [x] | 007 | Keep the screen lock protected through Fedora updates | 003, 004 | Native PAM ownership, replacement, retirement and retry | Host checks and all four builds passed. Verified both RPMs’ update and removal triggers. |
 | [x] | 008 | Install Plasma support with the Fedora package | 005, 007 | Full RPM dependency pairs, SELinux policy and activation | Host checks and all four builds passed. Verified both RPMs and resolved the review findings. |
-| [ ] | 009 | [Show the right sign-in advice and diagnostics](Fedora-KDE-Tasks/009.md) | 002, 008 | Parent guidance, packaged family notices and safe reporting | 1–2 h |
+| [x] | 009 | Show the right sign-in advice and diagnostics | 002, 008 | Parent guidance, packaged family notices and safe reporting | 2,236 host checks passed. All four packages built and both RPM support maps were verified. |
 | [ ] | 006 | [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md) | 005, 009 | Changed DEB sign-in, station, unlock, notices, diagnostics and removal | 2–4 h |
 | [ ] | 010 | [Check installation on a clean Fedora KDE desktop](Fedora-KDE-Tasks/010.md) | 001, 008, 009 | Clean preparation, family selection, RPM contents and first use after reboot | 2–4 h |
 | [ ] | 011 | [Check that a locked desktop stays protected](Fedora-KDE-Tasks/011.md) | 010 | Native locker, bus policy, usage, expiry and outage recovery | 2–4 h |

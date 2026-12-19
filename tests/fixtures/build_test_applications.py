@@ -609,4 +609,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    os.umask(0o022)  # Packed directory modes must not depend on the caller's umask.
     raise SystemExit(main())

@@ -12,7 +12,7 @@ import threading
 import pytest
 
 from tests.support.paths import ROOT
-from tests.support.pam import load_private_pam
+from tests.support.pam import fedora_machine, load_private_pam, plasma_vendor
 from tools.test_storage import scratch_descriptors
 
 
@@ -28,6 +28,9 @@ class EntryCheck:
         self.path.write_text(f'''#!/bin/sh
 operation="$*"
 if [ -z "$operation" ]; then operation=unrestricted; fi
+case "$PAM_SERVICE" in
+    sddm|plasmalogin) [ "$ONPC_PAM_PID" = "$PPID" ] || exit 127 ;;
+esac
 printf '%s %s %s\\n' "$operation" "$PAM_SERVICE" "$PAM_USER" >> '{self.calls_path}'
 if [ -n "$ONPC_PAM_UID" ]; then
     printf '%s %s\\n' "$operation" "$ONPC_PAM_UID" >> '{self.checked_uids}'
@@ -77,9 +80,9 @@ def pam_modules(tmp_path_factory, entry_check):
         output = build / (source.rsplit("/", 1)[-1] + ".so")
         subprocess.run(
             ["cc", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror",
-             f'-DSESSION_LIMIT_CHECK_PATH="{entry_check.path}"',
+             f'-DSESSION_LIMIT_CHECK_PATH="{entry_check.path}"', '-Dpam_syslog=onpc_test_pam_syslog',
              "-o", str(output), str(ROOT / source), "-lpam"],
-            check=True, capture_output=True, text=True, timeout=30,
+            check=True, timeout=30,
             pass_fds=scratch_descriptors(),
         )
         modules.append(output)
@@ -198,9 +201,9 @@ def test_runtime_cap_is_removed_before_session_creation(
     assert entry_check.calls == [f"--account {service} {pam_username(service)}"] * 2 * (remaining is not None)
 
 
-@pytest.mark.parametrize("status,expected", [(1, 13), (2, 4), (127, 4)])
+@pytest.mark.parametrize("status,expected", [(6, 13), (1, 4), (2, 4), (127, 4)])
 def test_account_check_refuses_the_desktop(pam_modules, entry_check, tmp_path, status, expected):
-    """1 means no time is left. GDM has its own message for an expired account."""
+    """Confirmed exhaustion returns an expired account for GDM's own message."""
     product, fixture = pam_modules
     entry_check.allow(status)
     (tmp_path / "gdm-password").write_text(
@@ -229,8 +232,9 @@ PAM_CHANGE_EXPIRED_AUTHTOK = 0x0020
 PAM_TEXT_INFO = 4
 
 
-def sddm_profile_entries(kind, product):
-    profile = (ROOT / "data/pam-configs/oh-no-parent-control-sddm").read_text()
+def profile_entries(kind, product):
+    name = "kiosk-only" if kind == "session" else "sddm"
+    profile = (ROOT / f"data/pam-configs/oh-no-parent-control-{name}").read_text()
     lines = profile.split(f"\n{kind.capitalize()}:\n", 1)[1].splitlines()
     entries = []
     for line in lines:
@@ -242,7 +246,7 @@ def sddm_profile_entries(kind, product):
 
 @pytest.mark.parametrize("auth,unix_account,helper_status,expected,checks", [
     ("success", "success", 0, 0, ["--authenticate", "--account"]),
-    ("success", "success", 1, PAM_ACCT_EXPIRED, ["--authenticate", "--account"]),
+    ("success", "success", 6, PAM_ACCT_EXPIRED, ["--authenticate", "--account"]),
     ("invalid", "success", 0, PAM_AUTH_ERR, []),
     ("success", "expired", 0, PAM_AUTH_ERR, ["--authenticate"]),
 ])
@@ -259,7 +263,8 @@ def test_sddm_retained_check_runs_after_native_validation_before_early_success(
         "account requisite pam_deny.so\n"
     )
     (tmp_path / "common-account").write_text(
-        f"account [success=1 new_authtok_reqd=done default=ignore] {fixture} {unix_account}\n"
+        profile_entries("account", product)
+        + f"account [success=1 new_authtok_reqd=done default=ignore] {fixture} {unix_account}\n"
         "account requisite pam_deny.so\n"
         "account required pam_permit.so\n"
         f"account required {fixture} seed=120\n"
@@ -290,9 +295,8 @@ def test_sddm_fresh_session_checks_the_native_selection_before_environment_chang
     (tmp_path / "sddm").write_text(
         f"account required {fixture} seed=120\n"
         f"account required {product}\n"
-        + sddm_profile_entries("session", product)
+        + profile_entries("session", product)
         + f"session required {fixture} replace-desktop\n"
-        + f"session required {product} kiosk\n"
     )
     assert run_pam(tmp_path, "sddm", "wayland", desktop_entry="plasma") == (0, expected)
     checks = ["--account", "--enter"] if account_status == 4 else ["--account"]
@@ -303,33 +307,170 @@ def test_sddm_fresh_session_checks_the_native_selection_before_environment_chang
     assert entry_check.session_inputs.read_text() == ("plasma/wayland/\n" if account_status == 4 else "")
 
 
-def test_plasmalogin_passes_the_selected_path_only_with_current_account_proof(
-        pam_modules, entry_check, tmp_path):
+@pytest.fixture
+def fedora_stack(tmp_path, monkeypatch, pam_modules):
+    """Use the rendered adapters and selected profile, doubling only external modules."""
     product, fixture = pam_modules
+    helper, current, _commands = fedora_machine(tmp_path, monkeypatch)
+    current[:] = ["local", "with-silent-lastlog", "with-mdns4"]
+    plasma_vendor(helper)
+    for name, contents in helper.configure("install", plasma=True).items():
+        (helper.PAM_DIR / name).write_text(contents)
+    automatic = "plasmalogin-autologin"
+    (helper.PAM_DIR / automatic).write_bytes((helper.VENDOR_PAM / automatic).read_bytes())
+    replacements = {
+        "pam_oh_no_parent_control.so": product,
+        "pam_selinux_permit.so": "pam_permit.so",
+        "pam_nologin.so": f"{fixture} nologin",
+        "pam_selinux.so open": "pam_permit.so",
+        "pam_exec.so quiet quiet_log /usr/libexec/oh-no-parent-control-session-limit-check": f"{fixture} ignore",
+        "pam_malcontent.so": f"{fixture} limits seed=120 memory",
+        "pam_unix.so nullok": f"{fixture} locker-password",
+        "pam_unix.so": f"{fixture} unix",
+        "pam_systemd.so": f"{fixture} register\nsession required {fixture} infinity",
+    }
+    for path in (*helper.PAM_DIR.iterdir(), *helper.VENDOR_PAM.iterdir(), *helper.PROFILE_DIR.glob("locker-*")):
+        contents = path.read_text()
+        for module, private in replacements.items():
+            contents = contents.replace(module, str(private))
+        path.write_text(contents)
+    return helper.PAM_DIR
+
+
+@pytest.mark.parametrize("status,expected", [(0, 0), (6, PAM_ACCT_EXPIRED), (1, 4), (2, 4)])
+def test_plasma_early_authentication_success_still_checks_the_account(
+        fedora_stack, entry_check, status, expected, capfd):
+    entry_check.allow(status=status)
+    messages = []
+    with pam_transaction(fedora_stack, "plasmalogin", messages=messages) as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == 0
+        assert entry_check.calls == []
+        assert pam.pam_acct_mgmt(handle, 0) == expected
+        assert pam.pam_getenv(handle, b"ONPC_TEST_UNIX") == b"yes"
+    assert entry_check.calls == [f"--account plasmalogin {PLASMA_USERNAME}"]
+    if expected == PAM_ACCT_EXPIRED:
+        [(style, explanation)] = messages
+        assert style == PAM_TEXT_INFO and f"‘{display_name(PLASMA_USERNAME)}’" in explanation
+    else:
+        assert messages == []
+    if status == 1:
+        assert capfd.readouterr().err.splitlines() == [
+            "onpc.pam diagnostic stage=session-helper reason=unexpected-exit code=1",
+            "onpc.pam limited sign-in outcome=denied route=helper-failed",
+        ]
+
+
+def test_plasmalogin_passes_the_selected_path_only_with_current_account_proof(fedora_stack, entry_check):
     service = "plasmalogin"
     desktop = "/usr/local/share/wayland-sessions/plasma.desktop"
-    (tmp_path / service).write_text(
-        f"account required {fixture} memory seed=120\n"
-        f"account required {product}\n"
-        f"session requisite {product} desktop\n"
-        f"session required {fixture} infinity\n"
-        f"session required {product} kiosk\n"
-    )
     entry_check.allow(status=4)
-    assert run_pam(tmp_path, service, "wayland", desktop_entry=desktop) == (0, 0)
+    assert run_pam(fedora_stack, service, "wayland", desktop_entry=desktop) == (0, 0)
     uid = pwd.getpwnam(PLASMA_USERNAME).pw_uid
     assert entry_check.checked_uids.read_text().splitlines() == [f"--account {uid}", f"--enter {uid}"]
     assert entry_check.session_inputs.read_text() == f"{desktop}/wayland/\n"
 
     # Another account check on this handle identified a return, not a fresh start.
-    with pam_transaction(tmp_path, service) as (pam, handle):
+    with pam_transaction(fedora_stack, service) as (pam, handle):
         assert pam.pam_acct_mgmt(handle, 0) == 0
         entry_check.allow(status=0)
         assert pam.pam_acct_mgmt(handle, 0) == 0
         assert pam.pam_putenv(handle, b"XDG_SESSION_TYPE=wayland") == 0
         assert pam.pam_putenv(handle, f"DESKTOP_SESSION={desktop}".encode()) == 0
         assert pam.pam_open_session(handle, 0) == PAM_SESSION_ERR
+        assert pam.pam_getenv(handle, b"ONPC_TEST_REGISTERED") is None
         assert entry_check.calls == [f"--account {service} {PLASMA_USERNAME}"]
+
+
+def test_fresh_entry_refusal_precedes_registration_and_consumes_proof(fedora_stack, entry_check, capfd):
+    entry_check.allow(status=4, entry=2)
+    with pam_transaction(fedora_stack, "plasmalogin") as (pam, handle):
+        assert pam.pam_acct_mgmt(handle, 0) == 0
+        assert pam.pam_putenv(handle, b"XDG_SESSION_TYPE=wayland") == 0
+        assert pam.pam_open_session(handle, 0) == PAM_SESSION_ERR
+        assert pam.pam_getenv(handle, b"ONPC_TEST_REGISTERED") is None
+        entry_check.allow()
+        capfd.readouterr()
+        assert pam.pam_open_session(handle, 0) == PAM_SESSION_ERR
+        assert pam.pam_getenv(handle, b"ONPC_TEST_REGISTERED") is None
+        assert entry_check.calls == []
+        assert capfd.readouterr().err.strip() == "onpc.pam diagnostic stage=fresh-account reason=missing code=14"
+
+
+def test_session_reports_a_lost_account_without_disclosing_it(fedora_stack, entry_check, capfd):
+    entry_check.allow(status=4)
+    with pam_transaction(fedora_stack, "plasmalogin") as (pam, handle):
+        assert pam.pam_acct_mgmt(handle, 0) == 0
+        assert pam.pam_putenv(handle, b"XDG_SESSION_TYPE=wayland") == 0
+        pam.pam_set_item.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p]
+        assert pam.pam_set_item(handle, 2, b"") == 0  # PAM_USER
+        capfd.readouterr()
+        assert pam.pam_open_session(handle, 0) == PAM_SESSION_ERR
+        assert pam.pam_getenv(handle, b"ONPC_TEST_REGISTERED") is None
+        assert entry_check.calls == [f"--account plasmalogin {PLASMA_USERNAME}"]
+        assert capfd.readouterr().err.strip() == "onpc.pam diagnostic stage=identity reason=user-unavailable code=10"
+
+
+@pytest.mark.parametrize("password,expected", [(b"private-fixture-token", 0), (b"wrong", PAM_AUTH_ERR)])
+def test_fedora_password_auth_keeps_gdm_native_prompt(fedora_stack, entry_check, password, expected):
+    (fedora_stack / "gdm-password").write_text("auth substack password-auth\n")
+    messages = []
+    with pam_transaction(fedora_stack, "gdm-password", username=PLASMA_USERNAME,
+                         password=password, messages=messages) as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == expected
+    assert [text for _, text in messages] == ["locker-password"]
+    assert entry_check.calls == [f"--authenticate gdm-password {PLASMA_USERNAME}"]
+
+
+def test_fedora_password_auth_keeps_gdm_account_policy(fedora_stack, entry_check):
+    (fedora_stack / "gdm-password").write_text("account include password-auth\nsession include password-auth\n")
+    with pam_transaction(fedora_stack, "gdm-password", username=PLASMA_USERNAME) as (pam, handle):
+        assert pam.pam_acct_mgmt(handle, 0) == 0
+        assert pam.pam_getenv(handle, b"ONPC_TEST_UNIX") == b"yes"
+        assert entry_check.calls == [f"--account gdm-password {PLASMA_USERNAME}"]
+        assert pam.pam_putenv(handle, b"ONPC_TEST_FAILURE=unix") == 0
+        assert pam.pam_acct_mgmt(handle, 0) == PAM_ACCT_EXPIRED
+
+
+@pytest.mark.parametrize("failure,expected", [
+    ("nologin", PAM_ACCT_EXPIRED), ("unix", PAM_ACCT_EXPIRED), ("renew", PAM_NEW_AUTHTOK_REQD), ("limits", 4),
+])
+def test_native_refusal_invalidates_previous_fresh_proof(fedora_stack, entry_check, failure, expected):
+    entry_check.allow(status=4)
+    messages = []
+    with pam_transaction(fedora_stack, "plasmalogin", messages=messages) as (pam, handle):
+        assert pam.pam_acct_mgmt(handle, 0) == 0
+        entry_check.allow(status=1)
+        assert pam.pam_putenv(handle, f"ONPC_TEST_FAILURE={failure}".encode()) == 0
+        assert pam.pam_acct_mgmt(handle, 0) == expected
+        assert entry_check.calls == []
+        if failure == "renew":
+            assert pam.pam_chauthtok(handle, PAM_CHANGE_EXPIRED_AUTHTOK) == PAM_PERM_DENIED
+            assert pam.pam_getenv(handle, b"ONPC_TEST_PASSWORD_CHANGED") == b"yes"
+            assert entry_check.calls == [f"unrestricted plasmalogin {PLASMA_USERNAME}"]
+        assert pam.pam_putenv(handle, b"XDG_SESSION_TYPE=wayland") == 0
+        assert pam.pam_open_session(handle, 0) == PAM_SESSION_ERR
+        assert pam.pam_getenv(handle, b"ONPC_TEST_REGISTERED") is None
+        assert not entry_check.session_inputs.read_text()
+    assert messages == []
+
+
+def test_fedora_automatic_login_cannot_skip_the_account_decision(fedora_stack, entry_check):
+    entry_check.allow(status=5)
+    service = "plasmalogin-autologin"
+    with pam_transaction(fedora_stack, service, username=PLASMA_USERNAME) as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == 0
+        assert pam.pam_acct_mgmt(handle, 0) == PAM_PERM_DENIED
+    assert entry_check.calls == [f"--account {service} {PLASMA_USERNAME}"]
+
+
+@pytest.mark.parametrize("username", ["root", PLASMA_USERNAME])
+def test_fedora_password_renewal_preserves_exempt_accounts(fedora_stack, entry_check, username):
+    with pam_transaction(fedora_stack, "plasmalogin", username=username) as (pam, handle):
+        assert pam.pam_putenv(handle, b"ONPC_TEST_FAILURE=renew") == 0
+        assert pam.pam_acct_mgmt(handle, 0) == PAM_NEW_AUTHTOK_REQD
+        assert pam.pam_chauthtok(handle, PAM_CHANGE_EXPIRED_AUTHTOK) == 0
+        assert pam.pam_getenv(handle, b"ONPC_TEST_PASSWORD_CHANGED") == b"yes"
+    assert entry_check.calls == ([] if username == "root" else [f"unrestricted plasmalogin {username}"])
 
 
 @pytest.mark.parametrize("service,limited,expected", [
@@ -346,7 +487,7 @@ def test_sddm_expired_password_change_requires_new_sign_in_only_for_limited_chil
         f"account [new_authtok_reqd=done default=die] {fixture} change-password\n"
         f"account required {product}\n"
         f"password requisite {fixture}\n"
-        + sddm_profile_entries("password", product)
+        + profile_entries("password", product)
     )
     with pam_transaction(tmp_path, service) as (pam, handle):
         assert pam.pam_authenticate(handle, 0) == 0
@@ -357,7 +498,7 @@ def test_sddm_expired_password_change_requires_new_sign_in_only_for_limited_chil
 
 
 @pytest.mark.parametrize("service", ["login", "sshd", "sudo", "su-l", "cron", "lightdm", "sddm"])
-def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry_check, tmp_path, service):
+def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry_check, tmp_path, service, capfd):
     """pam_malcontent's runtime data marks an account with session limits."""
     product, fixture = pam_modules
     entry_check.allow(3)  # The helper finds no paired login manager.
@@ -367,6 +508,7 @@ def test_limited_child_signs_in_only_through_a_paired_manager(pam_modules, entry
     )
     assert run_pam(tmp_path, service) == (PAM_PERM_DENIED, None)
     assert entry_check.calls == [f"--account {service} {pam_username(service)}"]
+    assert capfd.readouterr().err.strip() == f"onpc.pam limited sign-in outcome=denied route=non-gdm service={service}"
 
 
 @pytest.mark.parametrize("service", ["gdm-autologin", "sddm-autologin"])
@@ -492,7 +634,7 @@ def test_packaged_account_stack_scopes_cap_and_entry_to_malcontent_accounts(
         elif "pam_malcontent.so" in line:
             # Unexpected calls on bypass paths fail the real PAM transaction.
             operation = "seed=1" if bypass is None else "error"
-            lines.append(f"account required {fixture} {operation}")
+            lines.append(f"account {line.strip().replace('pam_malcontent.so', str(fixture))} {operation}")
         elif "pam_oh_no_parent_control.so" in line:
             lines.append(f"account required {product}")
         else:
@@ -537,6 +679,7 @@ if result != 'stale':
     build_flags = ["-Wall", "-Wextra", "-Werror", f"-DLOCKER_AUTHORITY_UID={uid}"]
     for command in (
         ["-shared", "-fPIC", f'-DLOCKER_SOCKET_PATH="{socket_path}"',
+         "-Dpam_syslog=onpc_test_pam_syslog",
          f'-DSESSION_LIMIT_CHECK_PATH="{entry_check.path}"', '-DLOCKER_ADMIN_GROUP="onpc-fixture-missing"',
          "-o", str(product), str(ROOT / "tools/pam_oh_no_parent_control.c")],
         [f'-DLOCKER_POLICY_CHECK_PATH="{policy}"', f'-DLOCKER_PAM_CONF_DIR="{tmp_path}"',
@@ -553,6 +696,7 @@ if result != 'stale':
         native = f"onpc-native-{service}"
         (tmp_path / service).write_text(hook.replace("@NATIVE_SERVICE@", native))
         (tmp_path / native).write_text(
+            f"auth required {product}\n"
             f"auth sufficient {pam_modules[1]} locker-{factor}\n"
             "auth requisite pam_deny.so\n"
             f"account requisite {pam_modules[1]} success\n"
@@ -629,7 +773,46 @@ def test_confirmed_unrestricted_locker_keeps_native_auth_without_policy_socket(
     assert not finished_auth.exists()
 
 
-def test_limits_enabled_during_the_native_password_prompt_refuse_unlock(locker_route, entry_check, tmp_path):
+def test_unwrapped_locker_requires_a_confirmed_exemption(locker_route, entry_check, tmp_path):
+    user = pwd.getpwuid(os.getuid()).pw_name
+    (tmp_path / "kde").write_bytes((tmp_path / "onpc-native-kde").read_bytes())
+    for status, expected in ((1, PAM_PERM_DENIED), (2, PAM_PERM_DENIED), (0, 0)):
+        entry_check.allow(status=status)
+        with pam_transaction(tmp_path, "kde", username=user, password=b"private-fixture-token") as (pam, handle):
+            assert pam.pam_authenticate(handle, 0) == expected
+        assert entry_check.calls == [f"unrestricted kde {user}"]
+
+
+@pytest.mark.parametrize("limited,password,expected", [
+    (False, b"private-fixture-token", 0), (True, b"private-fixture-token", PAM_PERM_DENIED),
+    (False, b"wrong", PAM_AUTH_ERR),
+])
+def test_unwrapped_fedora_locker_rechecks_limits_when_the_prompt_finishes(
+        fedora_stack, locker_route, pam_modules, entry_check, tmp_path, limited, password, expected, capfd):
+    common = fedora_stack / "system-auth"
+    # The private locker module uses a known absent admin group.
+    common.write_text(common.read_text().replace(str(pam_modules[0]), str(tmp_path / "locker.so"))
+                      .replace("ingroup wheel", "ingroup onpc-fixture-missing"))
+    (fedora_stack / "kde").write_text("auth include system-auth\n")
+    username = pwd.getpwuid(os.getuid()).pw_name
+    entry_check.allow()
+    messages = []
+
+    def change_limits():
+        if limited:
+            entry_check.status.write_text("1\n")
+
+    with pam_transaction(fedora_stack, "kde", username=username, password=password,
+                         messages=messages, on_prompt=change_limits) as (pam, handle):
+        assert pam.pam_authenticate(handle, 0) == expected
+    assert [text for _, text in messages] == ["locker-password"]
+    assert entry_check.calls == [f"unrestricted kde {username}"] * 2
+    if limited:
+        assert capfd.readouterr().err.strip() == (
+            "onpc.pam diagnostic stage=locker-common reason=exemption-unconfirmed code=6")
+
+
+def test_limits_enabled_during_the_native_password_prompt_refuse_unlock(locker_route, entry_check, tmp_path, capfd):
     _, _, finished_auth = locker_route
     entry_check.allow()
     username = pwd.getpwuid(os.getuid()).pw_name
@@ -645,6 +828,8 @@ def test_limits_enabled_during_the_native_password_prompt_refuse_unlock(locker_r
         assert pam.pam_authenticate(handle, 0) == PAM_PERM_DENIED
     assert entry_check.calls == [f"unrestricted kde {username}"] * 2
     assert not finished_auth.exists()
+    assert capfd.readouterr().err.strip() == (
+        "onpc.pam diagnostic stage=locker-finish reason=exemption-unconfirmed code=6")
 
 
 def test_locker_prompt_has_no_time_limit():

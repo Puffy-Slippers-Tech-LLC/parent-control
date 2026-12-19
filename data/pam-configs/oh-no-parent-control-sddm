@@ -4,11 +4,9 @@ Priority: 1100
 Auth-Type: Primary
 Auth:
  [success=end ignore=ignore default=die] pam_oh_no_parent_control.so sddm-station
-Session-Interactive-Only: yes
-Session-Type: Additional
-Session:
- [success=1 default=ignore] pam_succeed_if.so quiet service != sddm
- requisite pam_oh_no_parent_control.so desktop
+Account-Type: Primary
+Account:
+ requisite pam_oh_no_parent_control.so reset
 Password-Type: Additional
 Password:
  [success=3 default=ignore] pam_succeed_if.so quiet service != sddm

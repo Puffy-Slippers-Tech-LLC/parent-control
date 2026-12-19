@@ -92,7 +92,7 @@ def test_fedora_payload_shares_runtime_and_has_native_integrations(fedora_payloa
     assert 'oh-no-parent-control-login-check' not in stack
     assert stack.index('account required pam_oh_no_parent_control.so kiosk') < stack.index('pam_malcontent.so')
     assert 'account required pam_oh_no_parent_control.so kiosk\n' in stack
-    assert 'session required pam_oh_no_parent_control.so kiosk\n' in stack
+    assert 'session requisite pam_oh_no_parent_control.so kiosk\n' in stack
     manifest = json.loads((payload / 'usr/share/oh-no-parent-control/package-activation.json').read_text())
     files = {entry['path']: entry for entry in manifest['files']}
     broker_path = 'usr/lib/oh-no-parent-control/broker/oh_no_parent_control'

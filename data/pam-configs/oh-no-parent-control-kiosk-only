@@ -6,4 +6,4 @@ Account:
  required pam_oh_no_parent_control.so kiosk
 Session-Type: Additional
 Session:
- required pam_oh_no_parent_control.so kiosk
+ requisite pam_oh_no_parent_control.so kiosk

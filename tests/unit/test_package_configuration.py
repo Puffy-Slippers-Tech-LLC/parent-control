@@ -2398,10 +2398,11 @@ def test_ubuntu_activation_requires_native_kiosk_stages_and_no_generic_python_ga
     else:
         stage, variation = fault.split('-')
         name = 'common-' + stage
-        rule = f'{stage} required pam_oh_no_parent_control.so kiosk\n'
+        control = 'required' if stage == 'account' else 'requisite'
+        rule = f'{stage} {control} pam_oh_no_parent_control.so kiosk\n'
         assert sources[name].count(rule) == 1
         replacement = ('' if variation == 'missing' else
-                       rule.replace('required', 'optional') if variation == 'optional' else
+                       rule.replace(control, 'optional') if variation == 'optional' else
                        '# ' + rule)
         sources[name] = sources[name].replace(rule, replacement)
     for name, contents in sources.items():

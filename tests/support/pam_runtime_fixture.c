@@ -68,6 +68,15 @@ PAM_EXTERN int pam_sm_acct_mgmt(pam_handle_t *pamh, int flags,
             result = PAM_NEW_AUTHTOK_REQD;
         } else if (strcmp(argv[i], "error") == 0) {
             result = PAM_SYSTEM_ERR;
+        } else if (strcmp(argv[i], "unix") == 0 || strcmp(argv[i], "nologin") == 0 ||
+                   strcmp(argv[i], "limits") == 0) {
+            const char *failure = pam_getenv(pamh, "ONPC_TEST_FAILURE");
+            if (failure && strcmp(failure, argv[i]) == 0)
+                return strcmp(failure, "limits") == 0 ? PAM_SYSTEM_ERR : PAM_ACCT_EXPIRED;
+            if (failure && strcmp(failure, "renew") == 0 && strcmp(argv[i], "unix") == 0)
+                return PAM_NEW_AUTHTOK_REQD;
+            if (strcmp(argv[i], "unix") == 0)
+                return pam_putenv(pamh, "ONPC_TEST_UNIX=yes");
         } else if (strcmp(argv[i], "success") != 0) {
             return PAM_SERVICE_ERR;
         }
@@ -95,6 +104,8 @@ PAM_EXTERN int pam_sm_open_session(pam_handle_t *pamh, int flags,
         return PAM_SERVICE_ERR;
     if (strcmp(argv[0], "replace-desktop") == 0)
         return pam_putenv(pamh, "DESKTOP_SESSION=late-entry");
+    if (strcmp(argv[0], "register") == 0)
+        return pam_putenv(pamh, "ONPC_TEST_REGISTERED=yes");
     result = pam_get_data(pamh, "systemd.memory_max", &value);
     if (result != PAM_SUCCESS || !value || strcmp(value, "200M") != 0)
         return PAM_SESSION_ERR;

@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **003 — [Check the account before spending saved time](Fedora-KDE-Tasks/003.md)**.
+Next task: **004 — [Share how the two packages set up Plasma](Fedora-KDE-Tasks/004.md)**.
 
 Add Plasma Login Manager and Plasma Wayland to the existing Fedora 44 and
 45 RPMs on x86_64. Share Plasma behavior with Kubuntu and each RPM with
@@ -29,14 +29,20 @@ had GNOME installed.
 
 ## Execution
 
-The [registered Fedora KDE families](../config/environment.json) currently
-have one general VM each on `local`, outside the default host filter.
-Use the named families in each installed brief with `--vmhost 'local'`
-for direct installed commands too. Select the full pool for the plan.
+Run VM tests on `myserver`. Select the full pool for the plan and the
+named families for each installed check. Use `--vmhost 'myserver'` for
+direct commands too, including where a brief still shows `local`.
+Run independent tests in parallel up to the server's
+[configured capacity](../tests/integration/Environment.md#shared-vm-configuration).
+The runner shares that capacity with other work on the server.
+
+Before testing Fedora KDE, check that both `fk44` and `fk45` have eligible
+VMs on `myserver` in the [VM registry](../config/environment.json).
+Keep every required family in the selection.
 
 ```sh
 tools/execute-plan 'docs/Fedora-KDE-Plan.md' --check
-tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local' \
+tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'myserver' \
   --vm 'fk44,fk45,ku26,u26,f44,f45'
 ```
 

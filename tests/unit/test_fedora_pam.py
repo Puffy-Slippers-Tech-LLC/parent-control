@@ -12,65 +12,10 @@ from types import SimpleNamespace
 import pytest
 
 from tests.support.paths import ROOT
+from tests.support.pam import fedora_machine, plasma_vendor
 
 
-@pytest.fixture
-def pam_machine(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location('onpc_fedora_pam', ROOT / 'packaging/fedora_pam.py')
-    helper = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(helper)
-    for key, relative in (
-        ('PROFILE_DIR', 'etc/authselect/custom/oh-no-parent-control'),
-        ('STATE', 'var/lib/oh-no-parent-control/fedora-authselect.json'),
-        ('STACK', 'usr/share/oh-no-parent-control/pam/managed-stack'),
-        ('PAM_DIR', 'etc/pam.d'),
-    ):
-        monkeypatch.setattr(helper, key, tmp_path / relative)
-    helper.STATE.parent.mkdir(parents=True)
-    helper.STACK.parent.mkdir(parents=True)
-    helper.PAM_DIR.mkdir(parents=True)
-    source = ROOT / 'packaging/stage_distribution.py'
-    stage_spec = importlib.util.spec_from_file_location('fixture_pam_stage', source)
-    stage = importlib.util.module_from_spec(stage_spec)
-    exec(compile(source.read_bytes(), str(source), 'exec'), stage.__dict__)
-    profiles = tmp_path / 'data/pam-configs'
-    profiles.mkdir(parents=True)
-    for name in ('oh-no-parent-control-kiosk-only', 'oh-no-parent-control-session-limits'):
-        (profiles / name).write_bytes(
-            (ROOT / 'data/pam-configs' / name).read_bytes())
-    helper.STACK.write_text(stage.pam_stack(tmp_path))
-    original = 'auth sufficient pam_unix.so nullok\naccount required pam_unix.so\n'
-    for name in helper.PAM_FILES:
-        (helper.PAM_DIR / name).write_text(original)
-    current = ['local', 'with-fingerprint', 'with-faillock']
-    commands = []
-
-    def fixture_secure(path, *, directory=False):
-        # Simulate root ownership in this unprivileged tree; retain the real
-        # no-link/type checks. No global paths or authselect command is used.
-        assert path.is_relative_to(tmp_path)
-        if path.is_symlink() or not (path.is_dir() if directory else path.is_file()):
-            raise ValueError('unsafe fixture ownership or substituted path')
-
-    def run(*arguments, capture=False):
-        commands.append(arguments)
-        if arguments[0] == 'current':
-            return SimpleNamespace(stdout=' '.join(current) + '\n')
-        if arguments[0] == 'create-profile':
-            helper.PROFILE_DIR.mkdir(parents=True)
-            for name in helper.PAM_FILES:
-                (helper.PROFILE_DIR / name).write_text(original)
-            (helper.PROFILE_DIR / 'README').write_text('fixture')
-        elif arguments[0] == 'select':
-            current[:] = arguments[1:]
-            for name in helper.PAM_FILES:
-                contents = (helper.PROFILE_DIR / name).read_text() if current[0] == helper.PROFILE else original
-                (helper.PAM_DIR / name).write_text(contents)
-        return SimpleNamespace(stdout='')
-
-    monkeypatch.setattr(helper, 'secure', fixture_secure)
-    monkeypatch.setattr(helper, 'run', run)
-    return helper, current, commands
+pam_machine = pytest.fixture(name='pam_machine')(fedora_machine)
 
 
 def test_install_retry_and_remove_restore_original_profile_features(pam_machine):
@@ -136,10 +81,95 @@ def test_verification_requires_both_kiosk_admission_stages(pam_machine, kind):
     helper, _current, _commands = pam_machine
     helper.configure('install')
     path = helper.PAM_DIR / 'system-auth'
-    path.write_text(path.read_text().replace(
-        f'{kind} required pam_oh_no_parent_control.so kiosk\n', ''))
+    control = 'required' if kind == 'account' else 'requisite'
+    path.write_text(path.read_text().replace(f'{kind} {control} pam_oh_no_parent_control.so kiosk\n', ''))
     with pytest.raises(ValueError, match='integration does not match'):
         helper.verify_pam(installed=True)
+
+
+def test_plasma_preparation_keeps_vendor_services_and_original_selection(pam_machine):
+    helper, current, _commands = pam_machine
+    current[:] = ['local', 'with-silent-lastlog', 'with-mdns4']
+    original = current.copy()
+    plasma_vendor(helper)
+    vendor = {path: path.read_bytes() for path in helper.VENDOR_PAM.iterdir()}
+    helper.configure('install')  # Current RPM does not publish manager hooks.
+    adapters = helper.configure('install', plasma=True)
+    assert helper.configure('install', plasma=True) == adapters
+    assert set(adapters) == {'plasmalogin', 'plasmalogin-greeter'}
+    assert adapters['plasmalogin-greeter'].endswith(' --observe-greeter\n')
+    assert current == [helper.PROFILE, *original[1:]]
+    assert all(not (helper.PAM_DIR / name).exists() for name in adapters)
+    assert all(path.read_bytes() == data for path, data in vendor.items())
+    helper.configure('remove')
+    assert current == original
+
+
+@pytest.mark.parametrize('installed', [False, True])
+@pytest.mark.parametrize('conflict', ['profile', 'account', 'vendor-account', 'session', 'autologin', 'greeter', 'local'])
+def test_unsafe_plasma_path_stays_unpublished_without_replacing_policy(pam_machine, conflict, installed):
+    helper, current, commands = pam_machine
+    plasma_vendor(helper)
+    if conflict == 'profile':
+        current[:] = ['sssd']
+    if installed:
+        helper.configure('install')
+    commands.clear()
+    selected = current.copy()
+    if conflict == 'account':
+        path = helper.PAM_DIR / 'password-auth'
+        path.write_text(path.read_text() + 'account required pam_access.so\n')
+    elif conflict == 'local':
+        path = helper.PAM_DIR / 'plasmalogin'
+        path.write_text('account required pam_deny.so\n')
+    elif conflict != 'profile':
+        name, rule = {
+            'vendor-account': ('plasmalogin', 'Account required pam_access.so'),
+            'session': ('plasmalogin', 'Session required pam_env.so'),
+            'autologin': ('plasmalogin-autologin', 'account SUFFICIENT pam_permit.so'),
+            'greeter': ('plasmalogin-greeter', 'session include system-auth'),
+        }[conflict]
+        path = helper.VENDOR_PAM / name
+        path.write_text(rule + '\n' + path.read_text())
+    preserved = {path: path.read_bytes() for path in (*helper.VENDOR_PAM.iterdir(), *helper.PAM_DIR.iterdir())}
+    with pytest.raises(ValueError, match='plasmalogin|session registration|skip the product'):
+        helper.configure('install', plasma=True)
+    assert current == selected
+    assert helper.STATE.exists() == installed
+    assert not any(cmd[0] in ('select', 'create-profile') for cmd in commands)
+    assert all(path.read_bytes() == data for path, data in preserved.items())
+    assert not (helper.PAM_DIR / 'plasmalogin-greeter').exists()
+
+
+@pytest.mark.parametrize('common', [False, True])
+def test_autologin_cannot_reset_a_managed_refusal(pam_machine, common):
+    helper, current, _commands = pam_machine
+    plasma_vendor(helper)
+    path = helper.PAM_DIR / 'system-auth' if common else helper.VENDOR_PAM / 'plasmalogin-autologin'
+    changed = path.read_text() + ('account [default=reset] pam_permit.so\n'
+                                  'account required pam_permit.so\n')
+    path.write_text(changed)
+    with pytest.raises(ValueError, match='plasmalogin-autologin'):
+        helper.configure('install', plasma=True)
+    assert path.read_text() == changed and current[0] == 'local'
+    assert not helper.STATE.exists() and not helper.PROFILE_DIR.exists()
+
+
+@pytest.mark.parametrize('unsupported', ['', 'auth include vendor-stack\n'])
+def test_unsupported_locker_rules_can_be_corrected_before_retry(pam_machine, unsupported):
+    helper, current, _commands = pam_machine
+    plasma_vendor(helper)
+    path = helper.PAM_DIR / 'fingerprint-auth'
+    original = path.read_text()
+    path.write_text(unsupported)
+    with pytest.raises(ValueError, match='locker authentication'):
+        helper.configure('install', plasma=True)
+    assert current[0] == 'local' and path.read_text() == unsupported
+    assert not helper.STATE.exists() and not helper.PROFILE_DIR.exists()
+    path.write_text(original)
+    assert 'plasmalogin' in helper.configure('install', plasma=True)
+    helper.configure('remove')
+    assert current[0] == 'local' and not helper.PROFILE_DIR.exists()
 
 
 @pytest.mark.parametrize('action', ['install', 'remove'])

@@ -760,8 +760,9 @@ def test_ordinary_runtime_cap_preserves_other_resources_and_account_denial(nativ
 
 
 @pytest.mark.parametrize('service', ['gdm-password', 'sshd', 'sudo', 'polkit-1'])
-# 3: no paired login manager; the account step decides that route.
-@pytest.mark.parametrize('status,expected', [(0, 0), (1, 13), (2, 4), (3, 0)])
+# Only confirmed exhaustion (6) is account expiry. A startup error (1)
+# fails the check. The account step decides an unpaired route (3).
+@pytest.mark.parametrize('status,expected', [(0, 0), (6, 13), (1, 4), (2, 4), (3, 0)])
 def test_ordinary_authentication_time_status_and_vendor_denial(native, service, status, expected):
     (native.directory / 'status').write_text(str(status))
     stack = f'auth required {native.module}\nauth required pam_permit.so\n'
@@ -906,6 +907,54 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
     monkeypatch.setattr(distro, 'PAM', pam)
     distro.verify('ubuntu', installed=True)
     desktop.verify_pam()
+    for name, rule in (('common-auth', 'session optional pam_systemd.so'),
+                       ('common-password', 'account required pam_access.so'),
+                       ('common-auth', '@include vendor-stack'),
+                       ('sddm-autologin', 'account [default=reset] pam_permit.so\naccount required pam_permit.so')):
+        path = pam / name
+        before = path.read_text()
+        changed = before + '\n' + rule + '\n'
+        path.write_text(changed)
+        with pytest.raises(ValueError, match=name):
+            desktop.verify_pam()
+        assert path.read_text() == changed
+        path.write_text(before)
+    session = desktop.pam_entries('common-session', 'session')
+    skip = session.index(distro.SESSION_CHECK) + 1
+    for name, rule in (('common-session', f'session [success={skip} default=ignore] pam_succeed_if.so quiet user = test'),
+                       ('common-session-noninteractive', 'session required pam_env.so'),
+                       ('common-session', 'session requisite pam_oh_no_parent_control.so desktop'),
+                       ('sddm', 'session optional pam_systemd.so')):
+        path = pam / name
+        before = path.read_text()
+        path.write_text(rule + '\n' + before)
+        with pytest.raises(ValueError):
+            desktop.verify_pam()
+        assert path.read_text() == rule + '\n' + before
+        path.write_text(before)
+    account = pam / 'common-account'
+    original = account.read_text()
+    for control in ('required', '[success=ok]', '[success=ok default=bad]', '[success=1 default=ignore]'):
+        account.write_text(original.replace('pam_oh_no_parent_control.so reset',
+                                            'pam_oh_no_parent_control.so reset\n'
+                                            f'account {control} pam_access.so'))
+        with pytest.raises(ValueError, match='unverified native|skip the product'):
+            desktop.verify_pam()
+    for path in (account, pam / 'sddm'):
+        before = original if path == account else path.read_text()
+        changed = before + '\nAccount REQUIRED pam_access.so\n'
+        path.write_text(changed)
+        with pytest.raises(ValueError, match='SDDM account'):
+            desktop.verify_pam()
+        assert path.read_text() == changed
+        path.write_text(before)
+    account.write_text(original + '\naccount sufficient pam_localuser.so\n')
+    desktop.verify_pam()
+    for control in ('optional', 'sufficient'):
+        account.write_text(original + f'\naccount {control} pam_unix.so\n')
+        with pytest.raises(ValueError, match='after the SDDM account decision'):
+            desktop.verify_pam()
+    account.write_text(original)
     with (pam / 'sddm').open('r+') as stack:
         text = stack.read()
         stack.seek(0)
@@ -1117,6 +1166,16 @@ def test_product_policy_accepts_whitespace_comments_and_opaque_vendor_callbacks(
                         '-account optional pam_vendor.so unrelated\n' + changed +
                         '\nauth optional pam_more_vendor.so\nsession optional pam_vendor_session.so\n'
                         '@include vendor-after\n')
+    # The time blocks tolerate opaque callbacks outside their relative
+    # jumps. A session include before the entry gate could register a user.
+    files = {name: helper.logical_lines((helper.PAM / name).read_text()) for name in helper.FILES[distribution]}
+    helper.verify_time_policy(distribution, files)
+    with pytest.raises(ValueError, match='skip the product check'):
+        helper.verify(distribution, installed=True)
+    for name, stack in files.items():
+        if helper.SESSION_CHECK in stack:
+            path = helper.PAM / name
+            path.write_text(path.read_text().removeprefix('@include vendor-before\n'))
     assert helper.verify(distribution, installed=True) is None
 
 
@@ -1154,8 +1213,9 @@ def test_distro_checks_share_pam_logical_line_formatting(distro_profile_machine,
 def test_hash_in_wrong_module_name_cannot_satisfy_required_entry(distro_profile_machine, distribution, kind, wrong):
     helper = distro_profile_machine
     path = helper.PAM / (f'common-{kind}' if distribution == 'ubuntu' else 'system-auth')
-    path.write_text(path.read_text().replace(f'{kind} required pam_oh_no_parent_control.so',
-                                            f'{kind} required {wrong}'))
+    control = 'required' if kind == 'auth' else 'requisite'
+    path.write_text(path.read_text().replace(f'{kind} {control} pam_oh_no_parent_control.so',
+                                            f'{kind} {control} {wrong}'))
     with pytest.raises(ValueError, match='not activated'):
         helper.verify(distribution, installed=True)
 

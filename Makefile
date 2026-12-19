@@ -629,6 +629,7 @@ endif
 	chmod 0755 "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-session-gate"
 	install -m 0755 tools/session_gate_sync.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-session-gate-sync"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -Werror -fPIC -shared $(LDFLAGS) -Wl,-z,defs \
+		$(if $(filter fedora,$(PACKAGE_DISTRIBUTION)),-DLOCKER_ADMIN_GROUP='"wheel"') \
 		-o "$(DESTDIR)$(PAM_MODULE_DIR)/pam_oh_no_parent_control.so" \
 		tools/pam_oh_no_parent_control.c -lpam -ldl
 	chmod 0644 "$(DESTDIR)$(PAM_MODULE_DIR)/pam_oh_no_parent_control.so"

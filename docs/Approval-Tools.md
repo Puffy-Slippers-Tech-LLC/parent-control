@@ -292,6 +292,8 @@ back to Codex. Setup never installs or authenticates a coding CLI.
 Headless setup installs neither VS Code nor its Watch extension.
 Headless setup installs OpenSSH Server, validates the existing sshd configuration,
 and enables/starts `ssh.service`. It preserves host keys and authentication policy.
+It sets `MaxStartups 200` in `/etc/ssh/sshd_config.d/10-onpc-maxstartups.conf` and
+reloads the service, so a VM batch can open all its SSH connections at once.
 If UFW is already active, setup allows TCP access to the ports reported by
 `sshd -T`; it neither enables UFW nor changes unrelated firewall rules. Other
 firewalls and network/router access remain administrator responsibilities.

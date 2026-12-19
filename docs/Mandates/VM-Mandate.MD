@@ -50,7 +50,7 @@ and cleanup.
 | `tools/test-vm` maintenance | One registered name or ID | Refuses maintenance without an explicit target | One owned target |
 | `tools/disable-extension` | One registered name or ID | Refuses without an explicit target | Existing owned running maintenance target; no restore |
 
-Every tool accepting `--vm`, except `tools/newvm`, also accepts optional `--vmhost NAME[,NAME...]` (or
+Every tool accepting `--vm` also accepts optional `--vmhost NAME[,NAME...]` (or
 `--vmhost=NAME[,NAME...]`) through the shared filter in
 [`vm_config.py`](../../tests/integration/vm_config.py). The filter intersects the
 VM selection with those exact configured hosts and forwards canonical VM names.
@@ -74,6 +74,7 @@ refuse an explicit host mismatch. Unknown hosts, duplicate/missing host values
 and empty intersections refuse before VM work. `--vmhost` conflicts with
 `cleanup-e2e --host-only`. Arguments after `--` belong to the invoked command and
 are never interpreted as host or VM filters.
+With `tools/newvm --id`, `--vmhost` is not a filter: it names the one host to create on.
 
 Queue selectors expand each family name or ID to all its eligible VMs. VM IDs,
 VM names, VM ID ranges and family selectors may be mixed in one comma-separated

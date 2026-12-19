@@ -10,7 +10,7 @@ another baseline, download a new image, or create a replacement domain.
 ### Unattended VM provisioning
 
 Run `tools/newvm --id IDS --vmconfig PROFILE [--vmhost HOST]`
-from the checkout root, or `tools/newvm --vm SELECTOR` to
+from the checkout root, or `tools/newvm --vm SELECTOR [--vmhost HOSTS]` to
 [recreate registered VMs](#recreating-registered-vms). Full provisioning requires an enabled VM profile and
 host. It uses `install_iso` when the resolved profile defines it, otherwise
 `iso`. Ubuntu uses its Desktop ISO with Autoinstall. The `ku26` family uses
@@ -78,13 +78,14 @@ reports the affected VM and does not automatically erase or reinstall it.
 
 ### Recreating registered VMs
 
-`tools/newvm --vm SELECTOR [--blank] [--y]` recreates existing VMs. It selects them
-exactly as `tools/fix-tests --vm` does under the
+`tools/newvm --vm SELECTOR [--vmhost HOSTS] [--blank] [--y]` recreates existing VMs.
+It selects them exactly as `tools/fix-tests --vm` and `--vmhost` do under the
 [VM selector contract](../../docs/Mandates/VM-Mandate.MD#target-selection),
 including the default hosts for family and `all` selectors. Offline VMs and
 hosts are skipped; use `--id` to create a blank VM there. Each VM keeps its
 registry row, so its profile, host and other overrides stay the same.
-`--vm` refuses `--id`, `--vmconfig` and `--vmhost`. It always runs as a
+Here `--vmhost` only filters the selection; it never moves a VM.
+`--vm` refuses `--id` and `--vmconfig`. It always runs as a
 [batch](#batches-and-interruption), even for one VM, after the same red
 confirmation. The 32-ID limit applies only to `--id`.
 

@@ -282,26 +282,25 @@ class GatewayBackground(Gtk.Widget):
         if not static:
             self._snowflakes = SnowflakeField()
 
-    @staticmethod
-    def load_background():
+    def load_background(self):
         started = time.monotonic_ns()
-        texture = GatewayBackground._load_texture()
+        texture = self._load_texture()
         _log_timing('background', started)
-        return texture
-
-    def set_texture(self, texture):
-        self._texture = texture
-        self.queue_draw()
         if self._static:
-            return
+            return texture, None, None
         started = time.monotonic_ns()
-        self._lava = LavaBands(self._texture, cached=True)
+        lava = LavaBands(texture, cached=True)
         _log_timing('lava', started)
         started = time.monotonic_ns()
-        self._floating_islands = FloatingIslands(
-            self._texture, self._load_texture("kiosk-background-scenery-clear.png"),
-        )
+        scenery = self._load_texture("kiosk-background-scenery-clear.png")
         _log_timing('scenery', started)
+        return texture, lava, scenery
+
+    def set_artwork(self, artwork):
+        self._texture, self._lava, scenery = artwork
+        if not self._static:
+            self._floating_islands = FloatingIslands(self._texture, scenery)
+        self.queue_draw()
 
     @staticmethod
     def _load_texture(name="kiosk-background-still.png"):
@@ -1108,23 +1107,15 @@ class RequestWindow(Adw.ApplicationWindow):
             (None if preview else Gio.bus_get_sync(Gio.BusType.SYSTEM, None))
         )
         self._grant_client = RequestGrantClient(self._system_bus)
-        # Gdk.Texture.new_from_file is thread-safe. Decode the packaged image
-        # while GTK constructs the controls, then join before the window can map.
+        # Decode immutable textures alongside GTK construction and account
+        # discovery. Only the GTK thread builds the scene and maps the window.
+        self._background = GatewayBackground(static=STATIC_REQUEST_BACKDROP.is_file())
         with ThreadPoolExecutor(max_workers=1) as loader:
-            background = loader.submit(GatewayBackground.load_background)
+            background = loader.submit(self._background.load_background)
             self._build()
             _log_timing('form-built')
-            self._background.set_texture(background.result())
-        self._thunder = None
-        if REQUEST_MEDIA_ENABLED:
-            # Disabled media must not load GStreamer, synthesize the sound
-            # bank or construct an audio pipeline before presenting the form.
-            from .thunder import LightningAudio
-            self._thunder = LightningAudio()
-            self._background.set_lightning_audio(self._thunder.play)
-        # Start muted before playback so neither production nor either preview
-        # surface can emit audio while preferences are loading.
-        self._apply_mute(True)
+            self._load_users()
+            self._background.set_artwork(background.result())
         if not preview and not child_overlay:
             self.connect("close-request", self._station_close_requested)
         self.connect("destroy", self._on_destroy)
@@ -1137,7 +1128,6 @@ class RequestWindow(Adw.ApplicationWindow):
         if preview and os.environ.get("ONPC_PREVIEW_SCREEN_FD"):
             from .preview_screen import notify_screen_ready
             self.connect("map", lambda *_: GLib.timeout_add(100, notify_screen_ready, self))
-        self._load_users()
         GLib.idle_add(self._load_language)
         self._estimate_refresh_id = GLib.timeout_add_seconds(
             30, self._refresh_time_estimate,
@@ -1235,8 +1225,6 @@ class RequestWindow(Adw.ApplicationWindow):
     def _build(self):
         self._stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         set_automation_id(self._stack, "kiosk-request-pages")
-        static_backdrop = STATIC_REQUEST_BACKDROP.is_file()
-        self._background = GatewayBackground(static=static_backdrop)
         set_automation_id(self._background, "kiosk-background")
         self._background.add_css_class("oh-no-parent-control-gateway-background")
         self._background.set_can_target(False)
@@ -1479,8 +1467,14 @@ class RequestWindow(Adw.ApplicationWindow):
         self._result_surface = GatewayAlignedRequest(self._result_view, "result")
         set_automation_id(self._result_surface, "kiosk-result-surface")
         self._stack.add_named(self._result_surface, "result")
+        self._thunder = None
+        if REQUEST_MEDIA_ENABLED:
+            from .thunder import LightningAudio
+            self._thunder = LightningAudio()
+            self._background.set_lightning_audio(self._thunder.play)
+        self._apply_mute(True)
         self._artwork_frame_id = 0
-        if not static_backdrop:
+        if not self._background._static:
             self._artwork_frame_id = GLib.timeout_add(GATEWAY_EFFECT_FRAME_MS, self._animate_artwork)
 
     def _animate_artwork(self):
@@ -1875,6 +1869,10 @@ class RequestWindow(Adw.ApplicationWindow):
             self._stack.set_visible_child_name("request")
             return
         LOG.info("kiosk.009")
+        # Leave the last scene in place while the session manager signs out.
+        if self._artwork_frame_id:
+            GLib.source_remove(self._artwork_frame_id)
+            self._artwork_frame_id = 0
         self._stack.set_sensitive(False)
         if self._session_logout is None:
             from .session_logout import KioskLogout
@@ -2897,7 +2895,8 @@ class Application(Adw.Application):
             names & {"kiosk-background-still.png", "kiosk-background-scenery-clear.png"}
             and window is not None
         ):
-            window._background.set_texture(GatewayBackground.load_background())
+            background = window._background
+            background.set_artwork(background.load_background())
             LOG.info("kiosk.032")
         if any(path.suffix == ".py" for path in changed_paths):
             LOG.info("kiosk.033")

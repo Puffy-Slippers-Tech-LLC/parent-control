@@ -56,14 +56,11 @@ def test_selected_target_owns_only_the_dedicated_session_composition():
 
 
 def test_selected_app_keeps_current_form_and_session_shutdown_ownership():
-    source = SELECTED_RUNTIME / 'systemd/user/oh-no-parent-control-app.service'
-    app = configparser.ConfigParser(strict=False, interpolation=None)
-    app.read(source)
+    app = _selected_config('systemd/user/oh-no-parent-control-app.service')
     assert app['Unit']['BindsTo'] == 'gnome-session.target'
-    ordered_after = {unit for line in source.read_text().splitlines()
-                     if line.startswith('After=') for unit in line.partition('=')[2].split()}
-    assert ordered_after == {'gnome-session.target', 'org.gnome.Kiosk@wayland.service',
-                             'oh-no-parent-control-notifications.service'}
+    # The session starts the form and notification provider in parallel.
+    assert set(app['Unit']['After'].split()) == {
+        'gnome-session.target', 'org.gnome.Kiosk@wayland.service'}
     assert app['Unit']['OnSuccess'] == 'gnome-session-shutdown.target'
     assert app['Unit']['OnFailure'] == 'gnome-session-shutdown.target'
     assert app['Unit']['OnFailureJobMode'] == 'replace-irreversibly'

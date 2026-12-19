@@ -185,13 +185,14 @@ mediawriter
     else:
         variant = 'workstation'
         packages = '@^workstation-product-environment'
-    repository = f'https://download.fedoraproject.org/pub/fedora/linux/releases/{version}/Everything/x86_64/os/'
+    # The metalink lets the installer retry a failed package on another mirror.
+    metalink = f'https://mirrors.fedoraproject.org/metalink?repo=fedora-{version}&arch=x86_64'
     kickstart = f"""cmdline
 lang en_US.UTF-8
 keyboard us
 timezone {TIMEZONE} --utc
 network --device={mac} --bootproto=dhcp --activate --hostname={hostname}
-url --url={repository}
+url --metalink="{metalink}"
 ignoredisk --only-use=vda
 zerombr
 clearpart --all --initlabel --drives=vda

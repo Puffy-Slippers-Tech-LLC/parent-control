@@ -566,9 +566,15 @@ systemctl() {
                 'show --property=ActiveState --value oh-no-parent-control-execution-policy-ready.service')
                     printf '%s\n' "${READINESS_STATE:-inactive}" ;;
                 'show --property=ActiveState --value oh-no-parent-control-broker.service')
-                    if [ "${BROKER_STOP_TRANSIENT:-0}" = 1 ] &&
+                    broker_stop_requested=0
+                    if grep -q ' stop oh-no-parent-control-broker.service$' "$AUDIT_ROOT/commands"; then
+                        broker_stop_requested=1
+                    fi
+                    if [ "$broker_stop_requested" = 0 ] && [ "${BROKER_ACTIVE:-0}" = 1 ]; then
+                        printf '%s\n' active
+                    elif [ "${BROKER_STOP_TRANSIENT:-0}" = 1 ] &&
                        [ ! -f "$AUDIT_ROOT/broker-stop-observed" ]; then
-                        touch "$AUDIT_ROOT/broker-stop-observed"
+                        if [ "$broker_stop_requested" = 1 ]; then touch "$AUDIT_ROOT/broker-stop-observed"; fi
                         printf '%s\n' deactivating
                     else printf '%s\n' "${BROKER_STOP_STATE:-inactive}"; fi ;;
                 'show --property=InvocationID --value fapolicyd.service')

@@ -86,11 +86,17 @@ if [ "$1" = install ] || [ "$1" = upgrade ]; then
     fi
     touch /var/lib/oh-no-parent-control/migration-in-progress
     if [ -d /run/systemd/system ]; then
-        # A concurrent D-Bus activation can cancel the stop job after the
-        # process exits. The guard prevents its replacement; allow systemd's
-        # in-progress shutdown to finish before deciding whether it stopped.
-        @service_command@ stop oh-no-parent-control-broker.service >/dev/null || true
+        # The guard above prevents any later start, so an inactive broker needs
+        # no stop. On a first install the unit does not exist and stop would
+        # print an alarming error.
         broker_state=$(systemctl show --property=ActiveState --value oh-no-parent-control-broker.service)
+        if [ "$broker_state" != inactive ]; then
+            # A concurrent D-Bus activation can cancel the stop job after the
+            # process exits. Allow systemd's in-progress shutdown to finish
+            # before deciding whether it stopped.
+            @service_command@ stop oh-no-parent-control-broker.service >/dev/null || true
+            broker_state=$(systemctl show --property=ActiveState --value oh-no-parent-control-broker.service)
+        fi
         broker_wait=0
         while [ "$broker_state" = deactivating ] && [ "$broker_wait" -lt 15 ]; do
             sleep 1

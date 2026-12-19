@@ -125,10 +125,6 @@
   to assess scope. Tests do not replace this check. Documentation/test-only work
   that cannot affect the build needs no build; report missing prerequisites or a
   failed build as unresolved validation.
-  `make build` and the other local package Make targets are reserved for human
-  invocation and skip host disk admission. Agents and automation must use the
-  script's default queued mode or the existing queued build APIs/test launchers;
-  never pass `--disk-queue never` for automated work.
 
 ## Conditional mandates
 

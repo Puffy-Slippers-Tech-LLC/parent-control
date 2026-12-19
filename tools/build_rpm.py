@@ -92,8 +92,7 @@ def native_fedora44():
 
 
 def build(root: Path, output: Path, *, release='0.1.dev', mode='rpm',
-          inherited_fds=(), inherited_environment=None, target='fedora44', architecture='x86_64',
-          container_image: str | None = None):
+          target='fedora44', architecture='x86_64', container_image: str | None = None):
     selected = build_targets.get(target, architecture, 'rpm')
     if mode not in ('rpm', 'srpm', 'rpm-source'):
         raise ValueError('invalid RPM build mode')
@@ -103,7 +102,7 @@ def build(root: Path, output: Path, *, release='0.1.dev', mode='rpm',
         # The caller's environment must not change an identical RPM's header,
         # scripts or payload timestamps. Containers receive this explicitly.
         epoch = metadata(root, release)[1]
-        environment = dict(os.environ if inherited_environment is None else inherited_environment)
+        environment = dict(os.environ)
         environment['SOURCE_DATE_EPOCH'] = str(epoch)
         output.mkdir(parents=True, exist_ok=True)
         for artifact in (archive, identity, spec):
@@ -131,7 +130,7 @@ def build(root: Path, output: Path, *, release='0.1.dev', mode='rpm',
                     subprocess.run(arguments, cwd=top, check=True,
                                    stdout=stream, stderr=subprocess.STDOUT,
                                    env=environment,
-                                   pass_fds=(*scratch_descriptors(), *inherited_fds))
+                                   pass_fds=scratch_descriptors())
             finally:
                 export(log, output)
             if mock:
@@ -142,7 +141,7 @@ def build(root: Path, output: Path, *, release='0.1.dev', mode='rpm',
                     subprocess.run(['mock', '--root', f'fedora-{selected.version}-{architecture}', '--rebuild', str(srpm),
                                     '--resultdir', str(result)], cwd=top, check=True,
                                    env=environment,
-                                   pass_fds=(*scratch_descriptors(), *inherited_fds))
+                                   pass_fds=scratch_descriptors())
                 finally:
                     # Retain the builder's normal evidence even when it fails.
                     for log in result.glob('*.log'):

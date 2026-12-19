@@ -1,5 +1,4 @@
 """Local builds clean only their private packaging source copy."""
-import os
 import subprocess
 
 import pytest
@@ -84,14 +83,14 @@ def test_both_formats_overlap_and_share_one_frozen_generation(tmp_path, monkeypa
         (output / f'package.{name}').write_text(name)
 
     monkeypatch.setattr(build_package, 'build',
-                        lambda root, architecture, destination, target, **_cancel: backend(target, root, destination))
+                        lambda root, architecture, destination, target: backend(target, root, destination))
     monkeypatch.setattr(build_rpm, 'build',
-                        lambda root, output, release, target, **_lifetime: backend(target, root, output))
+                        lambda root, output, release, target, **_options: backend(target, root, output))
     if failure:
         with pytest.raises(ValueError, match=f'{failure}/x86_64: injected backend failure'):
-            build_package.build_both(checkout, 'amd64', '0.1.dev', disk_queue=False)
+            build_package.build_both(checkout, 'amd64', '0.1.dev')
     else:
-        build_package.build_both(checkout, 'amd64', '0.1.dev', disk_queue=False)
+        build_package.build_both(checkout, 'amd64', '0.1.dev')
     assert seen == {
         target.name: ('one source generation', target.output(checkout))
         for target in targets
@@ -164,7 +163,7 @@ def test_deb_on_fedora_uses_prepared_ubuntu_image_and_exports_artifacts(tmp_path
         assert '--userns=keep-id' in arguments and '--cap-drop=all' in arguments
         assert 'DEB_BUILD_OPTIONS=parallel=2' in arguments
         assert 'SOURCE_DATE_EPOCH=123' in arguments
-        assert kwargs['env']['HOME'] == os.environ['HOME'] != environment['HOME']
+        assert kwargs['env'] is None  # Podman keeps the caller's rootless storage.
         assert arguments[-4:] == package_command
         volume = arguments[arguments.index('--volume') + 1]
         assert volume.endswith(':/build:rw,Z')  # Private SELinux label on Fedora.

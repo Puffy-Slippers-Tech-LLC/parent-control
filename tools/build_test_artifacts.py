@@ -96,11 +96,10 @@ def _log(stage: str, outcome: str, **fields: str) -> None:
 
 def _run(command: list[str], *, cwd: Path | None = None, environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     from tools.test_storage import scratch_descriptors
-    from tools import host_disk
     try:
-        return subprocess.run(command, cwd=cwd, env=host_disk.environment(environment), check=True, text=True,
+        return subprocess.run(command, cwd=cwd, env=environment, check=True, text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              pass_fds=(*scratch_descriptors(), *host_disk.descriptors()))
+                              pass_fds=scratch_descriptors())
     except (OSError, subprocess.CalledProcessError) as error:
         if isinstance(error, subprocess.CalledProcessError):
             diagnostic = ((error.stdout or "") + "\n" + (error.stderr or "")).strip().splitlines()
@@ -296,7 +295,7 @@ def _build(output, source_root, source_paths, source_digest, metadata, *, packag
                     metadata['build_inputs']['prior_installer'] = RPM_PRIOR_INSTALLER
                 # Keep the caller's rootless build image/storage identity. The
                 # maintained builder freezes inputs and disables networking.
-                from tools.build_package import build_rpm
+                from tools.build_rpm import build as build_rpm
                 build_rpm(source_copy, package_output, release=rpm_release,
                           target=target.name, architecture=target.architecture,
                           container_image=container_image)

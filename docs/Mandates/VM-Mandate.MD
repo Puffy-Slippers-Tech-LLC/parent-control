@@ -437,19 +437,12 @@ be a positive integer and defaults to 1 when omitted, independently of VM
 transferred SSH source.
 Operations on different hosts proceed independently; the controller must not
 reserve its own disk slot for work performed on an SSH host.
-Actual snapshot creation/restoration, guest product package transactions, host
-package builds and disaster-recovery file copies use this same queue. VM
+Actual snapshot creation/restoration, guest product package transactions,
+publishing package validation and disaster-recovery file copies use this same
+queue. Local and test package builds do not: their disk load is negligible. VM
 reservations remain independent; other work on a reserved VM can proceed while
 another VM owns the disk slot. Manual virt-manager actions remain outside this
 advisory coordination.
-
-The local package Make targets (`build`, `updateversion`, `build-rpm`, `srpm`,
-`rpm-source`) are reserved for humans and explicitly skip disk admission.
-Agents and automation invoke `tools/build_package.py` directly in its default
-queued mode, or use existing queued build APIs/test launchers. Terminal
-availability does not identify a human caller; this is an entry-point contract.
-The human route does not release an inherited slot or bypass VM ownership,
-storage or package validation guards.
 
 Root-owned tickets under `/run/onpc-vm-pool/disk/` on each executing host establish
 strict FIFO order at admission. Pending operations wait without expiring or
@@ -459,8 +452,8 @@ owned command finishes. Cancelled or crashed requests are retired only after
 the kernel proves their ticket unowned. Queue records are ephemeral coordination;
 the existing durable journals, recovery and identity guards remain authoritative.
 
-Nonroot builders use the existing privileged test dispatcher as a lifetime
-keeper; their build commands still run as the original user. No separate service
+Nonroot callers use the existing privileged test dispatcher as a lifetime
+keeper; their commands still run as the original user. No separate service
 or host product installation is involved. Setup refreshes that dispatcher through
 `./setup.sh --test-tools-only`; missing admission infrastructure fails explicitly.
 
@@ -468,13 +461,13 @@ Acquire VM checkout, activity, controller and archive ownership before disk
 admission. Hold the slot only across the finite disk operation, never while
 requesting another VM or waiting for a child controller that needs those locks.
 In-process nested work borrows its slot. Acquire admission on the machine doing
-the disk work: host-side snapshot helpers use their own host's queue, and local
-builders use the build host's queue. Do not wrap remote helper dispatch in a
+the disk work: host-side snapshot helpers use their own host's queue, and
+publishing validation uses the host it runs on. Do not wrap remote helper dispatch in a
 controller-local reservation. Descriptors cannot be inherited across SSH;
 remote helpers acquire their own tickets. Spawned commands on the same host must inherit both
-`host_disk.descriptors()` and `host_disk.environment()` so nested builders borrow
-the same lifetime instead of queuing behind their parent. Independent parallel
-builders each request their own ticket; cancellation prevents pending builders
+`host_disk.descriptors()` and `host_disk.environment()` so nested work borrows
+the same lifetime instead of queuing behind its parent. Independent parallel
+operations each request their own ticket; cancellation prevents pending ones
 from entering. Keep existing command timeouts, private-input filtering and watch
 observation, and revalidate ownership and operation inputs after queue admission.
 

@@ -736,7 +736,7 @@ single [publisher](../tools/publish.py).
 On main, or alongside a running publisher in the same release checkout,
 `make publish` connects to read-only publication monitoring instead.
 It validates `docs/VersionHistory.md`, prepares the latest version and builds
-local packages through queued disk admission for a fresh release, commits pending release-checkout changes,
+local packages for a fresh release, commits pending release-checkout changes,
 signs, pushes
 the source to that release branch and tags, and submits each missing release
 target (every configured Ubuntu series and Fedora chroot) separately to
@@ -1004,11 +1004,9 @@ validated legacy `/tmp/onpc-*` bundles remain accepted inputs, not output exampl
 | Local publishing checks | `tools/run-tests publish` | Independently scheduled `publish-deb` and `publish-rpm` jobs, also selectable alone and included in host/test-all/test-all-verify; no publication |
 | Future fast suite | `tools/run-tests fast --component broker --type contract` | Fixed `test-fast` target; refuses while unfinished |
 
-For package builds, agents and automation use `tools/build_package.py` directly
-(queued by default), or existing queued build APIs/test launchers. The local
-package Make targets are human-only wrappers that skip disk admission; do not
-invoke them from tools. The script performs the same version consistency check
-and accepts `--format`, `--architecture` and `--rpm-release` selections.
+For package builds, agents and automation use `tools/build_package.py` directly,
+or the existing build APIs/test launchers, rather than its local package Make
+wrappers. The script checks version consistency and accepts `--format`, `--architecture` and `--rpm-release` selections.
 Its executable grant is included in the tracked tools inventory.
 The maintained rules forbid direct `make build`, `make updateversion`,
 `make build-rpm`, `make srpm` and `make rpm-source` requests, overriding older

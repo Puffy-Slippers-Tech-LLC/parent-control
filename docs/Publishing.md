@@ -25,9 +25,6 @@ notes, and do not duplicate unchanged changelog entries. An already prepared
 official version keeps its existing Debian revision. Older history versions
 are refused. `make build` rebuilds the current metadata without selecting a
 version; `make build PACKAGE_FORMAT=deb` selects only Debian.
-These local package Make targets are human entry points and skip host disk
-admission. Agents and automation use `tools/build_package.py` directly in its
-default queued mode; see the [build entry-point contract](Approval-Tools.md).
 
 On a supported **test computer** with official 1.2 installed, retain its settings
 and install the private 1.3 candidate from this checkout with its build output:
@@ -87,7 +84,7 @@ make publish
 It takes no parameters and publishes the latest dated product version in
 [`VersionHistory.md`](VersionHistory.md) end to end. Before a fresh release, it
 incorporates `make updateversion`: prepares `data/app.json` and the private Debian
-changelog, then builds both local package formats through queued disk admission.
+changelog, then builds both local package formats.
 It commits those updates with pending release-checkout changes and requires its
 `releases/vX.Y` branch to match the history entry. Private 1.3 is published as
 official 1.3. It allocates only
@@ -475,7 +472,7 @@ empty, undated heading above the dated release. The same version preparation use
 by `make updateversion` updates `data/app.json` and generates a private Debian
 changelog entry. The publisher commits the three files and applies both commits
 to main through a normal push and fast-forward of the clean local checkout. The
-queued builder then builds that exact development revision from main.
+publisher then builds that exact development revision from main.
 
 The publisher verifies the released tag locally for upgrade discovery and uses
 `$commit` to propagate the development commit to the configured branches on

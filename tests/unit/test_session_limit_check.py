@@ -672,6 +672,17 @@ def test_plasma_login_requires_fedora_for_limited_entry(plasmalogin, monkeypatch
     assert plasmalogin.calls == []
 
 
+def test_fedora_refresh_blocks_limited_entry_but_preserves_native_access(plasmalogin, plasmalogin_hooks):
+    plasmalogin_hooks.with_suffix(".disabled").symlink_to("missing")
+    assert plasmalogin.sign_in(ACCOUNT) == "REFUSED"
+    assert plasmalogin.sign_in(ENTER) == "REFUSED"
+    plasmalogin.malcontent = [(True, 120, False, False)]
+    assert plasmalogin.sign_in(ACCOUNT) == "ALLOWED"
+    assert plasmalogin.sign_in(ENTER) == "ALLOWED"
+    plasmalogin.helper_attempt.assert_not_called()
+    assert plasmalogin.calls == []
+
+
 @pytest.mark.parametrize("retained", [False, True], ids=["fresh", "retained"])
 @pytest.mark.parametrize("release,allowed", [
     ("ID='ubuntu'\n", True),

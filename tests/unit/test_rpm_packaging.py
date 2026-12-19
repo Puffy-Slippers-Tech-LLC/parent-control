@@ -115,6 +115,8 @@ def test_fedora_payload_shares_runtime_and_has_native_integrations(fedora_payloa
     assert b'ExecStartPre=-/usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution fedora visibility\n' in accounts
     assert files[accounts_dropin]['activation'] == 'none'
     assert files['usr/share/oh-no-parent-control/pam/managed-stack']['activation'] == 'none'
+    assert files['usr/lib/oh-no-parent-control/lifecycle/plasma.py']['activation'] == 'none'
+    assert files['usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker']['activation'] == 'reboot'
     for relative, entry in files.items():
         assert entry['sha256'] == hashlib.sha256((payload / relative).read_bytes()).hexdigest()
     extension = payload / 'usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com'
@@ -244,6 +246,37 @@ def test_reproducible_rpm_sources_use_the_same_allowlist_as_ppa(tmp_path):
         assert 'Release:        0.1.dev%{?dist}' in spec.read_text()
         assert not any(top.glob('RPMS/*/*.rpm'))
     assert outputs[0] == outputs[1]
+
+
+def test_rpm_refreshes_only_for_exact_pam_services_after_the_transaction(tmp_path):
+    spec = tmp_path / 'product.spec'
+    spec.write_text((ROOT / 'rpm/oh-no-parent-control.spec.in').read_text()
+                    .replace('@VERSION@', '1.0').replace('@RELEASE@', '1'))
+    parsed = subprocess.run(['rpmspec', '--parse', str(spec)], capture_output=True, text=True,
+                            check=True, timeout=30, pass_fds=scratch_descriptors()).stdout
+    helper = tmp_path / 'usr/libexec/oh-no-parent-control-fedora-pam'
+    helper.parent.mkdir(parents=True)
+    helper.write_text('#!/bin/sh\necho "$@"\n')
+    helper.chmod(0o755)
+    pending = tmp_path / 'run'
+    pending.mkdir()
+
+    def trigger(phase, files=''):
+        section = parsed.split(f'%transfiletrigger{phase} -- /etc/pam.d /usr/lib/pam.d\n')[1].split('\n%', 1)[0]
+        script = relocate_system_paths(section, tmp_path)
+        return subprocess.run(['/bin/sh', '-c', script], input=files, env={'PATH': '/usr/bin:/bin'},
+                              capture_output=True, text=True, check=True, timeout=10,
+                              pass_fds=scratch_descriptors()).stdout
+
+    unrelated = '/etc/pam.d/kde.rpmnew\n/usr/lib/pam.d/plasmalogin-test\n/etc/pam.d/kde-face/local\n'
+    assert trigger('un', unrelated) == trigger('in', unrelated) == trigger('postun') == ''
+    assert trigger('in', unrelated + '/usr/lib/pam.d/plasmalogin-autologin\n') == 'refresh\n'
+    assert trigger('un', '/etc/pam.d/kde-fingerprint\n') == ''
+    assert trigger('postun') == 'refresh\n'
+    assert trigger('un', '/etc/pam.d/kde\n') == ''
+    assert trigger('in', '/etc/pam.d/kde\n/usr/lib/pam.d/plasmalogin-greeter\n') == 'refresh\n'
+    assert trigger('postun') == ''
+    assert not list(pending.iterdir())
 
 
 def test_fapolicyd_minimum_follows_installing_fedora_release(tmp_path):
@@ -421,10 +454,13 @@ def test_rpm_native_macro_expansion_preserves_runtime_package_queries(tmp_path):
 @pytest.mark.parametrize('state', ['active', 'activating', 'failed', 'inactive'])
 def test_fedora_removal_clears_readiness_after_detaching_display_manager(machine, state):
     machine.baseline(active=True, enabled=True, rules='administrator policy\n')
+    pending = machine.root / 'run/oh-no-parent-control-pam-refresh'
+    pending.mkdir(parents=True)
     rule = machine.integration('fapolicyd-canary', 'etc/fapolicyd/rules.d/00-oh-no-parent-control-canary.rules')
     result = machine.run('postrm', 'remove', distribution='fedora', READINESS_STATE=state)
     assert result.returncode == 0, result.stderr
     assert not rule.exists()
+    assert not pending.exists()
     assert not (machine.root / 'var/lib/oh-no-parent-control/installed-fapolicyd-canary').exists()
     commands = machine.commands.splitlines()
     unit = 'oh-no-parent-control-execution-policy-ready.service'

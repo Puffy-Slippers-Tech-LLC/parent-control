@@ -54,6 +54,7 @@ Requires:       gjs
 Requires:       gnome-kiosk
 Requires:       gnome-session
 Requires:       gnome-shell
+Requires:       grep
 Requires:       gstreamer1
 Requires:       gstreamer1-plugins-base
 Requires:       gstreamer1-plugins-good
@@ -72,6 +73,7 @@ Requires:       python3-gobject
 Requires:       python3-cairo
 Requires:       python3-requests
 Requires:       python3-pyyaml
+Requires:       python3-rpm
 Requires:       policycoreutils
 Requires:       shadow-utils
 Requires:       systemd
@@ -146,6 +148,30 @@ for script in rpm-lifecycle/rpm-*; do /bin/sh -n "$script"; done
 %posttrans -f rpm-lifecycle/rpm-posttrans
 %preun -f rpm-lifecycle/rpm-preun
 %postun -f rpm-lifecycle/rpm-postun
+
+# Match complete service paths, never backups, prefixes or local variants.
+# Read the entire list so RPM can finish writing the trigger input.
+%global onpc_pam_files /(etc|usr/lib)/pam[.]d/(kde(-fingerprint|-smartcard|-face|-u2f)?|plasmalogin(-autologin|-greeter)?|other|(system|password|fingerprint|smartcard)-auth)
+%global onpc_pam_pending /run/oh-no-parent-control-pam-refresh
+
+# RPM supplies the erased paths only before the transaction. Carry the
+# decision to the final callbacks without recording any paths or PAM data.
+%transfiletriggerun -- /etc/pam.d /usr/lib/pam.d
+if grep -Ex '%{onpc_pam_files}' >/dev/null; then
+    mkdir -p -m 0700 %{onpc_pam_pending}
+fi
+
+%transfiletriggerin -- /etc/pam.d /usr/lib/pam.d
+if grep -Ex '%{onpc_pam_files}' >/dev/null || [ -d %{onpc_pam_pending} ]; then
+    if [ -d %{onpc_pam_pending} ]; then rmdir %{onpc_pam_pending} || exit 1; fi
+    %{_libexecdir}/oh-no-parent-control-fedora-pam refresh
+fi
+
+%transfiletriggerpostun -- /etc/pam.d /usr/lib/pam.d
+if [ -d %{onpc_pam_pending} ]; then
+    rmdir %{onpc_pam_pending} || exit 1
+    %{_libexecdir}/oh-no-parent-control-fedora-pam refresh
+fi
 
 %files
 %license LICENSE COPYRIGHT NOTICE

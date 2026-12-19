@@ -10,7 +10,7 @@ import re
 import stat
 import subprocess
 
-from distro_pam import LOCKER_SERVICES, PAM, VENDOR_PAM, run
+from distro_pam import LOCKER_SERVICES, PAM, PLASMA_RECEIPT_PREFIX, VENDOR_PAM, run, verify_searchable_pam_directory
 import lifecycle_migration as lifecycle
 from lifecycle_migration import GROUP, STATE_DIRECTORY, erase, read, write
 
@@ -28,43 +28,57 @@ RUNTIME = Path('/run/oh-no-parent-control-plasma')
 PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
 EARLY_ENV = '00-oh-no-parent-control.sh'
 FINAL_ENV = 'zz-oh-no-parent-control.sh'
+SUSPENSION_CONTENTS = b'oh-no-parent-control:plasmalogin-admission-suspended:v1\n'
 TMPFILES = '/usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf'
 NATIVE_SHELL = '/usr/sbin/nologin'
 STATION_SHELL = '/usr/libexec/oh-no-parent-control-nologin'
 
 
 def receipt_for(path):
-    return STATE_DIRECTORY / ('installed-plasma-' + path.name)
+    return STATE_DIRECTORY / (PLASMA_RECEIPT_PREFIX + path.name)
+
+
+def standard_pam_file(value):
+    # SELinux supplies its system label independently of the file's contents.
+    return (stat.S_IMODE(value[0].st_mode) == 0o644 and value[0].st_gid == GROUP and
+            not value[2].keys() - {'security.selinux'})
+
+
+def owned_hashes(path):
+    saved = read(receipt_for(path), private=True, optional=True)
+    hashes = saved[1].splitlines() if saved else []
+    if saved and (not 1 <= len(hashes) <= 2 or any(not re.fullmatch(rb'[0-9a-f]{64}', value) for value in hashes)):
+        raise ValueError(f'invalid Plasma integration ownership: {path.name}')
+    return hashes
 
 
 def owned(path, contents=None, *, mode=0o644, check=False, original=None):
     """Journal both possible hashes before replacement and erase the receipt last."""
     receipt = receipt_for(path)
-    saved = read(receipt, private=True, optional=True)
-    hashes = saved[1].splitlines() if saved else []
-    if saved and (not 1 <= len(hashes) <= 2 or any(not re.fullmatch(rb'[0-9a-f]{64}', value) for value in hashes)):
-        raise ValueError(f'invalid Plasma integration ownership: {path.name}')
+    hashes = owned_hashes(path)
     installed = read(path, optional=True)
     old_hash = hashlib.sha256(installed[1]).hexdigest().encode() if installed else None
     if installed and ((old_hash not in hashes and installed[1] != original) or
                       stat.S_IMODE(installed[0].st_mode) != mode or
-                      (path.parent in (PAM, NATIVE_PAM) and (installed[0].st_gid != GROUP or installed[2]))):
+                      (path.parent in (PAM, NATIVE_PAM) and not standard_pam_file(installed))):
         raise ValueError(f'preserving unowned or modified Plasma integration: {path.name}')
     if contents is None:
-        if not check and saved:
+        if not check and hashes:
             if original is None:
                 erase(path)
             elif not installed or installed[1] != original:
                 write(path, original, mode)
             erase(receipt)
-        return bool(saved)
+        return bool(hashes)
     new_hash = hashlib.sha256(contents).hexdigest().encode()
     if check:
         if old_hash != new_hash:
             raise ValueError(f'Plasma integration not installed: {path.name}')
         return
     if old_hash != new_hash:
-        pending = [old_hash, new_hash] if old_hash else [new_hash]
+        # A vendor replacement is justified by its current package digest,
+        # and must never acquire ownership from the wrapper receipt.
+        pending = [old_hash, new_hash] if old_hash in hashes else [new_hash]
         write(receipt, b'\n'.join(pending) + b'\n')
         write(path, contents, mode)
     if hashes != [new_hash]:
@@ -73,6 +87,28 @@ def owned(path, contents=None, *, mode=0o644, check=False, original=None):
 
 def final_env(manager):
     return PLASMA_ENV / f'zz-oh-no-parent-control-{manager}.sh'
+
+
+def admission_suspension(manager):
+    return final_env(manager).with_suffix('.disabled')
+
+
+def verify_admission_suspension(path):
+    current = read(path, private=True, optional=True)
+    if current is not None and current[1] != SUSPENSION_CONTENTS:
+        raise ValueError(f'preserving unowned or modified Plasma admission suspension: {path.name}')
+    return current is not None
+
+
+def suspend_admission(path):
+    # The single atomic write both records ownership and blocks entry.
+    if not verify_admission_suspension(path):
+        write(path, SUSPENSION_CONTENTS, 0o600)
+
+
+def resume_admission(path):
+    if verify_admission_suspension(path):
+        erase(path)
 
 
 def station_shell(*, enabled, check=False):
@@ -176,27 +212,42 @@ def locker_original(path, backup, source):
             return current[1]
     if update is not None and os.path.lexists(receipt_for(path)):
         candidate = read(update, optional=True)
-        if (candidate and matches(candidate[1]) and stat.S_IMODE(candidate[0].st_mode) == 0o644 and
-                candidate[0].st_gid == GROUP and not candidate[2]):
+        if candidate and matches(candidate[1]) and standard_pam_file(candidate):
             return candidate[1]
     raise ValueError(f'preserving modified or missing Plasma PAM conffile: {path.name}')
 
 
 def vendor_rules(service):
     """The rules PAM reads for this service when /etc/pam.d has no copy."""
+    readable = stat.S_IRGRP | stat.S_IROTH
     for path in (VENDOR_PAM / service, PAM / 'other', VENDOR_PAM / 'other'):
-        if read(path, optional=True):
-            return path
+        candidate = read(path, optional=True)
+        if candidate is None:
+            continue
+        info, _, attributes = candidate
+        if info.st_mode & readable != readable or 'system.posix_acl_access' in attributes:
+            raise ValueError(f'native PAM rules are not readable to users: {path}')
+        return path
     raise ValueError(f'native PAM rules are unavailable: {service}')
 
 
-def locker_files(native_sources, *, refresh=False):
+def verify_pam_search_path(directory, *, publishing=False):
+    """Check the ancestors a locker must traverse as the authenticating user."""
+    directory.relative_to(lifecycle.ROOT)
+    for current in (directory, *directory.parents):
+        if current == lifecycle.ROOT:
+            break
+        verify_searchable_pam_directory(current, publishing=publishing and current == directory)
+
+
+def locker_files(native_sources, *, refresh=False, vendor_source=None):
     # Wrap every factor so a limited unlock can complete its native conversation.
     services = LOCKER_SERVICES
     if refresh:
         services = [name for name in services if os.path.lexists(receipt_for(PAM / name))]
         if not services:
             return
+    verify_pam_search_path(PAM, publishing=True)
     template = read(SHARE / 'pam/oh-no-parent-control-plasma-locker')[1]
     sources = native_sources()
     for service in services:
@@ -205,16 +256,20 @@ def locker_files(native_sources, *, refresh=False):
         original = locker_original(path, backup, sources.get(path))
         if original is not None:
             # Publish the readable substack before atomically replacing the service.
+            verify_pam_search_path(NATIVE_PAM, publishing=True)
             yield backup, original, None
-        native = backup if original is not None else vendor_rules(service)
+            native = backup
+        else:
+            native = (vendor_source or vendor_rules)(service)
+            verify_pam_search_path(native.parent)
         yield path, template.replace(b'@NATIVE_SERVICE@', os.fsencode(native)), original
         if original is None and os.path.lexists(receipt_for(backup)):
             # Switch the wrapper first, then retire the superseded copy.
             yield backup, None, None
 
 
-def prepare_lockers(native_sources, *, refresh=False):
-    files = list(locker_files(native_sources, refresh=refresh))
+def prepare_lockers(native_sources, *, refresh=False, vendor_source=None):
+    files = list(locker_files(native_sources, refresh=refresh, vendor_source=vendor_source))
     for path, _, original in files:
         owned(path, check=True, original=original)
     return files
@@ -237,7 +292,9 @@ def verify_socket(start_deferred):
 
 def verify_lockers(files, start_deferred):
     for path, contents, original in files:
-        owned(path, contents, check=True, original=original)
+        recorded = owned(path, contents, check=True, original=original)
+        if contents is None and recorded:
+            raise ValueError(f'Plasma integration was not retired: {path.name}')
     for name in ('oh-no-parent-control-plasma-locker-auth', 'oh-no-parent-control-plasma-locker-check'):
         if not read(LIBEXEC / name)[0].st_mode & 0o111:
             raise ValueError('Plasma locker executable is unavailable')
@@ -250,13 +307,13 @@ def reload_bus():
              '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig'])
 
 
-def verify(manager, native_sources, start_deferred):
+def verify(manager, native_sources, start_deferred, *, vendor_source=None):
     marker = final_env(manager)
     if not usable_session():
         if os.path.lexists(marker) or (manager == 'plasmalogin' and os.path.lexists(receipt_for(Path(STATION_SHELL)))):
             raise ValueError('Plasma integration is installed without a usable Plasma session')
         return
-    verify_lockers(locker_files(native_sources), start_deferred)
+    verify_lockers(locker_files(native_sources, vendor_source=vendor_source), start_deferred)
     owned(PLASMA_ENV / EARLY_ENV, read(SHARE / 'plasma-env' / EARLY_ENV)[1], check=True)
     owned(marker, read(SHARE / 'plasma-env' / FINAL_ENV)[1], check=True)
     if manager == 'plasmalogin':
@@ -264,12 +321,15 @@ def verify(manager, native_sources, start_deferred):
 
 
 @contextmanager
-def activation(manager, native_sources, start_socket, start_deferred):
+def activation(manager, native_sources, start_socket, start_deferred, *, vendor_source=None):
     """Prepare common hooks around the adapter's native manager setup."""
     marker = final_env(manager)
     owned(marker, check=True)
+    suspension = admission_suspension(manager) if manager == 'plasmalogin' else None
+    if suspension is not None:
+        verify_admission_suspension(suspension)
     if not usable_session():
-        files = verify_removal(manager, native_sources)
+        files = verify_removal(manager, native_sources, vendor_source=vendor_source)
         if files or manager == 'plasmalogin':
             remove(manager, files)
         run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
@@ -282,7 +342,7 @@ def activation(manager, native_sources, start_socket, start_deferred):
     owned(early, check=True)
     if os.path.lexists(receipt_for(legacy)):
         owned(legacy, check=True)
-    lockers = prepare_lockers(native_sources)
+    lockers = prepare_lockers(native_sources, vendor_source=vendor_source)
     early_contents = read(SHARE / 'plasma-env' / EARLY_ENV)[1]
     final_contents = read(SHARE / 'plasma-env' / FINAL_ENV)[1]
 
@@ -308,15 +368,24 @@ def activation(manager, native_sources, start_socket, start_deferred):
             station_shell(enabled=True)
     owned(marker, final_contents)
     owned(marker, final_contents, check=True)
+    if suspension is not None:
+        resume_admission(suspension)
 
 
 def refresh_lockers(native_sources):
     """Refresh existing wrappers through a native update without enrolling a desktop."""
-    for path, contents, original in prepare_lockers(native_sources, refresh=True):
+    apply_lockers(prepare_lockers(native_sources, refresh=True))
+
+
+def apply_lockers(files):
+    """Apply a preflighted locker transaction in its readable-copy order."""
+    for path, contents, original in files:
         owned(path, contents, original=original)
+    for path, contents, original in files:
+        owned(path, contents, check=True, original=original)
 
 
-def removal_files(manager, native_sources):
+def removal_files(manager, native_sources, *, vendor_source=None):
     """Restore each native service before retiring its readable copy."""
     for path in (final_env(manager), PLASMA_ENV / EARLY_ENV, PLASMA_ENV / FINAL_ENV):
         if os.path.lexists(receipt_for(path)):
@@ -329,25 +398,34 @@ def removal_files(manager, native_sources):
         copy = os.path.lexists(receipt_for(backup))
         if not wrapper and not copy:
             continue
+        verify_pam_search_path(PAM, publishing=wrapper)
         if sources is None:
             sources = native_sources()
         source = sources.get(path)
         if wrapper:
-            yield path, locker_original(path, backup, source)
+            original = locker_original(path, backup, source)
+            if original is None:
+                native = (vendor_source or vendor_rules)(service)
+                verify_pam_search_path(native.parent)
+            yield path, original
         else:
             # Removal may already have restored the conffile or erased a
             # retired wrapper. Never drop the only copy behind a live hook.
             current = read(path, optional=True)
             if (not current and source is not None) or (current and os.fsencode(backup) in current[1]):
                 raise ValueError(f'missing Plasma integration ownership: {service}')
+            if not current:
+                native = (vendor_source or vendor_rules)(service)
+                verify_pam_search_path(native.parent)
         if copy:
             yield backup, None
 
 
-def verify_removal(manager, native_sources):
+def verify_removal(manager, native_sources, *, vendor_source=None):
     if manager == 'plasmalogin':
+        verify_admission_suspension(admission_suspension(manager))
         station_shell(enabled=False, check=True)
-    files = list(removal_files(manager, native_sources))
+    files = list(removal_files(manager, native_sources, vendor_source=vendor_source))
     for path, original in files:
         owned(path, check=True, original=original)
     return files
@@ -368,9 +446,12 @@ def remove_runtime():
 
 
 def remove(manager, files):
-    if manager == 'plasmalogin' and os.path.lexists(receipt_for(Path(STATION_SHELL))):
-        with lifecycle.barriers():
-            station_shell(enabled=False)
+    suspension = admission_suspension(manager) if manager == 'plasmalogin' else None
+    if suspension is not None:
+        verify_admission_suspension(suspension)
+        if os.path.lexists(receipt_for(Path(STATION_SHELL))):
+            with lifecycle.barriers():
+                station_shell(enabled=False)
     owned_marker = final_env(manager)
     if any(path == owned_marker for path, _ in files):
         erase(owned_marker)  # Retain ownership until the rest of cleanup succeeds.
@@ -381,3 +462,5 @@ def remove(manager, files):
     remove_runtime()
     for path, original in files:
         owned(path, original=original)
+    if suspension is not None:
+        resume_admission(suspension)

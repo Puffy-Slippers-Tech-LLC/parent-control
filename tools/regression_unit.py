@@ -113,7 +113,9 @@ vm_control_cleanup_safety; its existing unit/cleanup classifications still apply
 RPM dependency checks build empty noarch fixtures serially with private topdirs,
 temporary paths and databases. Bounded, waited RPM children forward scratch
 leases; transactions use --test and acquire no host RPM database, network or
-service. The existing rpm_packaging classification remains compatible.
+service. The PAM file triggers run in bounded shells with relocated private
+paths and a helper double. fedora_pam uses private RPM headers, locks and
+receipts. Both modules remain compatible with unit overlap.
 
 VM provenance retirement checks use only pytest-private state and checkout
 locks, plus process-local registry doubles. They never open libvirt or host

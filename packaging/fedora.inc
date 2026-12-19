@@ -133,6 +133,10 @@ prepare_package_notice() { :; }
     echo '*** REBOOT REQUIRED: reboot to finish removing Oh No! Parent Control. ***' >&2
 
 # @distribution_cleanup@
+    # The package's transaction file triggers disappear on final erase.
+    if [ -d /run/oh-no-parent-control-pam-refresh ]; then
+        rmdir /run/oh-no-parent-control-pam-refresh
+    fi
     rm -f /var/lib/oh-no-parent-control/fedora-authselect.json
 
 # @gdm_presession_dir@

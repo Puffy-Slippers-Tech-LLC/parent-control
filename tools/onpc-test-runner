@@ -77,6 +77,9 @@ def selection(root, argv, *, allow_missing_artifacts=False):
     if argv[:1] == ['pool-retire']:
         if argv == ['pool-retire', '--help']:
             return ['/usr/bin/python3', '-B', str(confined_file(root, 'tools/vm_pool.py')), '--help']
+        if argv[1:2] == ['--orphans']:
+            return ['/usr/bin/python3', '-B', str(confined_file(root, 'tools/vm_pool.py')),
+                    '--orphaned-state', *argv[2:]]
         if len(argv) not in (2, 3):
             raise ValueError('test-runner:pool-retire requires name and optional current UUID')
         from vm_pool import identity

@@ -620,9 +620,9 @@ def account_icon_file(username: str, source: str, *, runner: Runner, os_id: str)
     if os_id != 'fedora':
         return source
     # accountsd is SELinux-confined and cannot ingest assets from the private
-    # preparation checkout. Publish only the fixed, nonsecret avatar under the
-    # normal system pixmap policy, then retain SetIconFile and byte verification.
-    destination = f'/usr/share/pixmaps/onpc-baseline-{username}.png'
+    # preparation checkout. Publish the avatar where accountsd keeps its own
+    # copies. It never copies files from /usr/share, and Plasma looks only here.
+    destination = f'/var/lib/AccountsService/icons/{username}'
     path = Path(destination)
     if path.exists() or path.is_symlink():
         info = path.lstat()

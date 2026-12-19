@@ -1267,6 +1267,8 @@ reconciles and verifies the configured picture, display name, shell, roles and
 unlocked status, and sets the shared password from the host user's `~/.onpc-config/.envrc` on all
 four accounts. When the `edgar` provisioning account exists, preparation also
 sets and verifies its picture to the company icon `data/company_icon-128.png`.
+Every picture is stored as `/var/lib/AccountsService/icons/<user>`, the only
+system location where Plasma looks for it.
 Failed runs can be retried after resolving the
 reported prerequisite; the product-free guest guards still apply.
 

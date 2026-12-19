@@ -960,8 +960,9 @@ the managed account decision.
   in again with the changed password. Preserve native renewal for others.
 * `plasmalogin-autologin` uses `pam_permit` and includes `system-auth` for
   account and session. Enforce refusal in account even if no common
-  authentication hook ran. Also check the normal service's early
-  `pam_selinux_permit` success. Verify the greeter separately. It includes
+  authentication hook ran. The account decision also runs after the normal
+  service's early `pam_selinux_permit` success, so setup does not depend on
+  how Fedora writes that rule. Verify the greeter separately. It includes
   neither common stack, so `/etc/pam.d/plasmalogin-greeter` includes the
   vendor rules by path and appends the optional observation after session
   registration.

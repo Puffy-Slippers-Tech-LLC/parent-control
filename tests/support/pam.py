@@ -109,7 +109,7 @@ def plasma_vendor(helper):
     """Representative Fedora rules, with the login manager's native includes."""
     helper.VENDOR_PAM.mkdir(parents=True)
     (helper.VENDOR_PAM / 'plasmalogin').write_text(
-        'auth sufficient pam_selinux_permit.so\n'
+        'auth [success=done ignore=ignore default=bad] pam_selinux_permit.so\n'
         'auth substack password-auth\n'
         'account required pam_nologin.so\n'
         'account include password-auth\n'

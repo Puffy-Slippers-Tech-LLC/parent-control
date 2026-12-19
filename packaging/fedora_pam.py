@@ -334,9 +334,7 @@ def plasma_adapters(*, native_profile=False, owned_services=()):
             raise ValueError(f'preserving local PAM service: {path.name}')
     if entries(normal, 'account') != ['account required pam_nologin.so', 'account include password-auth']:
         raise ValueError('unsupported plasmalogin account policy')
-    auth = entries(normal, 'auth')
-    if ('auth sufficient pam_selinux_permit.so' not in auth or
-            'auth substack password-auth' not in auth or
+    if ('auth substack password-auth' not in entries(normal, 'auth') or
             'password include password-auth' not in entries(normal, 'password')):
         raise ValueError('unsupported plasmalogin authentication or password policy')
     if 'auth required pam_permit.so' not in entries(automatic, 'auth'):

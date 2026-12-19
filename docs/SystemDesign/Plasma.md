@@ -548,12 +548,15 @@ usable input in the retained desktop.
 
 ## Request station and child panel
 
-### Current SDDM station
+<a id="current-sddm-station"></a>
 
-The [SDDM station tile](../../data/sddm/Login.qml) extends the installed
-Breeze, Kubuntu or Kubuntu Light login component. SDDM's
-[user model](https://github.com/sddm/sddm/blob/4fe234b/src/greeter/UserModel.cpp)
-uses fixed avatar paths and treats a shadowed password as required.
+### Plasma station tile
+
+[SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/greeter/UserModel.cpp)
+and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/settings/models/usermodel.cpp#L124-L138)
+both treat a shadow password marker as requiring a password. Their avatar
+lookups can also miss the packaged icon referenced by AccountsService.
+Both packages use the [same station tile](../../data/plasma/Login.qml).
 The tile shows the packaged artwork in place of the default face. While
 selected, it hides Breeze's shared password and **Log In** row with a
 [conditional Qt binding](https://doc.qt.io/qt-6/qml-qtqml-binding.html#conditional-bindings).
@@ -564,8 +567,20 @@ never starts a session. Ordinary accounts and manual username entry use
 the original controls. The station uses native passwordless authentication
 and the same account and session checks for either form of entry.
 
-[SDDM's theme API](https://github.com/sddm/sddm/wiki/Theming) provides
-the user model and login request. The
+On Kubuntu, [SDDM's theme API](https://github.com/sddm/sddm/wiki/Theming)
+loads the tile as an extension of Breeze, Kubuntu or Kubuntu Light's Login.
+On Fedora, the [service drop-in](../../data/systemd/user/plasma-login.service.d/oh-no-parent-control.conf)
+sets the [Qt import path](https://doc.qt.io/qt-6/qtqml-syntax-imports.html#qml-import-path)
+only for `plasma-login.service`. The [module](../../data/plasmalogin/qmldir)
+re-exports the installed Breeze components through the `native` link and
+extends [SessionManagementScreen](../../data/plasmalogin/base/qmldir),
+the base of the [built-in login form](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Login.qml).
+The vendor greeter retains its login action, session selection and
+authentication. The locker and desktop keep their normal imports.
+
+The RPM relies on Fedora's `/usr/lib64/qt6/qml/org/kde/breeze/components`
+module layout. Check module loading in the stock greeter's `--test`
+mode when qualifying changes to that layout. The
 [Qt delegate chooser](https://doc.qt.io/qt-6/qml-qtqml-models-delegatechooser.html)
 requires Qt 6.9 or newer. The login component and user delegate belong to
 Breeze. When qualifying a new theme or Plasma release, check that Escape
@@ -636,8 +651,8 @@ replace the vendor Wayland script or install a custom Fedora greeter.
    reserved account's password under the same
    [quarantine and lease](Kiosk-Confinement.md#admission-and-account-integrity).
    Native PAM policy still decides whether to accept an empty password.
-   SDDM retains its station tile and X11 greeter. On Fedora verify that Enter
-   with an empty password opens the station without a wallet prompt.
+   The [station tile](#plasma-station-tile) must open the form in one
+   action without a password field or wallet prompt on both greeters.
 3. **Wayland choices.** The dedicated [entry](../../data/wayland-sessions/oh-no-parent-control.desktop)
    stays intact. With a Plasma manager selected, [gate sync](../../tools/session_gate_sync.py)
    also wraps GNOME choices so every other stock Wayland entry starts

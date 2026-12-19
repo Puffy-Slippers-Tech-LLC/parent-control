@@ -39,11 +39,12 @@ def activation_for(path: str) -> str:
         "usr/share/oh-no-parent-control/90-oh-no-parent-control.conf",
         "usr/share/sddm/themes/.oh-no-parent-control/Login.qml",
         "usr/share/sddm/themes/.oh-no-parent-control/qmldir",
+        "usr/lib/systemd/user/plasma-login.service.d/oh-no-parent-control.conf",
         "usr/share/pam-configs/oh-no-parent-control-sddm",
         "usr/share/pam-configs/oh-no-parent-control-sddm-greeter",
         "usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker",
         "usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket",
-    }:
+    } or path.startswith("usr/share/oh-no-parent-control/plasmalogin/"):
         return "reboot"
     # Release-based account/PAM configuration is consumed by the next public
     # login. Legacy manifest members retain their recorded impacts during the

@@ -7,10 +7,12 @@ import "base" as Theme
 Theme.Login {
     id: login
 
-    // Keep the theme's normal password and manual username flows intact.
+    // SDDM extends the theme's Login. Plasma Login derives its Login from
+    // this screen. Leave manual entry and unfamiliar form layouts alone.
     property Component ordinaryUser
     Component.onCompleted: {
-        if (!showUsernamePrompt) {
+        if (login.showUsernamePrompt === false && typeof login.startLogin === "function"
+                && login.mainPasswordBox?.parent instanceof RowLayout && userList.delegate) {
             ordinaryUser = userList.delegate
             userList.delegate = users
         }
@@ -26,7 +28,7 @@ Theme.Login {
                 required property var model
                 userName: model.name
                 name: model.realName || userName
-                avatarPath: model.icon.endsWith("/faces/.face.icon")
+                avatarPath: model.icon.endsWith("/faces/.face.icon") || model.icon.startsWith("qrc:/")
                     ? "file:///usr/share/oh-no-parent-control/kiosk_account_icon.png" : model.icon
                 needsPassword: false
                 width: login.userList.userItemWidth
@@ -65,7 +67,8 @@ Theme.Login {
                 Keys.onEnterPressed: clicked()
                 onClicked: {
                     login.userListCurrentIndex = index
-                    if (login.userListCurrentItem === this && !login.showUsernamePrompt && login.enabled) {
+                    if (login.userListCurrentItem === this && login.userList.selectedUser === userName
+                            && !login.showUsernamePrompt && login.enabled) {
                         login.mainPasswordBox.clear()
                         login.startLogin()
                     }

@@ -1,0 +1,4 @@
+module org.kde.breeze.components
+plugin components native
+import org.kde.breeze.components.native
+SessionManagementScreen 1.0 Login.qml

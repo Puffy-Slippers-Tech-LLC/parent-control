@@ -11,15 +11,15 @@
 | [ ] | 005 | [Open only the request station from either Plasma sign-in screen](Fedora-KDE-Tasks/005.md) | 003, 004 | Verified Wayland selection, reserved account and SDDM switch to the gate | 2–4 h |
 | [ ] | 007 | [Keep the screen lock protected through Fedora updates](Fedora-KDE-Tasks/007.md) | 003, 004 | Native PAM ownership, replacement, retirement and retry | 2–4 h |
 | [ ] | 008 | [Install Plasma support with the Fedora package](Fedora-KDE-Tasks/008.md) | 005, 007 | Full RPM dependency pairs, SELinux policy and activation | 2–4 h |
-| [ ] | 009 | [Show the right sign-in advice and diagnostics](Fedora-KDE-Tasks/009.md) | 002, 008 | Parent guidance, platform notice and safe reporting | 1–2 h |
-| [ ] | 006 | [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md) | 005, 009 | Changed DEB sign-in, station exit, unlock, diagnostics and removal paths | 2–4 h |
-| [ ] | 010 | [Check installation on a clean Fedora KDE desktop](Fedora-KDE-Tasks/010.md) | 001, 008, 009 | Product-free preparation, RPM contents, boot and ordinary sign-in | 2–4 h |
+| [ ] | 009 | [Show the right sign-in advice and diagnostics](Fedora-KDE-Tasks/009.md) | 002, 008 | Parent guidance, packaged family notices and safe reporting | 1–2 h |
+| [ ] | 006 | [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md) | 005, 009 | Changed DEB sign-in, station, unlock, notices, diagnostics and removal | 2–4 h |
+| [ ] | 010 | [Check installation on a clean Fedora KDE desktop](Fedora-KDE-Tasks/010.md) | 001, 008, 009 | Clean preparation, family selection, RPM contents and first use after reboot | 2–4 h |
 | [ ] | 011 | [Check that a locked desktop stays protected](Fedora-KDE-Tasks/011.md) | 010 | Native locker, bus policy, usage, expiry and outage recovery | 2–4 h |
 | [ ] | 012 | [Check requests and approvals at the Fedora sign-in screen](Fedora-KDE-Tasks/012.md) | 010 | First use, desktop choices, real approval and confinement | 2–3 h |
 | [ ] | 013 | [Check when children can sign in and unlock](Fedora-KDE-Tasks/013.md) | 011, 012 | Three entry routes, saved time, app effects and exported outcomes | 2–4 h |
 | [ ] | 014 | [Recover unfinished work after time runs out](Fedora-KDE-Tasks/014.md) | 013 | Natural expiry, approval, retained input, suspend and pause | 2–4 h |
-| [ ] | 015 | [Check the countdown and limits without the widget](Fedora-KDE-Tasks/015.md) | 013, 014 | Panel, reminders, requests and independent enforcement | 2–4 h |
+| [ ] | 015 | [Check that limits work with and without the widget](Fedora-KDE-Tasks/015.md) | 013, 014 | Countdown, requests, missing applet, shell crash and recovery | 2–4 h |
 | [ ] | 016 | [Check that Fedora settings survive updates and removal](Fedora-KDE-Tasks/016.md) | 010, 011, 012 | Real PAM updates, interrupted configuration, erase and purge | 2–4 h |
 | [ ] | 017 | [Check Fedora computers with both desktops](Fedora-KDE-Tasks/017.md) | 010, 012, 013 | Mixed installation, manager switches and remembered choices | 1–3 h |
-| [ ] | 018 | [Keep existing Fedora Workstation installations working](Fedora-KDE-Tasks/018.md) | 008, 009 | GDM sign-in, station, upgrade and removal on both releases | 1–3 h |
-| [ ] | 019 | [Record support for both Fedora KDE releases](Fedora-KDE-Tasks/019.md) | 006, 015, 016, 017, 018 | Support metadata, durable design, requirement coverage and final RPMs | 30–60 min |
+| [ ] | 018 | [Keep existing Fedora Workstation installations working](Fedora-KDE-Tasks/018.md) | 008, 009, 010 | GDM sign-in, platform notice, station, upgrade and removal on both releases | 1–3 h |
+| [ ] | 019 | [Record qualification for both Fedora KDE releases](Fedora-KDE-Tasks/019.md) | 006, 015, 016, 017, 018 | Accepted pairings, limits and requirement coverage with support flags unchanged | 30–60 min |

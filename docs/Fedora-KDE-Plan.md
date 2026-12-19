@@ -4,25 +4,28 @@ Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
 Next task: **002 — [Share the rules for entering a Plasma desktop](Fedora-KDE-Tasks/002.md)**.
 
 Add Plasma Login Manager and Plasma Wayland to the existing Fedora 44 and
-45 RPMs on x86_64. Build on working Kubuntu 26.04 and Fedora Workstation.
-Both Plasma integrations are unreleased. Replace superseded Kubuntu code
-directly. Keep released GNOME upgrades working. Scope ends at local
-qualification and support metadata.
+45 RPMs on x86_64. Share Plasma behavior with Kubuntu and each RPM with
+Fedora Workstation. Replace superseded, unreleased Kubuntu code in place.
+Keep released GNOME upgrades working.
 
 [Plasma design](SystemDesign/Plasma.md) · [Fedora differences](SystemDesign/Plasma.md#fedora-kde-44-and-45) · [Installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification)
 
-Task 001 can run alongside Kubuntu closeout in a separate checkout. It checks
-password sign-in and retained keyboard input on stock Fedora before changing
-the product. Start 002 from the completed [Kubuntu queue](Kubuntu-26.04-Task-Queue.md),
-including any fixes from 022 and the support metadata from 016. Use the
-accepted results and current source as the baseline.
+[Kubuntu 26.04 LTS is qualified](SystemDesign/Plasma.md#kubuntu-qualification-result).
+Task 001 verified [password sign-in and keyboard input on return](SystemDesign/Plasma.md#fedora-kde-observations)
+on both Fedora releases before installing the product. Both guests also
+had GNOME installed.
 
-Implement the product in 002–005 and 007–009, with each task's affected
-checks and builds. Keep the Fedora pairing inactive until its sign-in,
-station, locker and removal paths are ready. Then qualify the changed DEB
-in 006 and the Fedora packages in 010–018. Keep clean installation separate
-from mixed-desktop testing. Task 019 sets the two Fedora KDE support flags
-after installed acceptance.
+1. Complete **product tasks 002–005 and 007–009** with their affected
+   checks and builds. Keep Fedora Plasma entry for limited children
+   closed until 008 installs the sign-in, station, locker and removal
+   paths together. Finish Parent guidance, diagnostics and packaged
+   platform checks in 009.
+2. Check the changed DEB in **006**. Adapt the shared
+   tests and qualify both RPMs in 010–018. Keep clean KDE installation
+   separate from mixed desktops and Workstation upgrades.
+3. Record the accepted targets and limits in **019**.
+   As on Kubuntu, leave both Fedora KDE `official_support` flags off until
+   the owner enables them. Publishing is outside this plan.
 
 ## Execution
 
@@ -30,7 +33,6 @@ The [registered Fedora KDE families](../config/environment.json) currently
 have one general VM each on `local`, outside the default host filter.
 Use the named families in each installed brief with `--vmhost 'local'`
 for direct installed commands too. Select the full pool for the plan.
-To overlap only 001 with Kubuntu, add `--tasks 1` to the launch below.
 
 ```sh
 tools/execute-plan 'docs/Fedora-KDE-Plan.md' --check
@@ -38,16 +40,28 @@ tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local' \
   --vm 'fk44,fk45,ku26,u26,f44,f45'
 ```
 
+### Optional manual testing
+
+For a first pass **after 009, before 006**, add `--tasks 7` to the launch
+above when starting at 002. Both RPMs will include the planned product
+changes. Run the command again without the limit to continue. For a build
+that has also passed clean installation and reboot, wait until 010 passes.
+
+Use `make install` on a separate clean KDE guest. Try a child's password at zero time,
+approve time at the station, then leave an unsaved draft open through
+expiry. After another approval, return and type in the same draft.
+Check the greeter's final denial message and the lock screen separately.
+After 018, use the tested RPMs for a final pass.
+
 ## Checks and cleanup
 
 - Follow [execution and review](Execution-Plans.md#execution-and-delegation)
   and the [build and test rules](../AGENTS.md#tests-and-acceptance).
-  Use the selected provider's `frontier` preset for 001 and for product
-  implementation, including packaging, customer-visible support metadata
-  and product fixes identified during installed qualification. If an
-  automation task running on `workhorse` uncovers a required product
-  change, put that fix in a `frontier` prerequisite before resuming the case.
-  Use the configured independent reviewer for core backend changes.
+  Use the selected provider's `frontier` preset for every product code
+  task, including implementation, packaging and fixes. If a `workhorse`
+  task needs a product change, insert a `Model: frontier` prerequisite
+  before resuming it. Core backend changes require [independent
+  review](../AGENTS.md#product-boundaries).
   After the last build-affecting edit in each task, run
   `tools/build_package.py` in its default queue for the affected targets.
   Keep the [design owners](System-Design.md) current as each change lands.
@@ -57,14 +71,13 @@ tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local' \
   Preserve expected and actual outcomes under [failure handling](../tests/README.md#handling-test-failures).
 - Follow [E2E implementation](../tests/e2e/README.md#verify-edits),
   [test scope](Mandates/Test-Scope-Mandate.md) and the
-  [UI mandate](Mandates/UI-Automation-Mandate.MD). A case name marked
-  **planned** has no qualified Fedora KDE binding yet. Resolve it against
-  the current [E2E inventory](../tests/e2e/scenarios.json) or
-  [system IDs](../tests/integration/system_case_ids.py) first. Names beginning
-  with `kubuntu-` identify the original Plasma journeys. Reuse their IDs
-  and shared behavior with the Fedora provider. Run the exact registered
-  IDs on each declared family. Register a new variant only for a distinct
-  outcome.
+  [UI mandate](Mandates/UI-Automation-Mandate.MD). Treat each installed
+  Fedora KDE binding as planned until its task qualifies it.
+  Reuse the [E2E IDs](../tests/e2e/scenarios.json)
+  and [system IDs](../tests/integration/system_case_ids.py), including
+  names starting with `kubuntu-`. Extend the shared operations at their
+  first use. Register a new variant only for a distinct outcome. Run the
+  exact registered IDs on each declared family.
   Keep private observations and fault injection in their engineering fixtures.
   Use FEED08's [fixed test destination](TestAutomation/E2E-Building-Blocks.md#customer-artifact-read-boundary)
   for automated diagnostic exports. Keep [product fault observation](../tests/support/README.md#product-failure-observation-in-vm-cases)

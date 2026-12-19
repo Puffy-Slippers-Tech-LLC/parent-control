@@ -13,6 +13,7 @@
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/commit
+!/.claude/skills/commit-pull
 !/.claude/skills/mygoal
 # Independent development checkouts are not source inputs for this checkout.
 /.worktrees/

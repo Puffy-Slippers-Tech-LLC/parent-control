@@ -1,5 +1,6 @@
 {
   "skillOverrides": {
-    "commit": "user-invocable-only"
+    "commit": "user-invocable-only",
+    "commit-pull": "user-invocable-only"
   }
 }

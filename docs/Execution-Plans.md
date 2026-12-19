@@ -402,10 +402,14 @@ when source can be synchronized safely.
 
 `tools/gitpull` runs Git in each configured checkout in order. If Git refuses
 because a merge would overwrite tracked local changes, it uses the same recovery
-session with the configured `gitpull` bargain profile. Recovery runs on the host
+session with the configured `gitpull` bargain profile. A pull that leaves merge
+conflicts uses the `conflict-resolver` profile; its merge commit is not pushed. A
+merge that was already unfinished is left to its owner. Recovery runs on the host
 that owns the checkout. An SSH checkout needs the updated `tools/gitpull` to
-handle that refusal. After recovery, the tool checks branch and upstream identity,
+recover. After recovery, the tool checks branch and upstream identity,
 commit ancestry, and unaffected local work and staging before continuing.
+The [`$commit-pull` skill](../.agents/skills/commit-pull/SKILL.md) runs the `$commit`
+workflow and then this command.
 The bootstrap remains a placement-only handoff. When early synchronization changes HEAD,
 admission replaces the launcher interpreter before selection, retaining the verified
 destination and avoiding a second pull. Controller imports and newly launched jobs

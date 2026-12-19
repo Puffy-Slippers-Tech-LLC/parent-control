@@ -108,7 +108,7 @@ def source_paths(root):
             continue
         # The checked-in Claude skill aliases are outside the VM source transfer.
         # Keep every other link subject to the regular source-file checks.
-        if (relative in ('.claude/skills/commit', '.claude/skills/mygoal')
+        if (Path(relative).parent == Path('.claude/skills')
                 and stat.S_ISLNK(info.st_mode)
                 and os.readlink(path) == '../../.agents/skills/' + path.name):
             continue

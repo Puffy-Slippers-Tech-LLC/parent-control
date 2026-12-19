@@ -12,9 +12,11 @@ version or edition gate. The Ubuntu DEB also carries the Kubuntu 26.04
 integration, [qualified](SystemDesign/Plasma.md#kubuntu-qualification-result)
 with SDDM and Plasma Wayland but not yet marked officially supported. The sole runtime distribution restriction
 is [limited-child Plasma entry](SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
-Today fresh sign-in, greeter return and direct unlock require a trusted
-Ubuntu or Kubuntu OS ID. A derivative's `ID_LIKE`, package format and installed hooks
-cannot establish that identity. Enforcement continues on running desktops.
+Fresh sign-in, greeter return and direct unlock require the manager's own
+installed hook and a trusted OS ID. SDDM requires Ubuntu or Kubuntu. Plasma
+Login Manager requires Fedora and remains inactive in the current RPM.
+A derivative's `ID_LIKE`, package format and installed hooks cannot establish
+OS identity. Enforcement continues on running desktops.
 Package dependencies and native integration checks still apply.
 The [Fedora Workstation 44 and 45 RPM](Fedora-Packaging.md) provides the
 working GDM and GNOME integration. The [Fedora KDE proposal](SystemDesign/Plasma.md#fedora-kde-44-and-45)

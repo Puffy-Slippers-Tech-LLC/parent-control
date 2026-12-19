@@ -13,6 +13,7 @@ import struct
 import subprocess
 import time
 
+from .core import check_entry_effect
 from .execution_policy import ExecutionPolicyError, SYSTEMD_RUN
 from .snap_identity import SnapError, is_snap_target, resolve_snap
 
@@ -146,6 +147,7 @@ class SnapPolicy:
                 with self._previous(path):
                     if not retiring and path != self._path(uid):
                         raise ExecutionPolicyError("Snap policy account changed")
+                    check_entry_effect()
                     os.replace(staging, path)
             finally:
                 staging.unlink(missing_ok=True)

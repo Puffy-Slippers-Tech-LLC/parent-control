@@ -275,14 +275,21 @@ replacement/PID-reuse resistance or full policy attribution.
 
 ## Session-entry reconciliation
 
-`EnterDesktop` is the root-only admission step. The caller must complete
-authentication and account validation, verify the actual desktop before
-releasing input, and hold input through the admission result. See the current
-[GDM entry binding](Screen-Time.md#gdm-entry-binding) limits. Within admission,
-`EnterDesktop` starts any saved grant and reconciles enforcement. Matching apps
-can close before a login manager makes its final desktop choice. Failed or
-cancelled authentication closes nothing. A saved grant without soft-app time
-closes the apps as it starts, after the same refusal wait.
+The caller must complete authentication and account validation and hold
+input until the broker's entry decision. The broker starts any saved
+grant and reconciles enforcement. On [GDM](Screen-Time.md#gdm-entry-binding),
+`EnterDesktop` can close matching apps before GDM makes its final desktop
+choice. On [Plasma](Plasma.md#admission-and-retained-sessions),
+`EnterDesktopForService` and `EnterLockedDesktop` recheck the destination
+before applying app policy and again after reading the live timer. The
+same check runs after the system looks up the account, prepares Snap
+rules or finds running apps, before it sends the change or closes apps.
+If entry stops before the broker sends a Snap update, an existing
+permission for a valid grant stays in place. If the broker sends the
+update but cannot confirm the grant, it restores the full blocklist.
+Failed or cancelled authentication closes nothing.
+A saved grant without soft-app time closes the apps as it starts, after
+the same refusal wait.
 If restoring or confirming a block or closing an app fails, the broker
 reports the failure once and records the affected timer in the child's
 [grant record](State.md#saved-time-grant-records). Its existing 30-second

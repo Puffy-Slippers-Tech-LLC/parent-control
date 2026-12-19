@@ -150,8 +150,8 @@ the broker resolves and revalidates it.
 | `RecoverChildGrants` | - | - | root PAM helper only |
 | `EnterDesktop` | - | - | - (root PAM helper only) |
 | `EnterDesktopForService` | - | - | root PAM helper only |
-| `ObserveSddmReturn` | - | - | root greeter hook only |
-| `GetSddmReturn`, `VerifySddmFreshStart` | - | - | root sign-in hook only |
+| `ObserveGreeter` | - | - | root greeter hook only |
+| `GetGreeterReturn`, `VerifyFreshStart` | - | - | root sign-in hook only |
 | `UpdateRequestPreferences` | own | selected child | selected child |
 | `UpdateRequestPreferencesWithUnit` | own | selected child | selected child |
 | `SetRequestMuted` | own | selected child | selected child |
@@ -444,7 +444,7 @@ authentication attempt. It creates no
 grant and changes no saved preference. PAM checks current
 remaining time after recovery before accepting admission.
 
-For SDDM, the root PAM helper uses `RecoverChildGrants(u)` to settle the
+For Plasma, the root PAM helper uses `RecoverChildGrants(u)` to settle the
 same child's grant record under the transaction lock. The helper can run
 before the desktop starts or while the Plasma panel is unavailable.
 
@@ -470,18 +470,22 @@ same lock, so the grant starts only once. If the station starts it first, entry
 uses the running grant without starting it again. If entry starts it first, the
 station's original revision is stale and the form refreshes its status.
 
-For both SDDM entry and direct Plasma unlock, the broker checks the
+For both greeter entry to Plasma and direct unlock, the broker checks the
 [running OS identity](Plasma.md#login-manager-and-desktop-pairing) before
 admitting a limited child. Refusal leaves the retained desktop locked.
 Recording use and enforcing expiry continue independently of eligibility.
 
-For SDDM, `EnterDesktopForService` receives the authenticated child's UID and
+For both Plasma managers, `EnterDesktopForService` receives the authenticated child's UID and
 the verified service. A fresh entry carries an empty session ID and zero start
 time. A return carries the local session ID and monotonic start time from
-[the greeter's observation](Plasma.md#evidence-for-a-return-through-sddm).
-The helper supplies its reply deadline on a clock that includes time spent
-suspended. The broker checks that the helper still owns its bus connection
-and rechecks a retained session under the grant lock. Saved time stays
+[the greeter's observation](Plasma.md#shared-greeter-checks).
+The helper supplies its own start time and reply deadline on a clock that
+includes time spent suspended. Under the grant lock the broker checks that
+the helper still owns its bus connection and the observation from before
+the helper started is still valid. It rechecks the destination before
+applying policy and handing back control. A fresh start requires
+no competing session for that manager. A return requires the same unique
+local desktop. Saved time stays
 reversible until the broker verifies the attempt and usable time at
 handoff. If the clock moves back before the grant's start, only remaining
 daily time can permit entry. When app access expires during this check, the broker attempts both
@@ -544,7 +548,7 @@ control does not activate the extension.
 On [Plasma](Plasma.md#login-manager-and-desktop-pairing), the panel worker
 retries independently. Grant recovery also applies this distinction to
 older records that requested extension activation. For a signed-out child,
-the configured SDDM service with installed hooks defers panel setup until
+either configured Plasma manager defers panel setup until
 sign-in. This offline choice cannot authorize entry.
 Both installed request forms nevertheless disable submission when that toggle
 is false. This UI guard is narrower than the kiosk D-Bus method's authorization.

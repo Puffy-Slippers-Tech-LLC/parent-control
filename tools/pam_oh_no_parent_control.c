@@ -63,16 +63,16 @@
 #define ADMISSION_DATA "oh-no-parent-control.kiosk-admission"
 #define ACCOUNT_DATA "oh-no-parent-control.kiosk-account-checked"
 #define DESKTOP_DATA "oh-no-parent-control.desktop-checked"
-#define SDDM_FRESH_DATA "oh-no-parent-control.sddm-fresh-account"
+#define PLASMA_FRESH_DATA "oh-no-parent-control.plasma-fresh-account"
 #define SDDM_STATION_DATA "oh-no-parent-control.sddm-station"
 #define LOCKER_LOCAL_USER_DATA "oh-no-parent-control.locker-local-user"
-/* The helper owns the pairing. This names the one service whose attempt the
- * module binds to its helper, its account check and the PAM conversation. */
 #define SDDM_SERVICE "sddm"
+#define PLASMA_LOGIN_SERVICE "plasmalogin"
 #define RUNTIME_MAX_DATA "systemd.runtime_max_sec"
 
-struct sddm_fresh_account {
+struct plasma_fresh_account {
     uid_t uid;
+    const char *service;
     char username[];
 };
 
@@ -80,6 +80,18 @@ struct sddm_station {
     uid_t uid;
     int account_checked;
 };
+
+/* The Python helper owns the pairing. These services also bind their native
+ * account check and PAM conversation to the attempt on this handle. */
+static const char *
+plasma_service(const char *service)
+{
+    if (strcmp(service, SDDM_SERVICE) == 0)
+        return SDDM_SERVICE;
+    if (strcmp(service, PLASMA_LOGIN_SERVICE) == 0)
+        return PLASMA_LOGIN_SERVICE;
+    return NULL;
+}
 
 /* pam_malcontent sets this data only for an account with session limits,
  * never for root: it is the "limited child" predicate. */
@@ -436,6 +448,7 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
     char *environment[7] = {NULL};
     char *arguments[] = {(char *) SESSION_LIMIT_CHECK_PATH, (char *) operation, NULL};
     const char *desktop = NULL, *type = NULL;
+    const char *plasma = plasma_service(service);
     pid_t child, waited, parent = getpid();
     int status, count = 0;
     if (operation != NULL && strcmp(operation, "--enter") == 0) {
@@ -467,9 +480,9 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
         environment[count] = type_environment;
     child = fork();
     if (child == 0) {
-        /* Keep the entry worker's bus connection tied to the SDDM helper
+        /* Keep the entry worker's bus connection tied to the Plasma helper
          * that is holding this PAM attempt. */
-        if (strcmp(service, SDDM_SERVICE) == 0 &&
+        if (plasma != NULL &&
             (prctl(PR_SET_PDEATHSIG, SIGKILL, 0L, 0L, 0L) != 0 || getppid() != parent))
             _exit(127);
         int null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
@@ -491,20 +504,21 @@ run_session_limit_check(pam_handle_t *pamh, const char *username, const char *se
     const int code = waited >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 127;
     if (code == 0) return PAM_SUCCESS;
     if (code == 1) {
-        /* SDDM's generic failure string omits the reason. */
-        if (operation != NULL && strcmp(service, SDDM_SERVICE) == 0)
+        if (operation != NULL && plasma != NULL)
             explain_no_time(pamh, username);
         return PAM_ACCT_EXPIRED;
     }
     /* The service signs in through no paired login manager. */
     if (code == 3) return PAM_IGNORE;
-    if (code == 4 && expected_uid != NULL && strcmp(operation, "--account") == 0) {
-        struct sddm_fresh_account *account = malloc(sizeof(*account) + strlen(username) + 1);
+    if (code == 4 && plasma != NULL && expected_uid != NULL &&
+        operation != NULL && strcmp(operation, "--account") == 0) {
+        struct plasma_fresh_account *account = malloc(sizeof(*account) + strlen(username) + 1);
         if (account == NULL)
             return PAM_BUF_ERR;
         account->uid = *expected_uid;
+        account->service = plasma;
         strcpy(account->username, username);
-        int result = pam_set_data(pamh, SDDM_FRESH_DATA, account, release_account);
+        int result = pam_set_data(pamh, PLASMA_FRESH_DATA, account, release_account);
         if (result != PAM_SUCCESS)
             free(account);
         return result;
@@ -700,6 +714,7 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
 {
     const char *service = NULL, *user = NULL, *runtime_max;
     const uid_t *expected_uid = NULL;
+    const void *previous_account = NULL;
     uid_t uid;
     int result;
     (void) flags;
@@ -736,6 +751,12 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
     result = pam_get_item(pamh, PAM_SERVICE, (const void **) &service);
     if (result != PAM_SUCCESS || service == NULL || service[0] == '\0')
         return PAM_SERVICE_ERR;
+    const char *plasma = plasma_service(service);
+    if (plasma != NULL || pam_get_data(pamh, PLASMA_FRESH_DATA, &previous_account) == PAM_SUCCESS) {
+        result = pam_set_data(pamh, PLASMA_FRESH_DATA, NULL, NULL);
+        if (result != PAM_SUCCESS)
+            return result;
+    }
     /* Only a limited child has a time policy here. polkit-1 authenticates
      * within a session (the station's Pause timer confirms as the child). */
     runtime_max = runtime_cap(pamh);
@@ -743,10 +764,7 @@ pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc, const char **argv)
         return PAM_SUCCESS;
     if (pam_get_user(pamh, &user, NULL) != PAM_SUCCESS || user == NULL || *user == '\0')
         return PAM_USER_UNKNOWN;
-    if (strcmp(service, SDDM_SERVICE) == 0) {
-        result = pam_set_data(pamh, SDDM_FRESH_DATA, NULL, NULL);
-        if (result != PAM_SUCCESS)
-            return result;
+    if (plasma != NULL) {
         const struct passwd *identity = pam_modutil_getpwnam(pamh, user);
         if (identity == NULL || strcmp(identity->pw_name, user) != 0)
             return PAM_USER_UNKNOWN;
@@ -836,6 +854,7 @@ enter_desktop(pam_handle_t *pamh)
 {
     const char *user = NULL, *service = NULL, *type;
     const uid_t *expected_uid = NULL;
+    const void *fresh_account = NULL;
     int result;
     /* X11 runs the child's startup files before the session command can
      * gate it. Wayland does not by itself identify that command. */
@@ -849,15 +868,14 @@ enter_desktop(pam_handle_t *pamh)
         pam_get_item(pamh, PAM_SERVICE, (const void **) &service) != PAM_SUCCESS ||
         service == NULL || *service == '\0')
         return PAM_SESSION_ERR;
-    if (strcmp(service, SDDM_SERVICE) == 0) {
-        const void *fresh_account = NULL;
-        if (pam_get_data(pamh, SDDM_FRESH_DATA, &fresh_account) != PAM_SUCCESS || fresh_account == NULL)
-            return PAM_SESSION_ERR;
-        const struct sddm_fresh_account *account = fresh_account;
-        if (strcmp(account->username, user) != 0)
+    result = pam_get_data(pamh, PLASMA_FRESH_DATA, &fresh_account);
+    if (result == PAM_SUCCESS && fresh_account != NULL) {
+        const struct plasma_fresh_account *account = fresh_account;
+        if (strcmp(account->service, service) != 0 || strcmp(account->username, user) != 0)
             return PAM_SESSION_ERR;
         expected_uid = &account->uid;
-    }
+    } else if (plasma_service(service) != NULL)
+        return PAM_SESSION_ERR;
     result = run_session_limit_check(pamh, user, service, "--enter", expected_uid);
     if (result != PAM_SUCCESS) {
         pam_syslog(pamh, LOG_WARNING, "onpc.pam limited sign-in outcome=denied route=entry status=%d",

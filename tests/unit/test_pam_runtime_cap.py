@@ -90,13 +90,13 @@ def display_name(username):
     return pwd.getpwnam(username).pw_gecos.split(",")[0] or username
 
 
-# SDDM needs a real account. Prefer one whose full name differs from its username.
-SDDM_USERNAME = next((account.pw_name for account in pwd.getpwall() if account.pw_uid != 0
-                      and display_name(account.pw_name) != account.pw_name), "nobody")
+# Plasma entry binds the account UID. Prefer a name distinct from the username.
+PLASMA_USERNAME = next((account.pw_name for account in pwd.getpwall() if account.pw_uid != 0
+                        and display_name(account.pw_name) != account.pw_name), "nobody")
 
 
 def pam_username(service):
-    return SDDM_USERNAME if service == "sddm" else "private-account-canary"
+    return PLASMA_USERNAME if service in ("sddm", "plasmalogin") else "private-account-canary"
 
 
 @contextmanager
@@ -301,6 +301,35 @@ def test_sddm_fresh_session_checks_the_native_selection_before_environment_chang
     uid = pwd.getpwnam(username).pw_uid
     assert entry_check.checked_uids.read_text().splitlines() == [f"{step} {uid}" for step in checks]
     assert entry_check.session_inputs.read_text() == ("plasma/wayland/\n" if account_status == 4 else "")
+
+
+def test_plasmalogin_passes_the_selected_path_only_with_current_account_proof(
+        pam_modules, entry_check, tmp_path):
+    product, fixture = pam_modules
+    service = "plasmalogin"
+    desktop = "/usr/local/share/wayland-sessions/plasma.desktop"
+    (tmp_path / service).write_text(
+        f"account required {fixture} memory seed=120\n"
+        f"account required {product}\n"
+        f"session requisite {product} desktop\n"
+        f"session required {fixture} infinity\n"
+        f"session required {product} kiosk\n"
+    )
+    entry_check.allow(status=4)
+    assert run_pam(tmp_path, service, "wayland", desktop_entry=desktop) == (0, 0)
+    uid = pwd.getpwnam(PLASMA_USERNAME).pw_uid
+    assert entry_check.checked_uids.read_text().splitlines() == [f"--account {uid}", f"--enter {uid}"]
+    assert entry_check.session_inputs.read_text() == f"{desktop}/wayland/\n"
+
+    # Another account check on this handle identified a return, not a fresh start.
+    with pam_transaction(tmp_path, service) as (pam, handle):
+        assert pam.pam_acct_mgmt(handle, 0) == 0
+        entry_check.allow(status=0)
+        assert pam.pam_acct_mgmt(handle, 0) == 0
+        assert pam.pam_putenv(handle, b"XDG_SESSION_TYPE=wayland") == 0
+        assert pam.pam_putenv(handle, f"DESKTOP_SESSION={desktop}".encode()) == 0
+        assert pam.pam_open_session(handle, 0) == PAM_SESSION_ERR
+        assert entry_check.calls == [f"--account {service} {PLASMA_USERNAME}"]
 
 
 @pytest.mark.parametrize("service,limited,expected", [

@@ -258,23 +258,23 @@ def test_sddm_routes_actual_station_uid_before_the_selected_command(native_entri
 
 
 def test_sddm_station_refuses_helpers_that_may_hold_old_configuration(tmp_path, monkeypatch):
-    from oh_no_parent_control import sddm_return
+    from oh_no_parent_control import greeter_return
 
     root = tmp_path / 'runtime'
     root.mkdir(mode=0o755)
     fence = root / 'sddm-session-ready'
-    monkeypatch.setattr(sddm_return, 'STATION_FENCE', fence)
-    monkeypatch.setattr(sddm_return, 'STATION_OWNER', os.getuid())
-    monkeypatch.setattr(sddm_return, 'sddm_launch_command', lambda _process, _username: b'session')
-    monkeypatch.setattr(sddm_return, '_helper_origin', lambda: (None, 50, 250))
-    assert sddm_return.sddm_requested_launch('station')
+    monkeypatch.setattr(greeter_return, 'STATION_FENCE', fence)
+    monkeypatch.setattr(greeter_return, 'STATION_OWNER', os.getuid())
+    monkeypatch.setattr(greeter_return, 'launch_command', lambda _process, _username: b'session')
+    monkeypatch.setattr(greeter_return, '_helper_origin', lambda _manager: (None, 50, 250))
+    assert greeter_return.sddm_requested_launch('station')
     fence.write_text('pending\n')
     fence.chmod(0o600)
-    assert not sddm_return.sddm_requested_launch('station')
+    assert not greeter_return.sddm_requested_launch('station')
     fence.write_text('250\n')
-    assert not sddm_return.sddm_requested_launch('station')
+    assert not greeter_return.sddm_requested_launch('station')
     fence.write_text('249\n')
-    assert sddm_return.sddm_requested_launch('station')
+    assert greeter_return.sddm_requested_launch('station')
 
 
 def test_selected_pam_entry_ignores_python_startup_environment(tmp_path):

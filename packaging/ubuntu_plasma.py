@@ -127,7 +127,7 @@ def verify_pam():
                 not max(desktop, kiosk) < systemd or
                 any(' pam_env.so' in row for row in session[:max(desktop, kiosk)])):
             raise ValueError('SDDM desktop and station checks must precede PAM session registration')
-        observation = f'session optional pam_exec.so quiet quiet_log type=open_session {TIME_CHECK} --observe-sddm-greeter'
+        observation = f'session optional pam_exec.so quiet quiet_log type=open_session {TIME_CHECK} --observe-greeter'
         observer = reaches(session, observation, exempt=GREETER_SESSION_TEST)
         if not systemd < observer or session[observer - 1] != GREETER_SESSION_TEST:
             raise ValueError('SDDM greeter observation must follow PAM session registration')

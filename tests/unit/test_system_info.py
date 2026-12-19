@@ -247,7 +247,12 @@ def test_available_apt_backend_never_launches_rpm(monkeypatch):
 
 
 @pytest.mark.parametrize("os_id", ["fedora", "opensuse-tumbleweed", "rocky", "private-brand"])
-def test_rpm_collection_does_not_depend_on_distribution_identity(monkeypatch, os_id):
+def test_rpm_collection_does_not_depend_on_distribution_identity(monkeypatch, tmp_path, os_id):
+    from broker.oh_no_parent_control import desktops
+
+    selected = tmp_path / "display-manager.service"
+    selected.symlink_to("plasmalogin.service")
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", selected)
     monkeypatch.setitem(sys.modules, "apt", None)
     monkeypatch.setattr(info, "_bounded_read", lambda path: (
         f'ID={os_id}\nVERSION_ID="44"' if str(path) == "/etc/os-release"
@@ -258,6 +263,7 @@ def test_rpm_collection_does_not_depend_on_distribution_identity(monkeypatch, os
         f"{name}\t1.2\tx86_64" for name in info.RPM_DIAGNOSTIC_PACKAGES), ""))
     monkeypatch.setattr(info.subprocess, "run", query)
     result = info.collect_system_info(Mock())
+    assert result["login_manager"] == "plasmalogin"
     assert result["dependencies"]["status"] == "complete"
     assert result["os"]["id"] == (os_id if os_id in info.OS_IDS else "unknown")
     query.assert_called_once()

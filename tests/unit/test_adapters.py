@@ -18,12 +18,30 @@ from oh_no_parent_control.adapters import (
     RUNTIME_MAX_USEC_INFINITY, SESSION_LIMITS_INTERFACE, TimerUsage, TimerUsageError,
 )
 from oh_no_parent_control.core import (
-    AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
-    NativeGrantRefused, NativeTimerUnexpired, SessionState, UserAccount,
+    AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
+    NativeGrantRefused, NativeTimerUnexpired, SessionState, UserAccount, entry_effect,
 )
 from oh_no_parent_control.execution_policy import ExecutionPolicyError
 from oh_no_parent_control.grant_store import GrantRecord, GrantStore, SavedBalance
 from tests.support.broker import make_broker
+
+
+def test_configured_plasma_login_requires_its_own_hook_for_live_pairing(plasma_hooks, tmp_path, monkeypatch):
+    sddm, plasmalogin = plasma_hooks
+    sddm.hooks.touch()
+    selected = tmp_path / "display-manager.service"
+    selected.symlink_to("plasmalogin.service")
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", selected)
+
+    assert desktops.configured_login_manager() == "plasmalogin"
+    assert desktops.default_login_manager() is plasmalogin
+    assert desktops.greeter_manager("plasmalogin-greeter") is None
+    assert desktops.desktop_pairing("plasmalogin", "KDE", "wayland") is None
+
+    plasmalogin.hooks.touch()
+    assert desktops.greeter_manager("plasmalogin-greeter") is plasmalogin
+    assert desktops.desktop_pairing("plasmalogin", "KDE", "wayland") is plasmalogin
+    assert desktops.login_manager("plasmalogin-autologin") is None
 
 
 def test_incomplete_account_properties_preserve_saved_time_until_promotion_is_confirmed(tmp_path):
@@ -966,17 +984,25 @@ class PolkitAdapterTests(unittest.TestCase):
                 accounts.get_user(60578)
 
     def test_session_runtime_cap_is_cleared_only_for_the_child_user_session(self):
+        self.enterContext(mock.patch("oh_no_parent_control.desktops.LOGIN_MANAGERS", (
+            desktops.GDM, replace(desktops.PLASMA_LOGIN, hooks=None),
+        )))
         accounts = AccountsService(object())
         sessions = mock.Mock()
         sessions.unpack.return_value = ([
             ("12", 1001, "child", "seat0", "/org/freedesktop/login1/session/_12"),
             ("2", 1000, "admin", "seat0", "/org/freedesktop/login1/session/_32"),
             ("c25", 1001, "child", "seat0", "/org/freedesktop/login1/session/c25"),
+            ("c26", 1001, "child", "seat1", "/org/freedesktop/login1/session/c26"),
             ("../x", 1001, "child", "seat0", "/org/freedesktop/login1/session/bad"),
         ],)
         user_session = mock.Mock()
         user_session.unpack.return_value = ({
             "Class": "user", "Type": "wayland", "Service": "gdm-password",
+        },)
+        plasma_session = mock.Mock()
+        plasma_session.unpack.return_value = ({
+            "Class": "user", "Type": "wayland", "Service": "plasmalogin",
         },)
         greeter = mock.Mock()
         greeter.unpack.return_value = ({"Class": "greeter", "Type": "wayland"},)
@@ -987,6 +1013,8 @@ class PolkitAdapterTests(unittest.TestCase):
                 return sessions
             if method == "GetAll" and path.endswith("/c25"):
                 return greeter
+            if method == "GetAll" and path.endswith("/c26"):
+                return plasma_session
             if method == "GetAll":
                 return user_session
             if method == "SetUnitProperties":
@@ -998,11 +1026,11 @@ class PolkitAdapterTests(unittest.TestCase):
         with mock.patch("oh_no_parent_control.adapters._call", side_effect=call):
             cleared = accounts.clear_session_runtime_max(1001)
 
-        self.assertEqual(cleared, ("session-12.scope",))
+        self.assertEqual(cleared, ("session-12.scope", "session-c26.scope"))
         self.assertEqual(set_property, [(
-            "session-12.scope", True,
+            unit, True,
             [("RuntimeMaxUSec", RUNTIME_MAX_USEC_INFINITY)],
-        )])
+        ) for unit in ("session-12.scope", "session-c26.scope")])
 
     def test_session_runtime_cap_preserves_unpaired_and_unknown_sessions(self):
         accounts = AccountsService(object())
@@ -1056,10 +1084,11 @@ class PolkitAdapterTests(unittest.TestCase):
         desired = (False, ("/apps/Requested.AppImage",))
         independent = (True, ("/apps/Kept.AppImage",))
         live, edit_during_lookup = original, False
+        invalidate_on_filter_read, active = False, True
         calls = []
 
         def call(_name, object_path, _interface, method, parameters, *_args):
-            nonlocal live
+            nonlocal live, active
             calls.append(method)
             if method == "FindUserById":
                 self.assertEqual(parameters.unpack(), (1001,))
@@ -1076,6 +1105,8 @@ class PolkitAdapterTests(unittest.TestCase):
                 },))
             if method == "Get":
                 self.assertEqual(parameters.unpack(), (APP_FILTER_INTERFACE, "AppFilter"))
+                if invalidate_on_filter_read:
+                    active = False
                 return GLib.Variant("(v)", (GLib.Variant("(bas)", live),))
             self.assertEqual(method, "Set")
             self.assertEqual(parameters.unpack(), (APP_FILTER_INTERFACE, "AppFilter", (False, list(desired[1]))))
@@ -1098,6 +1129,20 @@ class PolkitAdapterTests(unittest.TestCase):
             reconcile.reset_mock()
             edit_during_lookup = True
             self.assertFalse(accounts.set_filter(1001, original, expected=desired))
+            self.assertEqual(calls, lookup)
+            self.assertEqual(live, independent)
+            reconcile.assert_not_called()
+
+            def check_entry():
+                if not active:
+                    raise AccessDenied("greeter evidence is no longer current")
+
+            calls.clear()
+            edit_during_lookup = False
+            invalidate_on_filter_read = True
+            with (entry_effect(check_entry),
+                  self.assertRaisesRegex(AccessDenied, "greeter evidence is no longer current")):
+                accounts.set_filter(1001, original, expected=independent)
             self.assertEqual(calls, lookup)
             self.assertEqual(live, independent)
             reconcile.assert_not_called()

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from gi.repository import Gio, GLib
 
+from oh_no_parent_control import greeter_return
 from oh_no_parent_control.adapters import CallerCredentials
 from oh_no_parent_control.core import UserAccount
 from oh_no_parent_control.logs import DailyLogWriter
@@ -262,6 +263,93 @@ class RecordingBroker:
 def close_connection(connection):
     if not connection.is_closed():
         connection.close_sync(None)
+
+
+@pytest.fixture
+def plasma_display(dbusmock_system):
+    with ExitStack() as owned:
+        connection = open_bus(dbusmock_system.address)
+        owned.callback(close_connection, connection)
+
+        def bus_name(method, signature, args):
+            reply = connection.call_sync(
+                DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, method, GLib.Variant(signature, args),
+                GLib.VariantType.new("(u)"), Gio.DBusCallFlags.NONE, 3000, None,
+            )
+            assert reply.unpack() == (1,)
+
+        def cycle_owner(name):
+            bus_name("ReleaseName", "(s)", (name,))
+            bus_name("RequestName", "(su)", (name, 0))
+
+        for name in (greeter_return.LOGIN, greeter_return.DISPLAY):
+            bus_name("RequestName", "(su)", (name, 0))
+        sessions = {}
+        details = {}
+        ending = []
+
+        def register(path, xml, method):
+            node = Gio.DBusNodeInfo.new_for_xml(xml)
+            identifier = connection.register_object_with_closures2(path, node.interfaces[0], method, None, None)
+            assert identifier
+            owned.callback(connection.unregister_object, identifier)
+
+        def list_sessions(_connection, _sender, _path, _interface, _method, _args, invocation):
+            listed = sorted(sessions.values())
+            while ending:
+                remove(ending.pop())
+            invocation.return_value(GLib.Variant("(a(susso))", (listed,)))
+
+        register(greeter_return.LOGIN_PATH, """<node><interface name='org.freedesktop.login1.Manager'>
+          <method name='ListSessions'><arg type='a(susso)' direction='out'/></method>
+          </interface></node>""", list_sessions)
+
+        def seats(_connection, _sender, _path, _interface, _method, args, invocation):
+            assert args.unpack() == (greeter_return.DISPLAY, "Seats")
+            invocation.return_value(GLib.Variant("(v)", (GLib.Variant("ao", [
+                "/org/freedesktop/DisplayManager/Seat0", "/org/freedesktop/DisplayManager/Seat1",
+            ]),)))
+
+        register(greeter_return.DISPLAY_PATH, """<node><interface name='org.freedesktop.DBus.Properties'>
+          <method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/>
+          <arg type='v' direction='out'/></method></interface></node>""", seats)
+
+        def add(session_id, seat, started, service="sddm", state="online", *,
+                uid=1002, name="child", desktop="KDE"):
+            path = f"{greeter_return.LOGIN_PATH}/session/{session_id}"
+            sessions[session_id] = (session_id, uid, name, seat, path)
+            already_registered = session_id in details
+            details[session_id] = (started, service, state, desktop)
+            if already_registered:
+                return
+
+            def properties(_connection, _sender, _path, _interface, _method, _args, invocation):
+                if session_id not in sessions:
+                    invocation.return_dbus_error("org.freedesktop.login1.NoSuchSession", "session ended")
+                    return
+                started, service, state, desktop = details[session_id]
+                uid = sessions[session_id][1]
+                invocation.return_value(GLib.Variant("(a{sv})", ({
+                    "Id": GLib.Variant("s", session_id), "Service": GLib.Variant("s", service),
+                    "Class": GLib.Variant("s", "user"), "Desktop": GLib.Variant("s", desktop),
+                    "State": GLib.Variant("s", state), "Type": GLib.Variant("s", "wayland"),
+                    "TimestampMonotonic": GLib.Variant("t", started), "Remote": GLib.Variant("b", False),
+                    "User": GLib.Variant("(uo)", (uid, f"/org/freedesktop/login1/user/_{uid}")),
+                },)))
+
+            register(path, """<node><interface name='org.freedesktop.DBus.Properties'>
+              <method name='GetAll'><arg type='s' direction='in'/><arg type='a{sv}' direction='out'/>
+              </method></interface></node>""", properties)
+
+        def remove(session_id, *, while_listing=False, reported_path=None):
+            if while_listing:
+                ending.append(session_id)
+                return
+            *_, path = sessions.pop(session_id)
+            connection.emit_signal(None, greeter_return.LOGIN_PATH, greeter_return.LOGIN + ".Manager",
+                                   "SessionRemoved", GLib.Variant("(so)", (session_id, reported_path or path)))
+
+        yield add, remove, cycle_owner
 
 
 @contextmanager

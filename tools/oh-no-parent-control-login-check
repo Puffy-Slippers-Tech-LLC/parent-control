@@ -178,7 +178,7 @@ def sddm_requests_launch():
     # path. The station can open its reboot notice while the broker is limited
     # to diagnostics.
     sys.path.append('/usr/lib/oh-no-parent-control/broker')
-    from oh_no_parent_control.sddm_return import sddm_requested_launch
+    from oh_no_parent_control.greeter_return import sddm_requested_launch
     return sddm_requested_launch(KIOSK_USER)
 
 

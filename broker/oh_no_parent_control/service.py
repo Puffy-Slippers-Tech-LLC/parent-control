@@ -53,7 +53,7 @@ from .grant_store import GrantStore
 from .plasma_panel import PlasmaPanel
 from .plasma_policy import PlasmaPolicy
 from .preferences import PreferenceStore, decode_preferences
-from .sddm_return import SddmReturnEvidence
+from .greeter_return import GreeterReturnEvidence
 from .snap_policy import SnapPolicy
 
 LOG = get_logger("service")
@@ -234,6 +234,7 @@ INTROSPECTION_XML = f"""
       <arg name="service" type="s" direction="in"/>
       <arg name="retained_session_id" type="s" direction="in"/>
       <arg name="retained_started_monotonic" type="t" direction="in"/>
+      <arg name="helper_started_boottime_ns" type="t" direction="in"/>
       <arg name="attempt_deadline_boottime_ns" type="t" direction="in"/>
       <arg name="allowed" type="b" direction="out"/>
     </method>
@@ -249,11 +250,12 @@ INTROSPECTION_XML = f"""
     <method name="PrepareOwnSession">
       <arg name="reconciled" type="b" direction="out"/>
     </method>
-    <method name="ObserveSddmReturn">
+    <method name="ObserveGreeter">
+      <arg name="greeter_service" type="s" direction="in"/>
       <arg name="daemon_pid" type="u" direction="in"/>
       <arg name="observed" type="b" direction="out"/>
     </method>
-    <method name="GetSddmReturn">
+    <method name="GetGreeterReturn">
       <arg name="uid" type="u" direction="in"/>
       <arg name="username" type="s" direction="in"/>
       <arg name="service" type="s" direction="in"/>
@@ -264,7 +266,7 @@ INTROSPECTION_XML = f"""
       <arg name="session_id" type="s" direction="out"/>
       <arg name="session_started_monotonic" type="t" direction="out"/>
     </method>
-    <method name="VerifySddmFreshStart">
+    <method name="VerifyFreshStart">
       <arg name="uid" type="u" direction="in"/>
       <arg name="username" type="s" direction="in"/>
       <arg name="service" type="s" direction="in"/>
@@ -440,7 +442,7 @@ class Service:
         self._startup_times = {"started_ns": time.monotonic_ns()}
         self.connection = connection
         self.diagnostics_only = diagnostics_only
-        self._sddm_return = SddmReturnEvidence(connection)
+        self._greeter_return = GreeterReturnEvidence(connection)
         self._diagnostic_export_lock = threading.Lock()
         self._saved_time_slots = threading.BoundedSemaphore(MAX_SAVED_TIME_WORKERS)
         self._running_app_slots = threading.BoundedSemaphore(MAX_RUNNING_APP_WORKERS)
@@ -820,7 +822,7 @@ class Service:
         """Release transport resources owned by this service instance."""
         failed_takeover = self._taking_over_plasma_expiry
         self._taking_over_plasma_expiry = False
-        self._sddm_return.close()
+        self._greeter_return.close()
         if self._plasma_panel is not None:
             self._plasma_panel.close()
             self._plasma_panel = None
@@ -1046,12 +1048,12 @@ class Service:
                 deferred_reply = True
                 _start_dbus_worker(self._transaction_worker, invocation, method, caller_uid,
                                    *parameters.unpack())
-            elif method in ("ObserveSddmReturn", "GetSddmReturn", "VerifySddmFreshStart"):
+            elif method in ("ObserveGreeter", "GetGreeterReturn", "VerifyFreshStart"):
                 if caller_uid != 0:
                     invocation.return_dbus_error(f"{BUS_NAME}.Error.AccessDenied", "root required")
                     return
                 deferred_reply = True
-                _start_dbus_worker(self._sddm_return_worker, invocation, method, parameters.unpack())
+                _start_dbus_worker(self._greeter_return_worker, invocation, method, parameters.unpack())
             elif method == "SetPreferences":
                 target_uid, encoded = parameters.unpack()
                 try:
@@ -1336,20 +1338,23 @@ class Service:
             elif method == "PrepareOwnSession":
                 result = self.broker.prepare_own_session(caller_uid)
             elif method in ("EnterDesktopForService", "EnterLockedDesktop"):
-                target_uid, service, session_id, started, *route_args, deadline = args
+                target_uid, service, session_id, started, route_binding, deadline = args
+                greeter_entry = method == "EnterDesktopForService"
                 sender = invocation.get_sender()
 
                 def check_attempt():
-                    # NameHasOwner is synchronous so a queued broker worker
-                    # sees disconnects without waiting for a signal callback.
+                    # The synchronous reply also drains earlier invalidation
+                    # signals through the greeter evidence filter.
                     if (time.clock_gettime_ns(time.CLOCK_BOOTTIME) >= deadline
                             or not self.credentials.alive(sender)
                             or time.clock_gettime_ns(time.CLOCK_BOOTTIME) >= deadline):
                         raise AccessDenied("desktop entry attempt is no longer active")
+                    if greeter_entry and not self._greeter_return.current(service, route_binding):
+                        raise AccessDenied("greeter evidence is no longer current")
 
                 result = self.broker.enter_desktop(
                     caller_uid, target_uid, service, session_id, started, check_attempt=check_attempt,
-                    **({"locked_peer_pid": route_args[0]} if route_args else {}),
+                    **({} if greeter_entry else {"locked_peer_pid": route_binding}),
                 )
             elif method == "EnterDesktop":
                 result = self.broker.enter_desktop(caller_uid, *args)
@@ -1378,26 +1383,26 @@ class Service:
                 self._return_error, invocation, f"{BUS_NAME}.Error.Failed", "service failure"
             )
 
-    def _sddm_return_worker(self, invocation, method, args):
+    def _greeter_return_worker(self, invocation, method, args):
         try:
-            if method == "ObserveSddmReturn":
-                result = self._sddm_return.observe(*args)
+            if method == "ObserveGreeter":
+                result = self._greeter_return.observe(*args)
                 outcome = "observed" if result else "unconfirmed"
             else:
-                result = self._sddm_return.lookup(*args, fresh=method == "VerifySddmFreshStart")
+                result = self._greeter_return.lookup(*args, fresh=method == "VerifyFreshStart")
                 outcome = "verified" if result is not None else "unconfirmed"
-        except (GLib.Error, KeyError, TypeError, ValueError):
+        except (GLib.Error, KeyError, OSError, TypeError, ValueError):
             result = None
             outcome = "unavailable"
-        if method == "GetSddmReturn":
+        if method == "GetGreeterReturn":
             fields = ((result.uid, result.service, result.session_id, result.started_monotonic)
                       if result else (0, "", "", 0))
             value = GLib.Variant("(usst)", fields)
-        elif method == "ObserveSddmReturn":
+        elif method == "ObserveGreeter":
             value = GLib.Variant("(b)", (bool(result),))
         else:
             value = GLib.Variant("(b)", (result is not None,))
-        LOG.info("service.sddm-return", method=method, outcome=outcome)
+        LOG.info("service.greeter-return", method=method, outcome=outcome)
         GLib.idle_add(self._return_value_variant, invocation, value)
 
     @staticmethod

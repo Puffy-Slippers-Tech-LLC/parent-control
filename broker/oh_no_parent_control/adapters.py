@@ -24,7 +24,7 @@ from gi.repository import Gio, GLib
 
 from .core import (
     AccessDenied, AccountMissing, BackendFailure, GrantAccountChanged, NativeBridgeScheduleChanged,
-    NativeGrantRefused, NativeTimerUnexpired, SessionOwnerChanged, SessionState, UserAccount,
+    NativeGrantRefused, NativeTimerUnexpired, SessionOwnerChanged, SessionState, UserAccount, check_entry_effect,
 )
 from .desktops import desktop_pairing, login_manager
 from .execution_policy import ExecutionPolicyError, native_confirmation_inputs
@@ -765,11 +765,6 @@ class AccountsService:
                 raise NativeBridgeScheduleChanged("native schedule changed before enabling the time bridge")
             if timer_active is not None:
                 issued, duration = observe("ActiveExtension", "(tu)")
-                now = time.time()
-                if timer_active and not issued <= now < issued + duration:
-                    raise NativeGrantRefused("the native timer is no longer active")
-                if not timer_active and duration and now < issued + duration:
-                    raise NativeTimerUnexpired("native limits cannot be disabled while a timer is scheduled or running")
         except (GrantAccountChanged, NativeGrantRefused):
             raise
         except Exception as error:
@@ -777,6 +772,14 @@ class AccountsService:
                     timer_active is True or expected_schedule is not None):
                 raise NativeGrantRefused("the account or grant could not be verified before the native write") from error
             raise
+        # The entry check may wait on D-Bus. Evaluate time bounds after it.
+        check_entry_effect()
+        if timer_active is not None:
+            now = time.time()
+            if timer_active and not issued <= now < issued + duration:
+                raise NativeGrantRefused("the native timer is no longer active")
+            if not timer_active and duration and now < issued + duration:
+                raise NativeTimerUnexpired("native limits cannot be disabled while a timer is scheduled or running")
         if (expected_extension is not None and require_active_extension and
                 not expected_extension[0] <= time.time() < sum(expected_extension)):
             raise NativeGrantRefused("the source grant is no longer active")

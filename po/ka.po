@@ -538,14 +538,6 @@ msgstr "დახურეთ ადმინისტრატორის ს�
 msgid "(None)"
 msgstr "(არცერთი)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "ერთჯერადი ნებართვის გაუქმება"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "გაუქმება"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "წუთი"
@@ -1963,9 +1955,6 @@ msgstr "%(target)s-ს წვდომის მიცემა\n%(duration)s �
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "დროებით მოსახსნელი ბლოკირების მქონე აპები დაშვებული რჩება დარჩენილი დროის განმავლობაში: %(duration)s."
 
-msgid "App limit status:"
-msgstr "აპების შეზღუდვების მდგომარეობა:"
-
 msgid "App Limit Status"
 msgstr "აპების შეზღუდვების მდგომარეობა"
 
@@ -1997,8 +1986,9 @@ msgstr "სისტემიდან გამოხვალ და შენ
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — ექსპერიმენტული თავსებადობა"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "დისტრიბუტივის ეს ვერსია ოფიციალურად მხარდაჭერილი არ არის. აპი ხელმისაწვდომია ტესტირებისა და ადრეული უკუკავშირისთვის."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "ოფიციალურად მხარდაჭერილი არ არის (ტესტირება/ადრეული უკუკავშირი)."
 
 msgid "Supported platforms"
 msgstr "მხარდაჭერილი პლატფორმები"

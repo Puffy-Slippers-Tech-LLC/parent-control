@@ -538,14 +538,6 @@ msgstr "Sulge teade administraatoriõiguste nõude kohta."
 msgid "(None)"
 msgstr "(Puudub)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Tühista ühekordne luba"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Tühista"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minutid"
@@ -1969,9 +1961,6 @@ msgstr "Anna kontole %(target)s juurdepääs\nkestusega %(duration)s\n\n✗ Ajut
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Ajutiselt lubatavad blokeeritud rakendused jäävad lubatuks allesjäänud ajaks: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Rakenduste piirangute olek:"
-
 msgid "App Limit Status"
 msgstr "Rakenduste piirangute olek"
 
@@ -2003,8 +1992,9 @@ msgstr "Sind logitakse välja ja taimer peatub. Kõik salvestamata töö läheb 
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Eksperimentaalne ühilduvus"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Seda distributsiooni versiooni ametlikult ei toetata. Rakendus on saadaval testimiseks ja varajase tagasiside andmiseks."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Ametlikult ei toetata (testimine / varajane tagasiside)."
 
 msgid "Supported platforms"
 msgstr "Toetatud platvormid"

@@ -539,14 +539,6 @@ msgstr "Administrator zarurligi haqidagi bildirishnomani yoping."
 msgid "(None)"
 msgstr "(Yoʻq)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Bir martalik ruxsatni bekor qilish"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Bekor qilish"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "daqiqa"
@@ -1964,9 +1956,6 @@ msgstr "%(target)s uchun kirishga ruxsat berish\n%(duration)s muddatga\n\n✗ Va
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Vaqtincha ruxsat berish mumkin bo‘lgan bloklangan ilovalarga qolgan vaqt davomida ruxsat beriladi: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Ilova cheklovlari holati:"
-
 msgid "App Limit Status"
 msgstr "Ilova cheklovlari holati"
 
@@ -1998,8 +1987,9 @@ msgstr "Hisobingizdan chiqasiz va taymeringiz vaqtincha to‘xtaydi. Saqlanmagan
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Tajribaviy moslik"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Distributivning bu versiyasi rasman qo‘llab-quvvatlanmaydi. Ilova sinov va dastlabki fikr-mulohazalar uchun mavjud."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Rasman qo‘llab-quvvatlanmaydi (sinov/dastlabki fikr-mulohazalar)."
 
 msgid "Supported platforms"
 msgstr "Qo‘llab-quvvatlanadigan platformalar"

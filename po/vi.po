@@ -538,14 +538,6 @@ msgstr "Đóng thông báo yêu cầu quản trị viên."
 msgid "(None)"
 msgstr "(Không có)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Thu hồi quyền cấp một lần"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Thu hồi"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "phút"
@@ -1963,9 +1955,6 @@ msgstr "Cấp quyền truy cập cho %(target)s\ntrong %(duration)s\n\n✗ Khôn
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Các ứng dụng có thể bỏ chặn tạm thời vẫn được cho phép trong %(duration)s còn lại."
 
-msgid "App limit status:"
-msgstr "Trạng thái giới hạn ứng dụng:"
-
 msgid "App Limit Status"
 msgstr "Trạng thái giới hạn ứng dụng"
 
@@ -1997,8 +1986,9 @@ msgstr "Phiên của bạn sẽ đăng xuất và bộ đếm giờ sẽ tạm d
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Tương thích thử nghiệm"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Phiên bản bản phân phối này không được hỗ trợ chính thức. Ứng dụng có sẵn để thử nghiệm và gửi phản hồi sớm."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Không được hỗ trợ chính thức (thử nghiệm/phản hồi sớm)."
 
 msgid "Supported platforms"
 msgstr "Nền tảng được hỗ trợ"

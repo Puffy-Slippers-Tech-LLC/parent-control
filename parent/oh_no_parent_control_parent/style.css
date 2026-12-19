@@ -278,7 +278,7 @@ button.about-link > label {
 }
 
 .parent-header {
-  min-height: 74px;
+  min-height: 48px;
   background: linear-gradient(110deg, #f8f9fa, #f3f4f5);
   box-shadow: inset 0 -1px alpha(#25252b, 0.10);
 }
@@ -286,18 +286,18 @@ button.about-link > label {
 .parent-window-title,
 .parent-window-title .title {
   color: #292934;
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 .parent-title-brand image {
-  min-width: 48px;
-  min-height: 48px;
+  min-width: 32px;
+  min-height: 32px;
 }
 
 .parent-header windowcontrols button {
-  min-width: 48px;
-  min-height: 48px;
+  min-width: 32px;
+  min-height: 32px;
   margin: 0 2px;
   padding: 0;
   border-radius: 10px;
@@ -315,12 +315,10 @@ button.about-link > label {
 }
 
 .parent-header-feedback {
-  min-height: 40px;
-  padding: 0 12px;
-  margin-left: 72px;
-  margin-right: 10px;
+  min-height: 30px;
+  padding: 0 10px;
   border: 1px solid alpha(#7657f6, 0.22);
-  border-radius: 12px;
+  border-radius: 9px;
   color: #7657f6;
   background: alpha(#7657f6, 0.08);
   box-shadow: none;
@@ -341,11 +339,11 @@ button.about-link > label {
 }
 
 .parent-header-menu > button {
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 30px;
+  min-height: 30px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: 999px;
   background: alpha(#393944, 0.10);
   box-shadow: none;
 }
@@ -391,11 +389,54 @@ button.about-link > label {
 }
 
 .account-clamp {
-  margin: 30px 24px 0;
+  margin: 10px 24px 0;
 }
 
 .account-section {
   min-width: 0;
+}
+
+/* One row: the child, their soft-app status and Revoke. */
+.account-bar {
+  min-height: 54px;
+  padding: 0 10px;
+  border: 1px solid alpha(#24242a, 0.13);
+  border-radius: 12px;
+  background: alpha(white, 0.95);
+}
+
+.account-picker > button {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.account-picker > button:hover {
+  background: alpha(#7657f6, 0.08);
+}
+
+.account-picker > button:checked,
+.account-picker > button:active {
+  background: alpha(#7657f6, 0.14);
+}
+
+.account-name {
+  color: #27272d;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.account-badge {
+  margin: 0 4px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  color: #57575d;
+  background: alpha(#24242a, 0.07);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .account-info-button {
@@ -405,71 +446,18 @@ button.about-link > label {
   padding: 0;
 }
 
-.account-actions {
-  min-width: 0;
+.account-actions-separator {
+  margin: 10px 12px;
+  background: alpha(#24242a, 0.10);
 }
 
-.soft-block-status {
-  margin-top: 10px;
-  min-height: 34px;
-  padding: 7px 14px;
-  border: 1px solid;
-  border-radius: 12px;
-  font-size: 18px;
-  font-weight: 650;
-}
-
-.soft-block-status.soft-blocks-off {
-  color: #125e37;
-  border-color: #8bd77a;
-  background: #e4f9de;
-}
-
-.soft-block-status.soft-blocks-on {
-  color: #922e31;
-  border-color: #e4a8a6;
-  background: #fbe9e8;
-}
-
-.soft-block-status-label {
-  color: #292934;
-}
-
-.soft-block-status .info-popover-toggle {
-  min-width: 28px;
-  min-height: 28px;
-  border-radius: 999px;
-}
-
-.section-title,
-.screen-limits-title {
-  color: #26262a;
-  font-weight: 700;
-}
-
-.section-title {
-  font-size: 18px;
-}
-
-.account-picker {
-  min-width: 0;
-  min-height: 84px;
-  padding: 0 20px;
-  border: 1px solid alpha(#24242a, 0.13);
-  border-radius: 14px;
-  background: alpha(white, 0.95);
-  box-shadow: none;
-}
-
-.account-picker > button {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+.account-empty-message {
+  margin: 0 8px;
 }
 
 .parent-account-choice {
-  min-height: 66px;
-  padding: 8px 14px;
+  min-height: 48px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -485,92 +473,87 @@ button.about-link > label {
   background: alpha(#7657f6, 0.24);
 }
 
-.account-actions-separator {
-  min-height: 60px;
-  margin: 16px 28px;
-  background: alpha(#24242a, 0.10);
+/* The capsule wraps down to this width; then the child's name shortens. */
+.soft-block-status {
+  min-width: 200px;
+  min-height: 30px;
+  margin: 6px 0;
+  padding: 0 4px;
+  border: 1px solid;
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.soft-block-status.soft-blocks-off {
+  color: #125e37;
+  border-color: #8bd77a;
+  background: #e4f9de;
+}
+
+.soft-block-status.soft-blocks-on {
+  color: #922e31;
+  border-color: #e4a8a6;
+  background: #fbe9e8;
+}
+
+.soft-block-status .info-popover-toggle {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 999px;
 }
 
 .revoke-grant-button {
-  min-height: 90px;
-  min-width: 0;
-  margin: 0;
-  padding: 0 16px;
-  border: 1px solid alpha(#ff453a, 0.20);
-  border-radius: 14px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid alpha(#ff2920, 0.45);
+  border-radius: 10px;
+  color: #f01c13;
   background: alpha(#ff453a, 0.035);
-  box-shadow: 0 2px 6px alpha(black, 0.035);
+  box-shadow: none;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .revoke-grant-button:hover {
-  border-color: alpha(#ff453a, 0.32);
-  background: alpha(#ff453a, 0.075);
-  box-shadow: 0 3px 9px alpha(#ff453a, 0.10);
+  border-color: alpha(#ff2920, 0.70);
+  background: alpha(#ff453a, 0.085);
 }
 
 .revoke-grant-button:active {
-  background: alpha(#ff453a, 0.13);
+  background: alpha(#ff453a, 0.15);
 }
 
-.revoke-grant-action {
-  padding: 12px 20px;
-  border: 1px solid #ff2920;
-  border-radius: 11px;
-  color: #f01c13;
-  font-size: 17px;
-  font-weight: 700;
-  background: alpha(white, 0.72);
-}
-
-.revoke-grant-icon {
-  min-width: 40px;
-  min-height: 40px;
-  color: #ff2920;
-}
-
-.revoke-grant-title {
-  color: #f01c13;
-  font-size: 17px;
-  font-weight: 750;
-}
-
-.revoke-grant-description {
-  color: alpha(#27272d, 0.68);
-  font-size: 15px;
-}
-
-.account-avatar {
-  min-width: 50px;
-  min-height: 50px;
-}
-
-.account-name {
-  color: #27272d;
-  font-size: 21px;
+.screen-limits-title {
+  color: #26262a;
   font-weight: 700;
 }
 
 .switcher-clamp {
-  margin: 24px 24px 0;
+  margin: 10px 24px 0;
 }
 
 .main-view-switcher {
-  min-height: 63px;
   border: 1px solid alpha(#24242a, 0.12);
   border-radius: 12px;
   background: alpha(white, 0.94);
-  box-shadow: 0 3px 10px alpha(black, 0.08);
 }
 
 .main-view-switcher button {
-  min-height: 62px;
+  min-height: 40px;
   margin: 0 28px;
+  padding: 0 12px;
   border-radius: 12px;
   color: #57575d;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 650;
   background: transparent;
   box-shadow: none;
+}
+
+.main-view-switcher button:hover {
+  background: alpha(#24242a, 0.045);
 }
 
 .main-view-switcher button:checked {
@@ -585,7 +568,7 @@ button.about-link > label {
 }
 
 .screen-limits-clamp {
-  margin: 29px 24px 36px;
+  margin: 10px 24px 36px;
 }
 
 .screen-limits-card {
@@ -819,7 +802,7 @@ button.about-link > label {
 }
 
 .app-limits-clamp {
-  margin: 29px 24px 36px;
+  margin: 10px 24px 36px;
 }
 
 .app-limits-card {
@@ -1259,29 +1242,31 @@ button.about-link > label {
 }
 
 .platform-notice-clamp {
-  margin: 16px 24px 0;
+  margin: 10px 24px 0;
 }
 
+/* One line at ordinary widths; the texts wrap when it is narrower. */
 .platform-notice {
-  padding: 10px 14px;
+  min-height: 30px;
+  padding: 0 4px;
   border: 1px solid #f3cf7a;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #fff6dc;
 }
 
 .platform-notice-title {
   color: #b5480b;
-  font-size: 18px;
   font-weight: 700;
 }
 
 .platform-notice-subtitle {
-  color: #3b3a40;
+  color: #6b4a1f;
 }
 
 .platform-notice .info-popover-toggle {
-  min-width: 28px;
-  min-height: 28px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
   border-radius: 999px;
 }
 
@@ -1291,14 +1276,14 @@ button.about-link > label {
 }
 
 .platform-notice-close {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 22px;
+  min-height: 22px;
   padding: 0;
   border: 1px solid #e6d7b8;
-  border-radius: 10px;
+  border-radius: 7px;
   background: #fffdf7;
   color: #26262a;
-  -gtk-icon-size: 18px;
+  -gtk-icon-size: 14px;
 }
 
 .platform-notice-close:hover {

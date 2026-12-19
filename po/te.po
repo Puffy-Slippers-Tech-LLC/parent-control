@@ -538,14 +538,6 @@ msgstr "నిర్వాహకుడు అవసరమనే సూచనన�
 msgid "(None)"
 msgstr "(ఏదీ లేదు)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "ఒక్కసారి అనుమతిని ఉపసంహరించండి"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "ఉపసంహరించండి"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "నిమిషాలు"
@@ -1969,9 +1961,6 @@ msgstr "%(target)s కు ప్రాప్యతను అనుమతిం�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "తాత్కాలికంగా నిరోధం తొలగించగల యాప్‌లు మిగిలిన %(duration)s పాటు అనుమతించబడి ఉంటాయి."
 
-msgid "App limit status:"
-msgstr "యాప్ పరిమితి స్థితి:"
-
 msgid "App Limit Status"
 msgstr "యాప్ పరిమితి స్థితి"
 
@@ -2003,8 +1992,9 @@ msgstr "నువ్వు సైన్ అవుట్ అవుతావు, �
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — ప్రయోగాత్మక అనుకూలత"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "ఈ డిస్ట్రో వెర్షన్‌కు అధికారిక మద్దతు లేదు. పరీక్షించడానికి మరియు ప్రారంభ అభిప్రాయం కోసం యాప్ అందుబాటులో ఉంది."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "అధికారిక మద్దతు లేదు (పరీక్ష/ప్రారంభ అభిప్రాయం)."
 
 msgid "Supported platforms"
 msgstr "మద్దతు ఉన్న ప్లాట్‌ఫారమ్‌లు"

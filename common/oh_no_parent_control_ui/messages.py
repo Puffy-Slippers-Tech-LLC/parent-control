@@ -41,8 +41,6 @@ ENTER_A_WHOLE_NUMBER_OF_MINUTES_FROM_ZERO_THROUGH_1439 = gettext('Enter a whole 
 TODAY_S_REMAINING_TIME = gettext("Today's remaining time")
 EXPAND_OR_COLLAPSE_THE_DAILY_AND_ONE_TIME_REMAINING_TIME_CALCULA = gettext('Expand or collapse the daily and one-time remaining-time calculation.')
 APP_LIMITS = gettext('App Limits')
-# Translators: Label at the start of the Parent app's soft-block status bar.
-APP_LIMIT_STATUS_LABEL = gettext('App limit status:')
 APP_LIMIT_STATUS = gettext('App Limit Status')
 UNDERSTANDING_TEMPORARY_APP_ACCESS = gettext('Understanding temporary app access')
 SOFT_BLOCKED_APPS = gettext('Soft Blocked Apps')
@@ -139,8 +137,6 @@ WHATS_NEW_CHILD_SUBTITLE = gettext('Here’s what’s new for you. Updates for p
 SEE_MORE = gettext('See More')
 CLOSE_THE_ADMINISTRATOR_REQUIRED_NOTICE = gettext('Close the administrator-required notice.')
 NONE = gettext('(None)')
-REVOKE_ONE_TIME_GRANT_2 = gettext('Revoke one-time grant')
-REVOKE = gettext('Revoke')
 MINUTES = gettext('minutes')
 INSTALLED_APPS = gettext('Installed apps')
 DESKTOP_APPIMAGE_FLATPAK_SNAP_AND_SYSTEM_LAUNCHERS = gettext('Desktop, AppImage, Flatpak, Snap, and system launchers')
@@ -591,7 +587,8 @@ SHOW_REMINDERS_IN_FULL_SCREEN_APPS = gettext('Show reminders in full screen apps
 # Translators: Parent notice title. %(platform)s is the operating system's own
 # name and version, for example "Ubuntu 26.10" or "Fedora Linux 46".
 PLATFORM_EXPERIMENTAL_COMPATIBILITY = gettext('%(platform)s — Experimental Compatibility')
-THIS_DISTRO_VERSION_IS_NOT_OFFICIALLY_SUPPORTED = gettext('This distro version is not officially supported. The app is available for testing and early feedback.')
+# Translators: Parent notice text on the same line as its title. Keep it short.
+NOT_OFFICIALLY_SUPPORTED_TESTING_EARLY_FEEDBACK = gettext('Not officially supported (testing/early feedback).')
 SUPPORTED_PLATFORMS = gettext('Supported platforms')
 OPEN_HELP_ABOUT_SUPPORTED_PLATFORMS = gettext('Open help about supported platforms.')
 CLOSE_THE_UNSUPPORTED_PLATFORM_NOTICE = gettext('Close the unsupported platform notice.')

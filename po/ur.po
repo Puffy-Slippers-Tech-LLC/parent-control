@@ -538,14 +538,6 @@ msgstr "منتظم کی ضرورت کا نوٹس بند کریں۔"
 msgid "(None)"
 msgstr "(کوئی نہیں)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "ایک بار کی اجازت منسوخ کریں"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "منسوخ کریں"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "منٹ"
@@ -1969,9 +1961,6 @@ msgstr "%(target)s کو رسائی دیں\n%(duration)s کے لیے\n\n✗ عا�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "عارضی اجازت کی اہل مسدود ایپس باقی %(duration)s تک اجازت یافتہ رہیں گی۔"
 
-msgid "App limit status:"
-msgstr "ایپس کی حدود کی حالت:"
-
 msgid "App Limit Status"
 msgstr "ایپس کی حدود کی حالت"
 
@@ -2003,8 +1992,9 @@ msgstr "آپ سائن آؤٹ ہو جائیں گے اور آپ کا ٹائمر ع
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — تجرباتی مطابقت"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "اس ڈسٹرو ورژن کی باضابطہ معاونت نہیں ہے۔ ایپ جانچ اور ابتدائی رائے کے لیے دستیاب ہے۔"
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "باضابطہ معاونت نہیں ہے (جانچ/ابتدائی رائے)۔"
 
 msgid "Supported platforms"
 msgstr "معاون پلیٹ فارمز"

@@ -538,14 +538,6 @@ msgstr "Κλείστε την ειδοποίηση απαίτησης διαχε
 msgid "(None)"
 msgstr "(Καμία)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Ανάκληση εφάπαξ άδειας"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Ανάκληση"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "λεπτά"
@@ -1969,9 +1961,6 @@ msgstr "Παραχώρηση πρόσβασης στον λογαριασμό %(
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Οι υπό όρους αποκλεισμένες εφαρμογές παραμένουν επιτρεπτές για τον χρόνο που απομένει: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Κατάσταση περιορισμών εφαρμογών:"
-
 msgid "App Limit Status"
 msgstr "Κατάσταση περιορισμών εφαρμογών"
 
@@ -2003,8 +1992,9 @@ msgstr "Θα αποσυνδεθείς και το χρονόμετρό σου θ
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Πειραματική συμβατότητα"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Αυτή η έκδοση της διανομής δεν υποστηρίζεται επίσημα. Η εφαρμογή διατίθεται για δοκιμές και πρώιμα σχόλια."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Δεν υποστηρίζεται επίσημα (δοκιμές/πρώιμα σχόλια)."
 
 msgid "Supported platforms"
 msgstr "Υποστηριζόμενες πλατφόρμες"

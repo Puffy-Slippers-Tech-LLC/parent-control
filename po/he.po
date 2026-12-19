@@ -538,14 +538,6 @@ msgstr "סגירת ההודעה על דרישה למנהל מערכת."
 msgid "(None)"
 msgstr "(ללא)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "ביטול הקצאה חד־פעמית"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "ביטול הקצאה"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "דקות"
@@ -1969,9 +1961,6 @@ msgstr "להעניק גישה ל־%(target)s\nלמשך %(duration)s\n\n✗ אי�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "יישומים החסומים עם אפשרות להיתר זמני נשארים מותרים בזמן שנותר: %(duration)s."
 
-msgid "App limit status:"
-msgstr "מצב מגבלות היישומים:"
-
 msgid "App Limit Status"
 msgstr "מצב מגבלות היישומים"
 
@@ -2003,8 +1992,9 @@ msgstr "תתבצע יציאה מהחשבון שלך והטיימר שלך יוש
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — תאימות ניסיונית"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "גרסת ההפצה הזו אינה נתמכת באופן רשמי. היישום זמין לבדיקה ולמשוב מוקדם."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "לא נתמך באופן רשמי (בדיקה/משוב מוקדם)."
 
 msgid "Supported platforms"
 msgstr "פלטפורמות נתמכות"

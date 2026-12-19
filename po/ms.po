@@ -538,14 +538,6 @@ msgstr "Tutup notis pentadbir diperlukan."
 msgid "(None)"
 msgstr "(Tiada)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Tarik balik pemberian sekali sahaja"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Tarik balik"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minit"
@@ -1963,9 +1955,6 @@ msgstr "Berikan akses kepada %(target)s\nselama %(duration)s\n\n✗ Tiada masa t
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Aplikasi dengan sekatan yang boleh dilonggarkan kekal dibenarkan selama baki %(duration)s."
 
-msgid "App limit status:"
-msgstr "Status had aplikasi:"
-
 msgid "App Limit Status"
 msgstr "Status Had Aplikasi"
 
@@ -1997,8 +1986,9 @@ msgstr "Kamu akan dilog keluar dan pemasa kamu akan dijeda. Semua yang belum dis
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Keserasian Eksperimen"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Versi distro ini tidak disokong secara rasmi. Aplikasi ini tersedia untuk ujian dan maklum balas awal."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Tidak disokong secara rasmi (ujian/maklum balas awal)."
 
 msgid "Supported platforms"
 msgstr "Platform yang disokong"

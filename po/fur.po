@@ -538,14 +538,6 @@ msgstr "Siere l'avîs che al covente un aministradôr."
 msgid "(None)"
 msgstr "(Nissun)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Revoche il permès une volte sole"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Revoche"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minûts"
@@ -1969,9 +1961,6 @@ msgstr "Permeti l’acès a %(target)s\npar %(duration)s\n\n✗ Nissun timp in p
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Lis aplicazions che si puedin sblocâ par un timp a restin permetudis pal timp che al reste: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Stât dai limits des aplicazions:"
-
 msgid "App Limit Status"
 msgstr "Stât dai limits des aplicazions"
 
@@ -2003,8 +1992,9 @@ msgstr "Tu jessarâs de session e il timer al larà in pause. Dut ce che no tu �
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Compatibilitât sperimentâl"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Cheste version de distribuzion no je supuartade in mût uficiâl. La aplicazion e je disponibile par provis e prins coments."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "No supuartât in mût uficiâl (provis/prins coments)."
 
 msgid "Supported platforms"
 msgstr "Plateformis supuartadis"

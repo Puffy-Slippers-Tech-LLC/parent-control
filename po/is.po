@@ -538,14 +538,6 @@ msgstr "Loka tilkynningunni um að stjórnandaréttindi séu nauðsynleg."
 msgid "(None)"
 msgstr "(Ekkert)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Afturkalla einskiptisheimild"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Afturkalla"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "mínútur"
@@ -1969,9 +1961,6 @@ msgstr "Veita %(target)s aðgang\ní %(duration)s\n\n✗ Enginn viðbótartími 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Forrit með tímabundið afléttanlegri lokun eru áfram leyfð þann tíma sem eftir er: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Staða forritatakmarkana:"
-
 msgid "App Limit Status"
 msgstr "Staða forritatakmarkana"
 
@@ -2003,8 +1992,9 @@ msgstr "Þú verður skráð út og gert verður hlé á tímamælinum. Allt sem
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Tilraunastuðningur"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Þessi dreifingarútgáfa er ekki studd opinberlega. Forritið er í boði til prófunar og fyrstu endurgjafar."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Ekki stutt opinberlega (prófun/fyrsta endurgjöf)."
 
 msgid "Supported platforms"
 msgstr "Studd stýrikerfi"

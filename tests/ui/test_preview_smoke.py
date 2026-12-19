@@ -1138,11 +1138,11 @@ def test_parent_access_status_info_explains_the_selected_child(
     ui = start_parent(launch_ui, automation, wait_for_accessible_state,
                       scenario="catalogue")
     wait_parent_ready(ui, wait_for_accessible_state)
-    label = "parent-app-limit-status-label"
+    capsule = "parent-time-soft-blocks-status"
     toggle = "parent-access-status-toggle"
     popover = "parent-access-status-popover"
     content = "parent-access-status-content"
-    assert ui.showing(label) and ui.getText(label) == "App limit status:"
+    assert ui.showing(capsule)
     assert ui.getValue(toggle) is False and not ui.showing(popover)
     ui.activate(toggle)
     wait_for_accessible_state(lambda: ui.showing(popover), "access explanation opens")
@@ -1162,7 +1162,7 @@ def test_parent_access_status_info_explains_the_selected_child(
     ui.setValue("parent-child-selector", "1002")
     wait_parent_ready(ui, wait_for_accessible_state)
     ui.setValue("parent-pages", "app-limits")
-    assert ui.showing(label) and ui.getText(label) == "App limit status:"
+    assert ui.showing(capsule)
     ui.setValue(toggle, True)
     wait_for_accessible_state(lambda: ui.showing(content), "access explanation opens on App Limits")
     assert ui.getText(content) == explanation.replace("Riley", "Jordan")

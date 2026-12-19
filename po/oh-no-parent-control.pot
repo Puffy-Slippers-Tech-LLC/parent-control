@@ -693,14 +693,6 @@ msgstr ""
 msgid "(None)"
 msgstr ""
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr ""
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr ""
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr ""
@@ -2034,10 +2026,6 @@ msgstr ""
 msgid "You'll be signed out and your timer will pause. Anything you haven't saved will be lost. To keep it, choose Cancel, go back to your desktop and save your work before signing out."
 msgstr ""
 
-#. Translators: Label at the start of the Parent app's soft-block status bar.
-msgid "App limit status:"
-msgstr ""
-
 msgid "App Limit Status"
 msgstr ""
 
@@ -2063,7 +2051,8 @@ msgstr ""
 msgid "%(platform)s — Experimental Compatibility"
 msgstr ""
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
 msgstr ""
 
 msgid "Supported platforms"

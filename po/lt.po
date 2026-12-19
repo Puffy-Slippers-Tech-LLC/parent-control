@@ -538,14 +538,6 @@ msgstr "Užverti pranešimą apie būtinas administratoriaus teises."
 msgid "(None)"
 msgstr "(Nėra)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Atšaukti vienkartinį leidimą"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Atšaukti"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minutės"
@@ -1975,9 +1967,6 @@ msgstr "Suteikti prieigą paskyrai %(target)s\n%(duration)s laikotarpiui\n\n✗ 
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Programos, kurias galima laikinai atblokuoti, lieka leidžiamos likusį laiką: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Programų apribojimų būsena:"
-
 msgid "App Limit Status"
 msgstr "Programų apribojimų būsena"
 
@@ -2009,8 +1998,9 @@ msgstr "Būsi atjungtas, o laikmatis bus pristabdytas. Viskas, ko neišsaugojai,
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Eksperimentinis suderinamumas"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Ši distribucijos versija oficialiai nepalaikoma. Programėlė prieinama testavimui ir ankstyviems atsiliepimams."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Oficialiai nepalaikoma (testavimas / ankstyvi atsiliepimai)."
 
 msgid "Supported platforms"
 msgstr "Palaikomos platformos"

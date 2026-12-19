@@ -538,14 +538,6 @@ msgstr "അഡ്മിനിസ്ട്രേറ്റർ ആവശ്യമ�
 msgid "(None)"
 msgstr "(ഒന്നുമില്ല)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "ഒറ്റത്തവണ അനുമതി പിൻവലിക്കുക"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "പിൻവലിക്കുക"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "മിനിറ്റുകൾ"
@@ -1969,9 +1961,6 @@ msgstr "%(target)s-ന് പ്രവേശനം അനുവദിക്ക�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "താൽക്കാലികമായി തടയൽ നീക്കാവുന്ന ആപ്പുകൾ ബാക്കിയുള്ള %(duration)s നേരത്തേക്ക് അനുവദനീയമായി തുടരും."
 
-msgid "App limit status:"
-msgstr "ആപ്പ് നിയന്ത്രണങ്ങളുടെ നില:"
-
 msgid "App Limit Status"
 msgstr "ആപ്പ് നിയന്ത്രണങ്ങളുടെ നില"
 
@@ -2003,8 +1992,9 @@ msgstr "നിങ്ങൾ സൈൻ ഔട്ട് ചെയ്യപ്പെ
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — പരീക്ഷണാത്മക അനുയോജ്യത"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "ഈ ഡിസ്ട്രോ പതിപ്പിന് ഔദ്യോഗിക പിന്തുണയില്ല. പരിശോധനയ്ക്കും ആദ്യകാല പ്രതികരണത്തിനുമായി ആപ്പ് ലഭ്യമാണ്."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "ഔദ്യോഗിക പിന്തുണയില്ല (പരിശോധന/ആദ്യകാല പ്രതികരണം)."
 
 msgid "Supported platforms"
 msgstr "പിന്തുണയുള്ള പ്ലാറ്റ്‌ഫോമുകൾ"

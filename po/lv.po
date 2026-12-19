@@ -538,14 +538,6 @@ msgstr "Aizvērt paziņojumu, ka nepieciešamas administratora tiesības."
 msgid "(None)"
 msgstr "(Nav)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Atsaukt vienreizējo atļauju"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Atsaukt"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minūtes"
@@ -1975,9 +1967,6 @@ msgstr "Piešķirt piekļuvi kontam %(target)s\nuz %(duration)s\n\n✗ Īslaicī
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Īslaicīgi atbloķējamas lietotnes paliek atļautas atlikušo laiku: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Lietotņu ierobežojumu statuss:"
-
 msgid "App Limit Status"
 msgstr "Lietotņu ierobežojumu statuss"
 
@@ -2009,8 +1998,9 @@ msgstr "Tu tiksi izrakstīts, un taimeris tiks apturēts. Viss, ko neesi saglab�
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Eksperimentāla saderība"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Šī distribūcijas versija netiek oficiāli atbalstīta. Lietotne ir pieejama testēšanai un agrīnām atsauksmēm."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Netiek oficiāli atbalstīts (testēšana/agrīnas atsauksmes)."
 
 msgid "Supported platforms"
 msgstr "Atbalstītās platformas"

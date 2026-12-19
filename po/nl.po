@@ -538,14 +538,6 @@ msgstr "Sluit de melding dat een beheerder vereist is."
 msgid "(None)"
 msgstr "(Geen)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Eenmalige toekenning intrekken"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Intrekken"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minuten"
@@ -1969,9 +1961,6 @@ msgstr "%(target)s toegang verlenen\nvoor %(duration)s\n\n✗ Geen extra tijd vo
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Geblokkeerde apps met mogelijke tijdelijke toegang blijven toegestaan voor de resterende tijd: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Status van appbeperkingen:"
-
 msgid "App Limit Status"
 msgstr "Status van appbeperkingen"
 
@@ -2003,8 +1992,9 @@ msgstr "Je wordt afgemeld en je timer wordt gepauzeerd. Alles wat je niet hebt o
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Experimentele compatibiliteit"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Deze distributieversie wordt niet officieel ondersteund. De app is beschikbaar om te testen en vroege feedback te geven."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Niet officieel ondersteund (testen/vroege feedback)."
 
 msgid "Supported platforms"
 msgstr "Ondersteunde platforms"

@@ -812,7 +812,7 @@ class ParentWindowTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('branding_asset_path("app_logo_titlebar.png")', source)
-        self.assertIn("title_logo.set_pixel_size(48)", source)
+        self.assertIn("title_logo.set_pixel_size(32)", source)
         self.assertIn('css_classes=["parent-title-brand"]', source)
         self.assertIn(".parent-title-brand image {", stylesheet)
 
@@ -935,7 +935,7 @@ class ParentWindowTests(unittest.TestCase):
     def test_main_body_is_split_into_screen_and_app_limit_tabs(self):
         source = inspect.getsource(ParentWindow._build)
 
-        account_picker = source.index("account_actions.append(self._account)")
+        account_picker = source.index("account_identity.append(self._account)")
         view_stack = source.index("pages = Adw.ViewStack")
         screen_tab = source.index(
             'screen_limits_page, "screen-limits", m.SCREEN_LIMITS, SCREEN_LIMITS_ICON'
@@ -973,17 +973,13 @@ class ParentWindowTests(unittest.TestCase):
         self.assertIn('self._time_status.add_suffix(self._time_status_value)', source)
         self.assertIn('self._time_status.add_row(self._time_calculation_panel())', source)
         self.assertEqual(source.count("maximum_size=CONTENT_MAX_WIDTH"), 4)
-        self.assertIn(".account-picker {", stylesheet)
+        self.assertIn(".account-bar {", stylesheet)
         self.assertIn('css_classes=["account-actions-separator"]', source)
         self.assertIn(".account-actions-separator {", stylesheet)
-        self.assertIn("margin: 16px 28px;", stylesheet)
-        self.assertIn(".revoke-grant-action {", stylesheet)
+        self.assertIn("margin: 10px 12px;", stylesheet)
         self.assertIn(".revoke-grant-button:hover {", stylesheet)
         self.assertIn(".revoke-grant-button:active {", stylesheet)
-        self.assertIn('gicon=revoke_gicon, pixel_size=40', source)
-        self.assertIn("width_request=270, max_width_chars=36", source)
-        self.assertIn("width_request=320", source)
-        self.assertNotIn("revoke_icon.append", source)
+        self.assertIn("label=m.REVOKE_GRANT", source)
         self.assertIn(".screen-limits-card-header {", stylesheet)
         self.assertIn(".screen-limit-switch:checked {", stylesheet)
         self.assertIn(".calculation-panel {", stylesheet)

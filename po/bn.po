@@ -538,14 +538,6 @@ msgstr "প্রশাসকের প্রয়োজন সংক্রা�
 msgid "(None)"
 msgstr "(কিছুই নয়)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "এককালীন অনুমতি প্রত্যাহার করুন"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "প্রত্যাহার করুন"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "মিনিট"
@@ -1969,9 +1961,6 @@ msgstr "%(target)s-কে প্রবেশাধিকার দিন\n%(dura
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "সাময়িকভাবে অনুমতি দেওয়া যায় এমন অবরুদ্ধ অ্যাপ বাকি %(duration)s অনুমোদিত থাকবে।"
 
-msgid "App limit status:"
-msgstr "অ্যাপ সীমার অবস্থা:"
-
 msgid "App Limit Status"
 msgstr "অ্যাপ সীমার অবস্থা"
 
@@ -2003,8 +1992,9 @@ msgstr "তুমি সাইন আউট হয়ে যাবে এবং 
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — পরীক্ষামূলক সামঞ্জস্য"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "এই ডিস্ট্রো সংস্করণটি আনুষ্ঠানিকভাবে সমর্থিত নয়। অ্যাপটি পরীক্ষা ও প্রাথমিক মতামতের জন্য উপলব্ধ।"
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "আনুষ্ঠানিকভাবে সমর্থিত নয় (পরীক্ষা/প্রাথমিক মতামত)।"
 
 msgid "Supported platforms"
 msgstr "সমর্থিত প্ল্যাটফর্ম"

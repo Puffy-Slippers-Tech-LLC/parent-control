@@ -538,14 +538,6 @@ msgstr "ปิดประกาศที่แจ้งว่าต้องใ
 msgid "(None)"
 msgstr "(ไม่มี)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "เพิกถอนสิทธิ์ครั้งเดียว"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "เพิกถอน"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "นาที"
@@ -1963,9 +1955,6 @@ msgstr "อนุญาตให้ %(target)s เข้าถึง\nเป็�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "แอปที่ปลดบล็อกชั่วคราวได้ยังคงได้รับอนุญาตตลอด %(duration)s ที่เหลือ"
 
-msgid "App limit status:"
-msgstr "สถานะการจำกัดแอป:"
-
 msgid "App Limit Status"
 msgstr "สถานะการจำกัดแอป"
 
@@ -1997,8 +1986,9 @@ msgstr "คุณจะออกจากระบบและตัวจับ
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — ความเข้ากันได้แบบทดลอง"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "รุ่นดิสโทรนี้ไม่ได้รับการรองรับอย่างเป็นทางการ แอปนี้เปิดให้ใช้เพื่อการทดสอบและให้ความคิดเห็นในช่วงแรก"
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "ไม่ได้รับการรองรับอย่างเป็นทางการ (ทดสอบ/ความคิดเห็นช่วงแรก)"
 
 msgid "Supported platforms"
 msgstr "แพลตฟอร์มที่รองรับ"

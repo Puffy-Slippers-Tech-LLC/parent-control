@@ -538,14 +538,6 @@ msgstr "Fermu la avizon pri bezonata administranto."
 msgid "(None)"
 msgstr "(Neniu)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Nuligi unufojan tempopermeson"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Nuligi"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "minutoj"
@@ -1969,9 +1961,6 @@ msgstr "Doni al %(target)s aliron\ndum %(duration)s\n\n✗ Neniu aldona tempo po
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Provizore malblokeblaj aplikaĵoj restas permesitaj dum la restanta tempo: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Stato de aplikaĵaj limigoj:"
-
 msgid "App Limit Status"
 msgstr "Stato de aplikaĵaj limigoj"
 
@@ -2003,8 +1992,9 @@ msgstr "Vi estos elsalutita kaj via tempigilo paŭzos. Ĉio, kion vi ne konservi
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Eksperimenta kongrueco"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Ĉi tiu versio de la distribuaĵo ne estas oficiale subtenata. La aplikaĵo disponeblas por testado kaj frua komentado."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Ne oficiale subtenata (testado/frua komentado)."
 
 msgid "Supported platforms"
 msgstr "Subtenataj platformoj"

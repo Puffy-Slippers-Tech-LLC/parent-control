@@ -538,14 +538,6 @@ msgstr "ਪ੍ਰਸ਼ਾਸਕ ਦੀ ਲੋੜ ਵਾਲਾ ਨੋਟਿਸ �
 msgid "(None)"
 msgstr "(ਕੋਈ ਨਹੀਂ)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "ਇੱਕ ਵਾਰ ਦੀ ਮਨਜ਼ੂਰੀ ਵਾਪਸ ਲਓ"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "ਵਾਪਸ ਲਓ"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "ਮਿੰਟ"
@@ -1969,9 +1961,6 @@ msgstr "%(target)s ਨੂੰ ਪਹੁੰਚ ਦਿਓ\n%(duration)s ਲਈ\n\n�
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "ਅਸਥਾਈ ਮਨਜ਼ੂਰੀ ਯੋਗ ਰੋਕੀਆਂ ਐਪਾਂ ਬਾਕੀ %(duration)s ਲਈ ਮਨਜ਼ੂਰ ਰਹਿਣਗੀਆਂ।"
 
-msgid "App limit status:"
-msgstr "ਐਪ ਹੱਦਾਂ ਦੀ ਸਥਿਤੀ:"
-
 msgid "App Limit Status"
 msgstr "ਐਪ ਹੱਦਾਂ ਦੀ ਸਥਿਤੀ"
 
@@ -2003,8 +1992,9 @@ msgstr "ਤੁਸੀਂ ਸਾਈਨ ਆਉਟ ਹੋ ਜਾਓਗੇ ਅਤੇ 
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — ਪ੍ਰਯੋਗਾਤਮਕ ਅਨੁਕੂਲਤਾ"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "ਇਹ ਡਿਸਟ੍ਰੋ ਵਰਜਨ ਅਧਿਕਾਰਤ ਤੌਰ 'ਤੇ ਸਮਰਥਿਤ ਨਹੀਂ ਹੈ। ਐਪ ਜਾਂਚ ਅਤੇ ਸ਼ੁਰੂਆਤੀ ਫੀਡਬੈਕ ਲਈ ਉਪਲਬਧ ਹੈ।"
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "ਅਧਿਕਾਰਤ ਤੌਰ 'ਤੇ ਸਮਰਥਿਤ ਨਹੀਂ (ਜਾਂਚ/ਸ਼ੁਰੂਆਤੀ ਫੀਡਬੈਕ)।"
 
 msgid "Supported platforms"
 msgstr "ਸਮਰਥਿਤ ਪਲੇਟਫਾਰਮ"

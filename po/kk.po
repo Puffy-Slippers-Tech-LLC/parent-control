@@ -538,14 +538,6 @@ msgstr "Әкімші қажет екені туралы хабарламаны �
 msgid "(None)"
 msgstr "(Жоқ)"
 
-#. Shared message: REVOKE_ONE_TIME_GRANT_2
-msgid "Revoke one-time grant"
-msgstr "Бір реттік рұқсатты қайтарып алу"
-
-#. Shared message: REVOKE
-msgid "Revoke"
-msgstr "Қайтарып алу"
-
 #. Shared message: MINUTES
 msgid "minutes"
 msgstr "минут"
@@ -1963,9 +1955,6 @@ msgstr "%(target)s үшін қатынауға рұқсат беру\n%(duration
 msgid "Soft-blocked apps stay allowed for the %(duration)s left."
 msgstr "Уақытша рұқсат етуге болатын бұғатталған қолданбаларға қалған уақыт бойы рұқсат етіледі: %(duration)s."
 
-msgid "App limit status:"
-msgstr "Қолданба шектеулерінің күйі:"
-
 msgid "App Limit Status"
 msgstr "Қолданба шектеулерінің күйі"
 
@@ -1997,8 +1986,9 @@ msgstr "Жүйеден шығарыласың да, таймерің кідір�
 msgid "%(platform)s — Experimental Compatibility"
 msgstr "%(platform)s — Тәжірибелік үйлесімділік"
 
-msgid "This distro version is not officially supported. The app is available for testing and early feedback."
-msgstr "Дистрибутивтің бұл нұсқасына ресми қолдау көрсетілмейді. Қолданба сынақ пен алғашқы пікір үшін қолжетімді."
+#. Translators: Parent notice text on the same line as its title. Keep it short.
+msgid "Not officially supported (testing/early feedback)."
+msgstr "Ресми қолдау көрсетілмейді (сынақ/алғашқы пікір)."
 
 msgid "Supported platforms"
 msgstr "Қолдау көрсетілетін платформалар"

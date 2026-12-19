@@ -163,13 +163,15 @@ def test_packaged_extension_has_all_local_imports(production_payload):
 def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(production_payload):
     root = production_payload
     assert not (root / 'usr/libexec/oh-no-parent-control-sddm-session').exists()
+    assert not (root / 'usr/lib/oh-no-parent-control/lifecycle/sddm-session').exists()
     assert not (root / 'etc/sddm.conf.d/90-oh-no-parent-control.conf').exists()
     assert not (root / 'etc/xdg/plasma-workspace/env').exists()
     assert not os.path.lexists(root / 'etc/xdg/kscreenlockerrc')
     manifest = json.loads((root / 'usr/share/oh-no-parent-control/package-activation.json').read_text())
     entries = {entry['path']: entry for entry in manifest['files']}
     for path, impact in {
-        'usr/lib/oh-no-parent-control/lifecycle/sddm-session': 'session-renewal',
+        'usr/libexec/oh-no-parent-control-session-gate': 'none',
+        'usr/libexec/oh-no-parent-control-kiosk-entry': 'session-renewal',
         'usr/lib/oh-no-parent-control/broker/oh_no_parent_control/sddm_gate.py': 'none',
         'usr/lib/oh-no-parent-control/lifecycle/plasma.py': 'none',
         'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py': 'none',
@@ -205,7 +207,8 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     config = configparser.ConfigParser(interpolation=None)
     config.read(root / 'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf')
     assert config['General']['DisplayServer'] == 'x11'
-    assert config['Wayland']['SessionCommand'] == '/usr/libexec/oh-no-parent-control-sddm-session'
+    assert not config.has_option('Wayland', 'SessionCommand')
+    assert 'sddm-station' not in (root / 'usr/share/pam-configs/oh-no-parent-control-sddm').read_text()
     themes = root / 'usr/share/sddm/themes'
     for name in ('breeze', 'kubuntu', 'kubuntu-light'):
         theme = themes / '.oh-no-parent-control' / name

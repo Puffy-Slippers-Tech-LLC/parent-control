@@ -6,21 +6,17 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import time
 
 from distro_pam import (CHECK_MODULE, LOGIN_CHECK, PAM, TIME_CHECK, check_autologin_tail,
                         logical_lines, reaches, run, sddm_installed, time_policy, verify_session)
-from lifecycle_migration import erase, read, write
+from lifecycle_migration import read
 import plasma
 
 
-LIFECYCLE = Path('/usr/lib/oh-no-parent-control/lifecycle')
-LAUNCHER = Path('/usr/libexec/oh-no-parent-control-sddm-session')
 CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 THEMES = Path('/usr/share/sddm/themes')
 NATIVE_SESSION = Path('/etc/sddm/wayland-session')
 SERVICE_POLICY = Path('/usr/sbin/policy-rc.d')
-FENCE = plasma.RUNTIME / 'sddm-session-ready'
 GREETER_SESSION_TEST = 'session [success=1 default=ignore] pam_succeed_if.so quiet service != sddm-greeter'
 COMMON_STACKS = {'common-auth': 'auth', 'common-account': 'account', 'common-session': 'session',
                  'common-session-noninteractive': 'session', 'common-password': 'password'}
@@ -79,10 +75,17 @@ def verify_pam():
         reaches(pam_entries('sddm', 'password'), '@include common-password')
 
         auth = pam_entries('common-auth', 'auth')
-        station = re.fullmatch(r'auth \[success=(\d+) ignore=ignore default=die\] '
-                               rf'{re.escape(CHECK_MODULE)} sddm-station', auth[0])
-        if station is None or auth[int(station[1]) + 1] != 'auth required pam_permit.so':
-            raise ValueError('SDDM station authentication is not the first common PAM check')
+        # An empty kiosk password follows native Unix authentication. Check
+        # the effective jump, including the deny it skips on native success.
+        unix = re.compile(r'auth \[success=([1-9][0-9]*) default=ignore\] pam_unix\.so nullok(?: try_first_pass)?')
+        native = [(index, int(match[1])) for index, row in enumerate(auth) if (match := unix.fullmatch(row))]
+        if len(native) != 1:
+            raise ValueError('unverified native SDDM common-auth policy')
+        index, skip = native[0]
+        target = index + skip + 1
+        if (target >= len(auth) or auth[target - 1:target + 1] !=
+                ['auth requisite pam_deny.so', 'auth required pam_permit.so']):
+            raise ValueError('unverified native SDDM common-auth success target')
         verify_account(pam_entries('common-account', 'account'))
 
         observation = f'session optional pam_exec.so quiet quiet_log type=open_session {TIME_CHECK} --observe-greeter'
@@ -176,7 +179,6 @@ def sddm_config(*, installed):
 
 
 def verify_manager_files():
-    plasma.owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755, check=True)
     plasma.owned(CONFIG, sddm_config(installed=True), check=True)
 
 
@@ -197,35 +199,21 @@ def activate():
         CONFIG.parent.mkdir(mode=0o755)
     config = sddm_config(installed=False)
     plasma.owned(CONFIG, check=True)
-    plasma.owned(LAUNCHER, mode=0o755, check=True)
     with plasma.activation('sddm', locker_sources, start_socket, start_deferred):
-        installed = read(CONFIG, optional=True)
-        plasma.owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755)
-        if not installed or installed[1] != config:
-            # If configuration or publication is interrupted, deny passwordless
-            # station auth until a retry has fenced every earlier helper.
-            write(FENCE, b'pending\n')
         plasma.owned(CONFIG, config)
-        fence = read(FENCE, private=True, optional=True)
-        if fence and fence[1] == b'pending\n':
-            write(FENCE, f'{time.clock_gettime_ns(time.CLOCK_BOOTTIME)}\n'.encode())
         verify_manager_files()
 
 
 def verify_removal():
     """Preflight every recorded file before the native package can erase it."""
-    manager_files = [(path, mode) for path, mode in ((CONFIG, 0o644), (LAUNCHER, 0o755))
-                     if os.path.lexists(plasma.receipt_for(path))]
-    for path, mode in manager_files:
-        plasma.owned(path, mode=mode, check=True)
-    return manager_files, plasma.verify_removal('sddm', locker_sources)
+    configured = os.path.lexists(plasma.receipt_for(CONFIG))
+    if configured:
+        plasma.owned(CONFIG, check=True)
+    return configured, plasma.verify_removal('sddm', locker_sources)
 
 
 def remove():
-    manager_files, files = verify_removal()
+    configured, files = verify_removal()
     plasma.remove('sddm', files)
-    for path, mode in manager_files:
-        plasma.owned(path, mode=mode)
-    # An absent fence admits helpers from this boot. Preserve the cutoff
-    # if an interrupted removal leaves the station configuration in place.
-    erase(FENCE)
+    if configured:
+        plasma.owned(CONFIG)

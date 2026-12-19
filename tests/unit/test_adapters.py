@@ -906,6 +906,7 @@ class PolkitAdapterTests(unittest.TestCase):
             SimpleNamespace(pw_uid=1001, pw_shell="/bin/bash"),
             SimpleNamespace(pw_uid=1001, pw_shell="/bin/bash"),
             SimpleNamespace(pw_uid=1003, pw_shell="/usr/sbin/nologin"),
+            SimpleNamespace(pw_uid=1004, pw_shell="/usr/libexec/oh-no-parent-control-nologin"),
             SimpleNamespace(pw_uid=1 << 32, pw_shell="/bin/bash"),
         ]
         with mock.patch("oh_no_parent_control.adapters.pwd.getpwall", return_value=entries), \
@@ -924,7 +925,8 @@ class PolkitAdapterTests(unittest.TestCase):
     def test_direct_account_lookup_preserves_shell_eligibility(self):
         accounts = AccountsService(object())
         for shell in (None, "", "/bin/false", "/usr/bin/false", "/sbin/nologin",
-                      "/usr/sbin/nologin", "/bin/bash", "/bin/sh"):
+                      "/usr/sbin/nologin", "/usr/libexec/oh-no-parent-control-nologin",
+                      "/bin/bash", "/bin/sh"):
             with self.subTest(shell=shell):
                 properties = {"Uid": GLib.Variant("t", 1003), "UserName": GLib.Variant("s", "parent"),
                               "AccountType": GLib.Variant("i", 1), "LocalAccount": GLib.Variant("b", True),

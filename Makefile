@@ -241,7 +241,7 @@ PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metad
 	data/applications/$(PLASMA_PREFERENCES)
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
-PACKAGE_SOURCE_FILES += tools/sddm_session.c packaging/ubuntu_plasma.py \
+PACKAGE_SOURCE_FILES += packaging/ubuntu_plasma.py \
 	data/pam-configs/oh-no-parent-control-sddm-greeter data/pam-configs/oh-no-parent-control-sddm \
 	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir
 PACKAGE_SOURCE_FILES += packaging/plasma.py tools/plasma_locker_auth.c tools/plasma_locker_check.py \
@@ -695,10 +695,6 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 			ln -sfn "base/$$file" "$$dir/$$file"; \
 		done; \
 	done
-	# Only the configured PAM integration publishes the live SDDM entry point.
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
-		-o "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" tools/sddm_session.c
-	chmod 0755 "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session"
 endif
 ifneq ($(PLASMA_ENABLED),)
 	install -m 0644 packaging/plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"

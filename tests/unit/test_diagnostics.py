@@ -630,6 +630,9 @@ def test_station_identity_checks_survive_export_with_only_reviewed_provenance(tm
 
     rows = [identity(stage, 'allowed reason=none') for stage in ('auth', 'account', 'session')]
     rows.extend([identity('auth', 'unavailable reason=sddm-route'),
+                 identity('account', 'unavailable reason=plasma-route'),
+                 identity('session', 'unavailable reason=unsafe-profile'),
+                 identity('auth', 'unavailable reason=plasma-route'),
                  identity('session', 'allowed reason=none', _UID='1001'),
                  identity('session', 'allowed reason=none', SYSLOG_IDENTIFIER='private'),
                  identity('account', 'allowed reason=account'),
@@ -638,9 +641,10 @@ def test_station_identity_checks_survive_export_with_only_reviewed_provenance(tm
     dependency.collect_kiosk_admission_diagnostics()
     exported, text = _admission_archive(tmp_path, caplog.records)
     assert [row['fields']['stage'] for row in exported[:-1]] == [
-        'authentication', 'account', 'session', 'authentication']
-    assert exported[-2]['fields']['reason'] == 'sddm-route'
-    assert exported[-1]['fields']['rejected_count'] == 4
+        'authentication', 'account', 'session', 'authentication', 'account', 'session']
+    assert [row['fields']['reason'] for row in exported[-4:-1]] == [
+        'sddm-route', 'plasma-route', 'unsafe-profile']
+    assert exported[-1]['fields']['rejected_count'] == 5
     assert 'private' not in text
 
 

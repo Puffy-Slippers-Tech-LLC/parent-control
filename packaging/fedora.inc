@@ -25,9 +25,6 @@ prepare_package_notice() { :; }
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
-# @station_password@
-        passwd --delete "$kiosk_user"
-
 # @desktop_configure@
 
 # @desktop_check_remove@

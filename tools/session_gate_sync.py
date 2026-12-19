@@ -1,12 +1,11 @@
 #!/usr/bin/python3 -I
-"""Keep every Wayland session outside GDM's paired desktops behind the session gate.
+"""Keep Wayland entries behind the session gate for the configured manager.
 
-GDM takes the first session file of an id along the system data directories,
-and /usr/local/share precedes /usr/share. For each id outside GDM's paired
-desktops and the Kiosk Station, this writes a marked copy to /usr/local/share
-whose Exec starts the gate. Only marked files are ever changed or removed;
-SDDM's remembered path to a removed copy is pointed back to its original. Runs
-as root from oh-no-parent-control-session-gate.service, in GDM's environment.
+The local session directory takes precedence over the vendor one. The fixed
+station entry stays intact on all managers, and GDM keeps its native GNOME
+entries. For other entries, write a marked local copy whose Exec starts the
+gate. Only marked files are changed or removed. A removed SDDM choice is
+pointed back to the vendor entry.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ import syslog
 
 sys.path.append("/usr/lib/oh-no-parent-control/broker")
 from oh_no_parent_control import sddm_gate  # noqa: E402
-from oh_no_parent_control.desktops import UNGATED_DESKTOPS  # noqa: E402
+from oh_no_parent_control.desktops import GDM, GDM_UNGATED_DESKTOPS, KIOSK_DESKTOP, default_login_manager  # noqa: E402
 
 GATE = "/usr/libexec/oh-no-parent-control-session-gate"
 MARKER = "X-Oh-No-Parent-Control-Gate=true"
@@ -90,18 +89,20 @@ def gated(text: str, *, no_display: bool = False) -> str | None:
 
 
 def desired(directories: list[Path]) -> dict[str, str]:
-    """Override text by id, for each id whose effective file is not ours."""
+    """Override text by id, derived from the effective source entry."""
     overrides = OVERRIDE_ROOT / SESSIONS
+    manager = default_login_manager()
+    ungated = GDM_UNGATED_DESKTOPS if manager.unit == GDM.unit else {KIOSK_DESKTOP}
     found: dict[str, Path] = {}
     for directory in directories:
         for path in sorted((directory / SESSIONS).glob("*.desktop")):
             identifier = path.name.removesuffix(".desktop")
-            if identifier in found or identifier in UNGATED_DESKTOPS:
+            if identifier in found or identifier in ungated:
                 continue
             if path.parent == overrides and is_marked(path):
                 continue
             found[identifier] = path
-    hidden_sessions = sddm_gate.hidden_sessions(found)
+    hidden_sessions = sddm_gate.hidden_sessions(manager, found)
     result = {}
     for identifier, path in found.items():
         # A file at or before our override directory cannot be shadowed.

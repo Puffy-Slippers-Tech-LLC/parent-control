@@ -140,7 +140,7 @@ if [ "$1" = configure ]; then
         echo 'oh-no-parent-control: configuring package-owned kiosk account' >&2
         usermod --comment "Oh No! Parent Control" \
             --home "/home/$kiosk_user" --shell /usr/sbin/nologin "$kiosk_user"
-@station_password@
+        passwd --delete "$kiosk_user"
     fi
     visibility_needed=$(/usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ visibility-needed)
     case "$visibility_needed" in

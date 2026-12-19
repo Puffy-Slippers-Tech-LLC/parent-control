@@ -42,10 +42,10 @@ identity, version or edition, and do not require an `os-release` file.
 `make install` selects the format from `INSTALL_PACKAGE`, an explicit
 `PACKAGE_FORMAT=deb|rpm`, or available package-manager commands. Native
 dependencies, account ownership and integration safety checks still apply.
-The Ubuntu DEB keeps the selected display manager. On SDDM it locks the
-reserved account's password and configures the
-[station and locker hooks](Plasma.md#kubuntu-2604-lts) while the account is
-quarantined. GDM retains its passwordless station setup. The
+Both packages keep the selected display manager and use native passwordless
+authentication for the reserved account. The installer configures the
+[station and locker hooks](Plasma.md#shared-plasma-installation) while the
+account is quarantined. The
 [Plasma OS check](Plasma.md#login-manager-and-desktop-pairing) runs only
 when admitting a limited child to Plasma.
 GNOME package dependencies have no version constraints. Child extension activation

@@ -49,13 +49,6 @@ prepare_package_notice() {
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
-# @station_password@
-        selected_manager=$(readlink /etc/systemd/system/display-manager.service || true)
-        case "${selected_manager##*/}" in
-            sddm.service) usermod --password '!' "$kiosk_user" ;;
-            *) passwd --delete "$kiosk_user" ;;
-        esac
-
 # @desktop_configure@
     # Plasma caches compiled widget code by file time alone. Packaged times
     # follow the changelog date, so a rebuild could keep the old widget.

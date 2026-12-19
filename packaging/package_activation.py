@@ -33,7 +33,7 @@ BOOT_ID_PATTERN = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 
 def activation_for(path: str) -> str:
     """Return the activation required when an installed path changes."""
-    # A greeter or locker already running can retain the old session command,
+    # A greeter or locker already running can retain the old session choice,
     # PAM stack or listening socket. Never restart the display manager in place.
     if path in {
         "usr/share/oh-no-parent-control/90-oh-no-parent-control.conf",
@@ -45,8 +45,6 @@ def activation_for(path: str) -> str:
         "usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket",
     }:
         return "reboot"
-    if path == "usr/lib/oh-no-parent-control/lifecycle/sddm-session":
-        return "session-renewal"
     # Release-based account/PAM configuration is consumed by the next public
     # login. Legacy manifest members retain their recorded impacts during the
     # old/new comparison; these rules describe only the selected new payload.

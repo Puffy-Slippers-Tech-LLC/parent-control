@@ -8,7 +8,7 @@
 | [x] | 002 | Share the rules for entering a Plasma desktop | 001 | Manager identity, fresh entry and retained-session evidence | Shared entry and return checks passed on the host, and all four packages built |
 | [x] | 003 | Check the account before spending saved time | 002 | Effective PAM ordering, renewal and cancellation | 1,002 host checks passed and all four packages built |
 | [x] | 004 | Share how the two packages set up Plasma | 002, 003 | One installer for the desktop hooks, ownership and activation | Host checks and all four builds passed. Verified both DEBs’ files and permissions. |
-| [ ] | 005 | [Open only the request station from either Plasma sign-in screen](Fedora-KDE-Tasks/005.md) | 003, 004 | Verified Wayland selection, reserved account and SDDM switch to the gate | 2–4 h |
+| [x] | 005 | Open only the request station from either Plasma sign-in screen | 003, 004 | Verified Wayland selection, reserved account and SDDM switch to the gate | Host checks and all four builds passed. Both DEBs are free of the old launcher. |
 | [ ] | 007 | [Keep the screen lock protected through Fedora updates](Fedora-KDE-Tasks/007.md) | 003, 004 | Native PAM ownership, replacement, retirement and retry | 2–4 h |
 | [ ] | 008 | [Install Plasma support with the Fedora package](Fedora-KDE-Tasks/008.md) | 005, 007 | Full RPM dependency pairs, SELinux policy and activation | 2–4 h |
 | [ ] | 009 | [Show the right sign-in advice and diagnostics](Fedora-KDE-Tasks/009.md) | 002, 008 | Parent guidance, packaged family notices and safe reporting | 1–2 h |

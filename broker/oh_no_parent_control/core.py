@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
 from .desktops import (
-    UNGATED_DESKTOPS, broker_manages_use, default_requires_child_extension, desktop_pairing,
+    GDM_UNGATED_DESKTOPS, broker_manages_use, default_requires_child_extension, desktop_pairing,
     login_manager, needs_logind_protection, paired_session,
 )
 from .display_config import read_monitors_config
@@ -5025,11 +5025,11 @@ class Broker:
                 sessions = self._sessions.for_user(caller_uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             except Exception as error:
                 raise BackendFailure("station sessions are unavailable") from error
-            managers = {login_manager(session.service) for session in self._live_graphical_sessions(sessions)
-                        if self._allowance_desktop(session, kiosk=True)}
-            if len(managers) != 1:
+            stations = tuple(session for session in self._live_graphical_sessions(sessions)
+                             if self._allowance_desktop(session, kiosk=True))
+            if len(stations) != 1:
                 return ""
-            manager, = managers
+            manager = login_manager(stations[0].service)
             plasma = manager is not None and manager.protects_logind
         try:
             if plasma:
@@ -5711,7 +5711,7 @@ class Broker:
         try:
             saved = self._accounts.get_saved_session(uid)
             changes = {name: "" for name in ("Session", "XSession")
-                       if saved[name] and saved[name] not in UNGATED_DESKTOPS}
+                       if saved[name] and saved[name] not in GDM_UNGATED_DESKTOPS}
             if saved["SessionType"] and saved["SessionType"] != "wayland":
                 changes["SessionType"] = "wayland"
             for name, value in changes.items():

@@ -1,7 +1,7 @@
 #define _GNU_SOURCE
 
-/* Session gate: the sync prefixes every Wayland session's Exec outside GDM's
- * paired desktops with this program. The limit check refuses a limited child
+/* Session gate: route the station UID to the fixed request form. For other
+ * accounts, the limit check refuses a limited child
  * under a login manager that relies on this gate, such as GDM. If the manager
  * checked the selection itself, the running OS must still admit the pairing.
  *
@@ -13,6 +13,7 @@
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <syslog.h>
@@ -24,13 +25,16 @@
 #ifndef SESSION_LIMIT_CHECK_PATH
 #define SESSION_LIMIT_CHECK_PATH "/usr/libexec/oh-no-parent-control-session-limit-check"
 #endif
+#ifndef KIOSK_ENTRY_PATH
+#define KIOSK_ENTRY_PATH "/usr/libexec/oh-no-parent-control-kiosk-entry"
+#endif
+#define KIOSK_ACCOUNT "oh-no-parent-control"
 #define GATE_IDENTITY "oh-no-parent-control-session-gate"
 
 /* 0: start; 1: limited child refused here; anything else: the check failed. */
 static int
-limit_status(void)
+limit_status(const char *account)
 {
-    struct passwd *account = getpwuid(getuid());
     char *user = NULL;
     char *environment[4] = {NULL, (char *) "PAM_SERVICE=" GATE_IDENTITY,
                             (char *) "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL};
@@ -39,7 +43,7 @@ limit_status(void)
                          (char *) "--session-gate", NULL};
     pid_t child, waited;
     int status;
-    if (account == NULL || asprintf(&user, "PAM_USER=%s", account->pw_name) < 0)
+    if (asprintf(&user, "PAM_USER=%s", account) < 0)
         return 2;
     environment[0] = user;
     child = fork();
@@ -65,14 +69,35 @@ limit_status(void)
 int
 main(int argc, char **argv)
 {
+    const uid_t uid = getuid();
     int status;
     openlog(GATE_IDENTITY, LOG_PID, LOG_AUTHPRIV);
+
+    errno = 0;
+    const struct passwd *station = getpwnam(KIOSK_ACCOUNT);
+    if (station == NULL && errno != 0)
+        goto unknown_identity;
+    if (station != NULL && station->pw_uid == uid) {
+        if (uid == 0)
+            goto unknown_identity;
+        char *const arguments[] = {KIOSK_ENTRY_PATH, NULL};
+        execv(KIOSK_ENTRY_PATH, arguments);
+        syslog(LOG_ERR, "onpc.session-gate outcome=failed reason=kiosk-exec errno=%d", errno);
+        return 127;
+    }
+
+    /* An absent station does not stop an identified ordinary account. If NSS
+     * still describes this UID as the station, the two lookups disagree. */
+    const struct passwd *account = getpwuid(uid);
+    if (account == NULL || account->pw_uid != uid || account->pw_name[0] == '\0' ||
+            strcmp(account->pw_name, KIOSK_ACCOUNT) == 0)
+        goto unknown_identity;
     if (argc < 2) {
         syslog(LOG_ERR, "onpc.session-gate outcome=refused reason=no-command");
         return 2;
     }
     /* Like the PAM side, root is never a limited account. */
-    status = getuid() == 0 ? 0 : limit_status();
+    status = uid == 0 ? 0 : limit_status(account->pw_name);
     if (status == 0) {
         closelog();
         execvp(argv[1], argv + 1);
@@ -82,5 +107,9 @@ main(int argc, char **argv)
     }
     syslog(LOG_WARNING, "onpc.session-gate outcome=refused reason=%s target=[Child user]",
            status == 1 ? "limited" : "check-error");
+    return 1;
+
+unknown_identity:
+    syslog(LOG_WARNING, "onpc.session-gate outcome=refused reason=identity-lookup");
     return 1;
 }

@@ -6,14 +6,11 @@ from __future__ import annotations
 import os
 import pwd
 import signal
-import stat
 import sys
 import syslog
 import time
 from ctypes import CDLL, c_int, c_ulong, get_errno
 from enum import IntEnum
-from os import fstat
-from pathlib import Path
 
 import gi
 
@@ -27,7 +24,7 @@ from oh_no_parent_control.desktops import (  # noqa: E402
     AUTOMATIC_SIGN_IN_SERVICES, SESSION_TYPE, LoginManager, login_manager, paired_session,
 )
 from oh_no_parent_control.greeter_return import (  # noqa: E402
-    helper_attempt, observe_greeter, verified_return, verify_fresh_start,
+    WAYLAND_SESSION_DIRS, helper_attempt, observe_greeter, verified_return, verify_fresh_start, wayland_entry,
 )
 
 
@@ -52,7 +49,6 @@ LOGIN_NAME = "org.freedesktop.login1"
 LOGIN_PATH = "/org/freedesktop/login1"
 LOGIN_SESSION_INTERFACE = "org.freedesktop.login1.Session"
 LOGIN_USER_INTERFACE = "org.freedesktop.login1.User"
-WAYLAND_SESSION_DIRS = (Path("/usr/local/share/wayland-sessions"), Path("/usr/share/wayland-sessions"))
 PR_SET_PDEATHSIG = 1
 # The PAM step that runs the helper.
 AUTHENTICATE, ACCOUNT, ENTER = "authenticate", "account", "enter"
@@ -255,32 +251,8 @@ def _wayland_command(manager: LoginManager, selection: str, command: bytes) -> b
     desktop = os.path.basename(selection).removesuffix(".desktop") if manager.entry_is_path else selection
     if desktop not in manager.desktops:
         return False
-    for directory in WAYLAND_SESSION_DIRS:
-        path = directory / f"{desktop}.desktop"
-        try:
-            for parent in reversed((directory, *directory.parents)):
-                info = parent.lstat()
-                if info.st_uid != 0 or info.st_mode & 0o022 or not stat.S_ISDIR(info.st_mode):
-                    raise ValueError("untrusted Wayland session directory")
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        except FileNotFoundError:
-            continue  # The distribution entry may have no gated copy yet.
-        with os.fdopen(fd, encoding="utf-8") as stream:
-            info = fstat(stream.fileno())
-            if info.st_uid != 0 or info.st_mode & 0o022 or not stat.S_ISREG(info.st_mode):
-                raise ValueError("untrusted Wayland session entry")
-            # The first file shadows later entries with the same ID. Compare
-            # the supplied path verbatim, without normalizing links or "..".
-            if manager.entry_is_path and selection != str(path):
-                return False
-            entry = GLib.KeyFile()
-            contents = stream.read()
-            entry.load_from_data(contents, len(contents.encode("utf-8")), GLib.KeyFileFlags.NONE)
-            keys = entry.get_keys("Desktop Entry")
-            if isinstance(keys, tuple):
-                keys, _ = keys
-            return keys.count("Exec") == 1 and os.fsencode(entry.get_string("Desktop Entry", "Exec")) == command
-    return False
+    effective = wayland_entry(manager, selection, WAYLAND_SESSION_DIRS)
+    return effective is not None and effective[1] == command
 
 
 def _plasma_outcome(manager: LoginManager, uid: int, username: str, service: str, connection,

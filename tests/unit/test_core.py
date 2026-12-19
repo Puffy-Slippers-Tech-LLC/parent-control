@@ -852,6 +852,22 @@ def test_request_station_reads_its_paired_desktop_layout_for_a_signed_out_child(
     reader.assert_called_once_with(1001, **({'plasma': True} if plasma else {}))
 
 
+def test_request_station_layout_falls_back_without_one_live_pairing(plasma_hooks):
+    sddm, _plasmalogin = plasma_hooks
+    sddm.hooks.touch()
+    station = local_session('station', 991, desktop='oh-no-parent-control', service='sddm')
+    sessions = mock.Mock()
+    reader = mock.Mock()
+    broker = Broker(make_broker()._config_loader, Authorizer(), Accounts(), sessions=sessions, monitors_reader=reader)
+    sessions.for_user.return_value = (replace(station, state='closing'),)
+    assert broker.get_child_monitors_config(991, 1001) == ''
+    sessions.for_user.return_value = (
+        station, local_session('other', 991, desktop='oh-no-parent-control', service='sddm'),
+    )
+    assert broker.get_child_monitors_config(991, 1001) == ''
+    reader.assert_not_called()
+
+
 class CoreTests(unittest.TestCase):
     def test_child_deadline_selects_native_fallback_and_live_grant(self):
         accounts = Accounts()

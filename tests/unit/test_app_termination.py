@@ -11,6 +11,7 @@ from oh_no_parent_control.app_termination import (
     AppTerminationError, RunningAppTerminator, _NativeProcess, _ProcessMatch, _native_targets,
     _snap_security_labels,
 )
+from oh_no_parent_control.core import AccessDenied, entry_effect
 from oh_no_parent_control.snap_identity import SnapApp, SnapError
 
 
@@ -621,6 +622,37 @@ class RunningAppTerminatorTests(unittest.TestCase):
         with self.assertRaises(OSError):
             os.fstat(descriptor)
 
+    def test_entry_invalidation_during_native_discovery_prevents_signaling(self):
+        uid = os.getuid()
+        denied = AccessDenied("desktop entry attempt is no longer active")
+        descriptors = []
+
+        def pin(_pid, _flags):
+            descriptor = os.open("/dev/null", os.O_RDONLY)
+            descriptors.append(descriptor)
+            return descriptor
+
+        def check_entry():
+            # Model cancellation while the process scan opens a pidfd.
+            if descriptors:
+                raise denied
+
+        with tempfile.TemporaryDirectory() as directory:
+            proc_root = Path(directory)
+            self._process(proc_root, 101, uid, "/usr/bin/game")
+            terminator = RunningAppTerminator(proc_root=proc_root)
+            terminator._pidfd_open = pin
+            terminator._pidfd_send_signal = mock.Mock()
+            with mock.patch.object(terminator, "_identity"), entry_effect(check_entry), \
+                    self.assertRaises(AccessDenied) as refused:
+                terminator.terminate(uid, ("/usr/bin/game",), ())
+
+        self.assertIs(refused.exception, denied)
+        terminator._pidfd_send_signal.assert_not_called()
+        self.assertEqual(len(descriptors), 1)
+        with self.assertRaises(OSError):
+            os.fstat(descriptors[0])
+
     def test_preflight_rejects_missing_pidfd_support_for_native_apps(self):
         identity = SimpleNamespace(pw_uid=1001, pw_gid=1001, pw_dir="/home/child")
         terminator = RunningAppTerminator()
@@ -696,6 +728,37 @@ class RunningAppTerminatorTests(unittest.TestCase):
             terminator._terminate_flatpaks(identity, ("org.example.Game",))
 
         self.assertEqual(len(subprocess_run.call_args_list), 1)
+
+    def test_entry_invalidation_during_flatpak_discovery_prevents_kill(self):
+        identity = SimpleNamespace(pw_uid=1001, pw_gid=1101, pw_dir="/home/child")
+        denied = AccessDenied("desktop entry attempt is no longer active")
+        listed = False
+
+        def run(command, **kwargs):
+            nonlocal listed
+            self.assertEqual(command[1], "ps")
+            kwargs["stdout"].write(b"111 org.example.Game x86_64 stable\n")
+            listed = True
+            return SimpleNamespace(returncode=0)
+
+        def check_entry():
+            if listed:
+                raise denied
+
+        with tempfile.TemporaryDirectory() as runtime_directory, mock.patch(
+                "oh_no_parent_control.app_termination.subprocess.run", side_effect=run,
+        ) as subprocess_run:
+            runtime_root = Path(runtime_directory)
+            (runtime_root / "1001" / ".flatpak").mkdir(parents=True)
+            flatpak = runtime_root / "flatpak"
+            flatpak.touch(mode=0o700)
+            terminator = RunningAppTerminator(runtime_root=runtime_root, flatpak=str(flatpak))
+            with mock.patch.object(terminator, "_identity", return_value=identity), entry_effect(check_entry), \
+                    self.assertRaises(AccessDenied) as refused:
+                terminator.terminate(1001, ("org.example.Game",), ())
+
+        self.assertIs(refused.exception, denied)
+        subprocess_run.assert_called_once()
 
 
 if __name__ == "__main__":

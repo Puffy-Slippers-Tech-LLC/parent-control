@@ -102,15 +102,31 @@ def short_runtime():
 
 
 @pytest.fixture
-def sddm_hooks(tmp_path, monkeypatch):
-    """A supported OS and a private hook path that starts absent."""
+def plasma_hooks(tmp_path, monkeypatch):
+    """Keep both Plasma managers independent of hooks installed on the host."""
     from dataclasses import replace
     from oh_no_parent_control import desktops
 
-    hook = tmp_path / 'sddm-hooks'
-    monkeypatch.setattr(desktops, 'LOGIN_MANAGERS', (desktops.GDM, replace(desktops.SDDM, hooks=hook)))
+    sddm = replace(desktops.SDDM, hooks=tmp_path / 'sddm-hooks')
+    plasmalogin = replace(desktops.PLASMA_LOGIN, hooks=tmp_path / 'plasmalogin-hooks')
+    monkeypatch.setattr(desktops, 'LOGIN_MANAGERS', (desktops.GDM, sddm, plasmalogin))
+    return sddm, plasmalogin
+
+
+@pytest.fixture
+def sddm_hooks(plasma_hooks, monkeypatch):
+    from oh_no_parent_control import desktops
+
     monkeypatch.setattr(desktops, '_read_os_release', lambda: "ID=ubuntu\n")
-    return hook
+    return plasma_hooks[0].hooks
+
+
+@pytest.fixture
+def plasmalogin_hooks(plasma_hooks, monkeypatch):
+    from oh_no_parent_control import desktops
+
+    monkeypatch.setattr(desktops, '_read_os_release', lambda: "ID=fedora\n")
+    return plasma_hooks[1].hooks
 
 
 @pytest.fixture

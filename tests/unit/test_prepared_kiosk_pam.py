@@ -182,7 +182,7 @@ def test_ownership_conflict_rejects_entry_and_restoration_allows_retry(routing, 
 @pytest.fixture
 def sddm_route(routing, monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(ROOT / 'broker'))
-    from oh_no_parent_control import sddm_return
+    from oh_no_parent_control import greeter_return
 
     helper, _state = routing
     main = tmp_path / 'etc/sddm.conf'
@@ -198,9 +198,9 @@ def sddm_route(routing, monkeypatch, tmp_path):
     (process / 'cmdline').write_bytes(b'\0'.join((b'sddm-helper', b'--socket', b'/private', b'--id', b'1',
                                                 b'--user', helper.KIOSK_USER.encode(), b'--start',
                                                 b'startplasma-wayland', b'')))
-    monkeypatch.setattr(sddm_return, '_helper_origin', lambda: (process, 50, 250))
-    monkeypatch.setattr(sddm_return, 'STATION_FENCE', process / 'sddm-session-ready')
-    monkeypatch.setattr(sddm_return, 'STATION_OWNER', os.getuid())
+    monkeypatch.setattr(greeter_return, '_helper_origin', lambda _manager: (process, 50, 250))
+    monkeypatch.setattr(greeter_return, 'STATION_FENCE', process / 'sddm-session-ready')
+    monkeypatch.setattr(greeter_return, 'STATION_OWNER', os.getuid())
     monkeypatch.setenv('PAM_SERVICE', 'sddm')
     monkeypatch.setenv('ONPC_PAM_UID', '12345')
     # Match installed permissions even on hosts with a group-writable umask.
@@ -220,20 +220,20 @@ def sddm_route(routing, monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('broker_status', ['name-has-no-owner', 'reboot-required'])
 def test_sddm_station_can_open_with_an_unavailable_management_broker(sddm_route, monkeypatch, broker_status):
-    from oh_no_parent_control import sddm_return
+    from oh_no_parent_control import greeter_return
 
     helper, _dropin, _main = sddm_route
     calls = []
 
     def unavailable(*arguments):
         calls.append(arguments)
-        raise sddm_return.GLib.Error(broker_status)
+        raise greeter_return.GLib.Error(broker_status)
 
     def connect(*arguments):
         calls.append(arguments)
         return SimpleNamespace(call_sync=unavailable)
 
-    monkeypatch.setattr(sddm_return.Gio, 'bus_get_sync', connect)
+    monkeypatch.setattr(greeter_return.Gio, 'bus_get_sync', connect)
     for stage in ('auth', 'account', 'session'):
         assert helper.main([f'--kiosk-{stage}']) == 0
     assert calls == []

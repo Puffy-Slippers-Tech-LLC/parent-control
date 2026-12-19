@@ -14,6 +14,7 @@ from unittest import mock
 from oh_no_parent_control.catalog import suggested_patterns
 from oh_no_parent_control import execution_refusal_probe as refusal
 from oh_no_parent_control import snap_policy
+from oh_no_parent_control.core import AccessDenied, entry_effect
 from oh_no_parent_control.snap_identity import SnapApp, SnapError
 from oh_no_parent_control.execution_policy import (
     ExecutionPolicyError, FapolicydPolicy, originally_permissive_policy,
@@ -942,6 +943,35 @@ class SnapPolicyTests(unittest.TestCase):
                 self.policy.sync(1004, (self.firefox,), (self.firefox,), expected_username="child")
         self.invoke.assert_not_called()
         self.assertFalse(self.policy.owns(1004))
+
+    def test_greeter_invalidation_during_staging_preserves_the_previous_policy(self):
+        targets = (self.firefox,)
+        self.policy.sync(1004, targets, targets)
+        marker = self.policy._path(1004)
+        previous = marker.stat()
+        pending = self.directory / "pending"
+        self.invoke.reset_mock()
+        active = True
+
+        def lookup(_uid):
+            nonlocal active
+            if pending.exists():  # The last account read follows request staging.
+                active = False
+            return self.account.return_value
+
+        def check_entry():
+            if not active:
+                raise AccessDenied("greeter evidence is no longer current")
+
+        self.account.side_effect = lookup
+        with (entry_effect(check_entry),
+              self.assertRaisesRegex(AccessDenied, "greeter evidence is no longer current")):
+            self.policy.sync(1004, targets, (), int(time.time()) + 60)
+        self.invoke.assert_not_called()
+        self.assertEqual(list(self.directory.iterdir()), [marker])
+        self.assertTrue(os.path.samestat(previous, marker.stat()))
+        self.assertEqual(stat.S_IMODE(marker.stat().st_mode), 0o400)
+        self.assertEqual(marker.read_bytes(), b"")
 
     def test_unacknowledged_or_changed_policy_cannot_reuse_a_refusal(self):
         targets = (self.firefox,)

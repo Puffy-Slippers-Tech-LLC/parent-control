@@ -21,6 +21,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import IO, Callable, Iterable, Literal, Protocol
@@ -203,6 +204,38 @@ class _EntryReceiptPending(RecoveryPending):
     """A verified entry publication is waiting for durable receipt storage."""
 
 
+class _EntryEffectUnavailable(BackendFailure):
+    """Entry evidence could not be revalidated before an effect."""
+
+
+_ENTRY_EFFECT_CHECK: ContextVar[Callable[[], None] | None] = ContextVar("entry_effect_check", default=None)
+
+
+@contextmanager
+def entry_effect(check: Callable[[], None] | None):
+    """Bind the current entry check only while dispatching one effect."""
+    token = _ENTRY_EFFECT_CHECK.set(check)
+    try:
+        yield
+    finally:
+        _ENTRY_EFFECT_CHECK.reset(token)
+
+
+def check_entry_effect() -> None:
+    """Revalidate the entry just before an adapter applies the effect."""
+    _check_entry_effect(_ENTRY_EFFECT_CHECK.get())
+
+
+def _check_entry_effect(check: Callable[[], None] | None) -> None:
+    if check is not None:
+        try:
+            check()
+        except (AccessDenied, Stale, RecoveryPending, RollbackFailure):
+            raise
+        except Exception as error:
+            raise _EntryEffectUnavailable("desktop entry could not be revalidated") from error
+
+
 def emit_backend_failure(error: BrokerError, *, original=None) -> None:
     if (isinstance(error, RollbackFailure) or
             (isinstance(error, BackendFailure) and not error.expected)):
@@ -213,7 +246,7 @@ def emit_backend_failure(error: BrokerError, *, original=None) -> None:
 def _entry_app_operation(message):
     try:
         yield
-    except (AccessDenied, Stale, RecoveryPending, RollbackFailure, _EntryAppFailure):
+    except (AccessDenied, Stale, RecoveryPending, RollbackFailure, _EntryAppFailure, _EntryEffectUnavailable):
         raise
     except Exception as error:
         raise _EntryAppFailure(message) from error
@@ -721,7 +754,7 @@ class Broker:
         return ((deadline is not None and self._monotonic() >= deadline) or
                 (wall_deadline is not None and self._now().timestamp() >= wall_deadline))
 
-    def _write_extension(self, uid, value, *, deadline=None, wall_deadline=None, readback=None):
+    def _write_extension(self, uid, value, *, deadline=None, wall_deadline=None, readback=None, check_attempt=None):
         if self._extension_window_elapsed(deadline, wall_deadline):
             raise TimeoutError("extension write window elapsed")
         self._grant_diagnostics.write_started(uid)
@@ -729,7 +762,8 @@ class Broker:
         wall_bound = {} if wall_deadline is None else {"wall_deadline": wall_deadline}
         stage = "extension-write"
         try:
-            self._accounts.set_extension(uid, value, **bounds, **wall_bound)
+            with entry_effect(check_attempt):
+                self._accounts.set_extension(uid, value, **bounds, **wall_bound)
             if self._extension_window_elapsed(deadline, wall_deadline):
                 raise TimeoutError("extension write window elapsed")
             stage = "extension-readback"
@@ -992,7 +1026,8 @@ class Broker:
                                              operation_ids=references)
 
     def _requires_child_extension(self, uid: int) -> bool:
-        if needs_logind_protection() and self._sessions is not None:
+        default = default_requires_child_extension()
+        if self._sessions is not None and (not default or needs_logind_protection()):
             try:
                 sessions = self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             except Exception:
@@ -1003,7 +1038,7 @@ class Broker:
                 pairings = [pairing for session in sessions if (pairing := _live_desktop_pairing(session)) is not None]
                 if pairings:
                     return any(pairing.requires_child_extension for pairing in pairings)
-        return default_requires_child_extension()
+        return default
 
     def plasma_panel_targets(self) -> tuple[tuple[SessionState, UserAccount, bool], ...] | None:
         """Read the saved choice for each eligible account with a paired Plasma session."""
@@ -1366,16 +1401,18 @@ class Broker:
         try:
             with self._accounts.bind_grant_mutations(target.uid, target.username):
                 check_account()
-                if pass_record is not None:
+                if check_handoff is not None:
                     check_handoff()
                 LOG.info("core.004", blocked_target_count=len(desired_filter[1]))
-                failure = self._restore_entry_filter(target.uid, desired_filter)
+                failure = self._restore_entry_filter(target.uid, desired_filter, check_attempt=check_handoff)
                 expected_filter = None if failure is not None else desired_filter
                 snap_failure = None
                 try:
                     if allow_soft:
                         self._check_entry_snap_policy(target, preferences, check_handoff)
                     else:
+                        if check_handoff is not None and self._has_snap_policy:
+                            check_handoff()
                         snap_failure = self._restore_strict_snap(target.uid, preferences)
                 except _EntryAppFailure as error:
                     snap_failure = error
@@ -1391,7 +1428,7 @@ class Broker:
                         self._preflight_blocked_apps(target.uid, close_targets, termination_patterns)
                     check_entry(expected_filter, check_attempt=check_handoff)
                     termination_started = True
-                    with _entry_app_operation("blocked applications could not be stopped"):
+                    with (_entry_app_operation("blocked applications could not be stopped"), entry_effect(check_handoff)):
                         terminated = self._stop_blocked_apps(target.uid, close_targets, termination_patterns)
                     LOG.info("core.005", count=terminated)
                 check_entry(expected_filter)
@@ -1485,6 +1522,9 @@ class Broker:
             if record is not None:
                 self._discard_replaced_entry_retry(record, current)
             raise Stale("the live grant changed during session entry")
+        # The native timer read can finish after the entry attempt became invalid.
+        if check_attempt is not None:
+            check_attempt()
 
     def _check_entry_app_policy(self, uid: int, preferences: dict,
                                 desired_filter: tuple[bool, tuple[str, ...]] | None) -> None:
@@ -1495,10 +1535,10 @@ class Broker:
                 if self._accounts.get_filter(uid) != desired_filter:
                     raise Stale("application policy changed during session entry")
 
-    def _restore_entry_filter(self, uid, desired_filter, *, expected=None) -> _EntryAppFailure | None:
+    def _restore_entry_filter(self, uid, desired_filter, *, expected=None, check_attempt=None) -> _EntryAppFailure | None:
         try:
             with _entry_app_operation("session application policy could not be restored"):
-                if not self._set_verified_filter(uid, desired_filter, expected=expected):
+                if not self._set_verified_filter(uid, desired_filter, expected=expected, check_attempt=check_attempt):
                     raise Stale("application policy changed during session entry")
         except _EntryAppFailure as error:
             return error
@@ -2020,30 +2060,51 @@ class Broker:
                 mode = running_mode(record, live, sum(live) - now)
                 soft_end = min(sum(live), self._soft_app_end(record, live, mode))
 
-        def verify():
+        def verify(check):
             self._check_grant_account(self._load_config(), target)
-            if check_attempt is not None:
-                check_attempt()
+            _check_entry_effect(check)
             if self._grant_is_fenced(record) or self._grant_store.load_record(uid) != record:
                 raise Stale("grant record changed while applying application policy")
             self._verify_snap_grant(uid, preferences, desired_filter, live)
 
-        self._sync_snap_policy(uid, preferences, soft_end=soft_end, verify=verify, required=required)
+        self._sync_snap_policy(uid, preferences, soft_end=soft_end, verify=verify, required=required,
+                               check_attempt=check_attempt)
 
-    def _sync_snap_policy(self, uid, preferences, *, soft_end=0, verify=None, required=True) -> None:
+    def _sync_snap_policy(self, uid, preferences, *, soft_end=0, verify=None, required=True, check_attempt=None) -> None:
         if not self._has_snap_policy:
             return
         strict = tuple(target for target in blocked_targets(preferences, False) if is_snap_target(target))
         if not self._recovering_startup and soft_end > self._now().timestamp():
             active = tuple(target for target in blocked_targets(preferences, True) if is_snap_target(target))
             if active != strict:
+                refused_before_dispatch = False
+
+                def check_before_dispatch():
+                    nonlocal refused_before_dispatch
+                    try:
+                        check_attempt()
+                    except Exception:
+                        refused_before_dispatch = True
+                        raise
+
+                guard = check_before_dispatch if check_attempt is not None else None
                 try:
-                    verify()
-                    self._accounts.sync_snap_policy(uid, strict, active, soft_end, required=required)
-                    verify()
-                except Exception:
-                    # A replacement during the update withdraws the permission we just staged.
-                    self._accounts.sync_snap_policy(uid, strict, strict, 0, required=False)
+                    verify(guard)
+                    _check_entry_effect(guard)
+                    with entry_effect(guard):
+                        self._accounts.sync_snap_policy(uid, strict, active, soft_end, required=required)
+                    verify(check_attempt)
+                    _check_entry_effect(check_attempt)
+                except Exception as error:
+                    if refused_before_dispatch:
+                        raise  # This attempt has published no permission to withdraw.
+                    # A change in policy or a possible publication requires strict recovery.
+                    try:
+                        self._accounts.sync_snap_policy(uid, strict, strict, 0, required=False)
+                    except Exception as restore_error:
+                        if check_attempt is None or not isinstance(error, (AccessDenied, Stale, _EntryEffectUnavailable)):
+                            raise
+                        record_exception(restore_error)
                     raise
                 return
         self._accounts.sync_snap_policy(uid, strict, strict, 0, required=required)
@@ -3368,12 +3429,28 @@ class Broker:
                 protects_logind = manager.protects_logind
             if locked_peer_pid is not None and not protects_logind:
                 raise AccessDenied("the desktop pairing does not support the native locker")
+            sessions = self._sessions
+            if protects_logind:
+                try:
+                    sessions = sessions.pin(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                except Exception as error:
+                    raise BackendFailure("desktop session manager could not be verified") from error
 
             def check_handoff():
                 if locked_peer_pid is not None:
-                    self._check_locked_entry(target_uid, service, session_id, started_monotonic, locked_peer_pid)
-                elif session_id:
-                    self._check_retained_entry(target_uid, service, session_id, started_monotonic)
+                    self._check_locked_entry(sessions, target_uid, service, session_id,
+                                             started_monotonic, locked_peer_pid)
+                elif session_id or protects_logind:
+                    self._check_greeter_entry(sessions, target_uid, service, session_id, started_monotonic)
+                if protects_logind:
+                    try:
+                        sessions.verify_owner(timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+                    except SessionOwnerChanged as error:
+                        raise AccessDenied("desktop session manager changed before entry") from error
+                    except Exception as error:
+                        raise BackendFailure("desktop session manager could not be verified") from error
+                    if not manager.active:
+                        raise AccessDenied("the sign-in service no longer has its desktop hooks")
                 if check_attempt is not None:
                     check_attempt()
 
@@ -3473,14 +3550,20 @@ class Broker:
         finally:
             self._release_request_lock()
 
-    def _check_retained_entry(self, uid: int, service: str, session_id: str, started_monotonic: int) -> None:
+    @staticmethod
+    def _check_greeter_entry(sessions: Sessions, uid: int, service: str, session_id: str,
+                             started_monotonic: int) -> None:
         try:
-            sessions = self._sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            live = sessions.for_user(uid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
-            raise BackendFailure("retained session could not be verified") from error
-        # A closing session has signed out. SDDM never returns to it.
-        candidates = tuple(session for session in sessions
+            raise BackendFailure("desktop sessions could not be verified") from error
+        # Plasma managers cannot return to a closing session.
+        candidates = tuple(session for session in live
                            if session.service == service and session.state != "closing")
+        if not session_id:
+            if candidates:
+                raise AccessDenied("a competing session appeared before desktop entry")
+            return
         if len(candidates) != 1:
             raise AccessDenied("retained session changed before desktop entry")
         session, = candidates
@@ -3489,10 +3572,11 @@ class Broker:
                 or not paired_session(service, session.desktop, session.kind)):
             raise AccessDenied("retained session changed before desktop entry")
 
-    def _check_locked_entry(self, uid: int, service: str, session_id: str, started_monotonic: int,
-                            peer_pid: int) -> None:
+    @staticmethod
+    def _check_locked_entry(sessions: Sessions, uid: int, service: str, session_id: str,
+                            started_monotonic: int, peer_pid: int) -> None:
         try:
-            session = self._sessions.locker_session(uid, peer_pid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
+            session = sessions.locker_session(uid, peer_pid, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
             raise BackendFailure("locked session could not be verified") from error
         if (not session.active or not session.locked or session.remote or session.state != "active"
@@ -3606,6 +3690,8 @@ class Broker:
                     raise error from recovery_error
                 raise
             if not committed:
+                if check_handoff is not None and isinstance(error, (AccessDenied, _EntryEffectUnavailable)):
+                    raise
                 failure = attempt.entry_restore_failure
                 if failure is not None:
                     failure.retry = (resolved, intent.source)
@@ -4932,8 +5018,7 @@ class Broker:
         """Return the selected child's saved desktop monitor layout for the kiosk."""
         target_uid = self._kiosk_language_target(caller_uid, target_uid)
         plasma = False
-        plasma_manager = login_manager("sddm")
-        if plasma_manager is not None and self._sessions is not None:
+        if needs_logind_protection() and self._sessions is not None:
             # The station's sign-in manager identifies the paired desktop even
             # when the child is signed out. Only read that desktop's file.
             try:
@@ -4944,7 +5029,8 @@ class Broker:
                         if self._allowance_desktop(session, kiosk=True)}
             if len(managers) != 1:
                 return ""
-            plasma = plasma_manager in managers
+            manager, = managers
+            plasma = manager is not None and manager.protects_logind
         try:
             if plasma:
                 return self._monitors_reader(target_uid, plasma=True)
@@ -6298,12 +6384,13 @@ class Broker:
         return terminated
 
     def _set_verified_filter(self, uid: int, desired_filter: tuple[bool, tuple[str, ...]], *,
-                              expected: tuple[bool, tuple[str, ...]] | None = None) -> bool:
+                              expected: tuple[bool, tuple[str, ...]] | None = None, check_attempt=None) -> bool:
         # The adapter reconciles execution rules after setting the account
         # property. Even a matching property needs a retry after a failure.
         guard = {"expected": expected} if expected is not None else {}
-        if self._accounts.set_filter(uid, desired_filter, **guard) is False:
-            return False
+        with entry_effect(check_attempt):
+            if self._accounts.set_filter(uid, desired_filter, **guard) is False:
+                return False
         if self._accounts.get_filter(uid) != desired_filter:
             raise BackendFailure("app-filter verification failed")
         return True
@@ -6336,7 +6423,7 @@ class Broker:
         if check_entry is None:
             terminated = self._stop_blocked_apps(uid, targets, patterns)
         else:
-            with _entry_app_operation("blocked applications could not be stopped"):
+            with (_entry_app_operation("blocked applications could not be stopped"), entry_effect(redeem.check_handoff)):
                 terminated = self._stop_blocked_apps(uid, targets, patterns)
         if redeem is not None:
             redeem.termination_may_have_changed_processes = prior_termination or terminated > 0
@@ -6723,6 +6810,16 @@ class Broker:
                     raise
             previous_uncertainty = attempt.publication_uncertain
             attempt.publication_uncertain = True
+            publication_refused = False
+
+            def check_publication():
+                nonlocal publication_refused
+                try:
+                    attempt.check_handoff()
+                except Exception:
+                    publication_refused = True
+                    raise
+
             publication_deadline = None if previous_uncertainty else sum(intent.destination)
             if entry_deadline is not None:
                 publication_deadline = min(entry_deadline, sum(intent.destination))
@@ -6738,7 +6835,8 @@ class Broker:
                     **expected,
                 ):
                     self._write_extension(attempt.record.uid, intent.destination,
-                                          readback=lambda: self._read_redeem_live(attempt))
+                                          readback=lambda: self._read_redeem_live(attempt),
+                                          check_attempt=check_publication if attempt.check_handoff is not None else None)
             except GrantAccountChanged:
                 self._reject_invalid_grant(attempt.record)
             except (_GrantAccountInvalidated, RecoveryPending):
@@ -6751,6 +6849,11 @@ class Broker:
                         raise _EntryDailyExhausted("the daily allowance ended during session entry") from error
                 raise
             except Exception as error:
+                if publication_refused:
+                    if not previous_uncertainty:
+                        attempt.publication_uncertain = False
+                        self._record_definite_nonpublication(attempt)
+                    raise
                 # A dispatched write can land even when Set or read-back fails.
                 # Preserve the destination if observed and finish the other effects.
                 if self._read_redeem_live(attempt) != intent.destination:
@@ -7266,15 +7369,19 @@ class Broker:
         self._require_redeem_live(attempt, intent.destination)
         preferences = self._redeem_preferences(record)
         desired_filter, patterns = self._approval_app_policy(record.uid, preferences, False, entry=True)
+        attempt.check_handoff()
         snap_failure = self._restore_strict_snap(record.uid, preferences)
         failure = None
         try:
             with _entry_app_operation("session application policy could not be restored"):
                 expected = self._entry_policy_for_recovery(attempt, preferences, desired_filter)
-                if expected is not None and not self._set_verified_filter(record.uid, desired_filter, expected=expected):
-                    raise Stale("application policy changed during session entry")
         except _EntryAppFailure as error:
             failure = error
+        else:
+            if expected is not None:
+                attempt.check_handoff()
+                failure = self._restore_entry_filter(record.uid, desired_filter, expected=expected,
+                                                     check_attempt=attempt.check_handoff)
 
         def check_entry():
             expected_filter = desired_filter if failure is None else None
@@ -7405,13 +7512,14 @@ class Broker:
         if self._read_redeem_live(attempt) != intent.destination:
             raise BackendFailure("the live grant changed before redemption committed")
         if applied_filter is not None and intent.soft_app_end and self._has_snap_policy:
-            def verify():
+            def verify(_check):
                 self._require_redeem_live(attempt, intent.destination)
                 self._verify_snap_grant(attempt.record.uid, preferences, applied_filter, intent.destination)
 
             try:
                 with _entry_app_operation("session application policy could not be restored"):
-                    self._sync_snap_policy(attempt.record.uid, preferences, soft_end=intent.soft_app_end, verify=verify)
+                    self._sync_snap_policy(attempt.record.uid, preferences, soft_end=intent.soft_app_end, verify=verify,
+                                           check_attempt=attempt.check_handoff)
             except Exception:
                 if intent.approved_request:
                     self._write_redeem_intent(attempt, replace(attempt.intent, restore_source=True))
@@ -7575,12 +7683,17 @@ class Broker:
             LOG.info("core.035", request=correlation_id)
             snap_failure = None
             if gated_entry:
+                if redeem.check_handoff is not None:
+                    redeem.check_handoff()
                 snap_failure = self._restore_strict_snap(target_uid, preferences)
                 if entry_filter_failure is None:
+                    if redeem.check_handoff is not None and self._has_snap_policy:
+                        redeem.check_handoff()
                     if redeem.intent.awaiting_handoff:
                         try:
                             entry_filter_failure = self._restore_entry_filter(
                                 target_uid, desired_filter, expected=redeem.intent.original_filter,
+                                check_attempt=redeem.check_handoff,
                             )
                         except Stale:
                             # The guarded write was refused before dispatch.
@@ -7640,7 +7753,7 @@ class Broker:
                 if activate_child_extension:
                     self._extensions.set_enabled(target_uid, True, recover_global_switch=True)
                 if soft_app_end and self._has_snap_policy:
-                    def verify():
+                    def verify(_check):
                         check_account()
                         self._verify_snap_grant(target_uid, preferences, desired_filter, extension)
 

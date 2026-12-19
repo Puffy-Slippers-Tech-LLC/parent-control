@@ -11,12 +11,11 @@ verify a sign-in. The distribution determines how to install the hooks.
 | [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | [Qualified](#kubuntu-qualification-result) on x86_64; not yet marked officially supported |
 | [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | Proposed |
 
-Today the [Fedora Workstation RPM](../Fedora-Packaging.md) supports GDM
-and GNOME. The common account check treats `plasmalogin` as unpaired.
-The proposal extends the working Kubuntu integration to Fedora. Since
-neither Plasma target has shipped, both can use the same new interfaces
-from their first release. Released GNOME installations retain their
-upgrade and removal paths.
+The [Fedora Workstation RPM](../Fedora-Packaging.md) supports GDM
+and GNOME. The shared entry checks recognize both Plasma managers.
+The RPM does not yet install the Plasma Login Manager hook, so limited
+children still cannot enter through it. Released GNOME installations
+retain their upgrade and removal paths.
 
 [Pairing](#login-manager-and-desktop-pairing) · [Sign-in and return](#admission-and-retained-sessions) · [Unlock](#direct-plasma-unlock) · [Usage and expiry](#usage-expiry-and-recovery) · [Station](#request-station-and-child-panel) · [Panel](#child-panel-and-request-form) · [Installation](#distribution-integration) · [Previews](#development-previews)
 
@@ -54,7 +53,7 @@ binds the calling service, helper, account check and PAM message to this
 attempt. Its helper supplies desktop policy. Only a manager with its own
 installed hooks can admit a limited child.
 
-| Rule | GDM | SDDM | Plasma Login Manager (proposed) |
+| Rule | GDM | SDDM | Plasma Login Manager |
 | --- | --- | --- | --- |
 | Normal PAM service | `gdm-*` except the two services below | `sddm` | `plasmalogin` |
 | Greeter service | `gdm-launch-environment` | `sddm-greeter` | `plasmalogin-greeter` |
@@ -86,15 +85,17 @@ remains locked even with valid credentials and time. Enforcement continues
 on running desktops. GDM, unrestricted accounts and the station remain
 outside this OS restriction.
 
-**Proposed Fedora pairing.** Resolve the configured manager for offline
-setup, gate sync and Parent guidance even when its hooks are missing.
-Today the default lookup falls back to GDM without the SDDM hook.
-Share Plasma's usage, expiry, cap cleanup, locker and panel settings
-between the two rows. Bind SDDM to
-`sddm.service`, greeter account `sddm` and
-`/usr/lib/<multiarch>/sddm/sddm-helper`. Bind Plasma Login Manager to
-`plasmalogin.service`, account `plasmalogin` and
-`/usr/libexec/plasmalogin-helper`. A Fedora upgrade retaining SDDM has
+Offline setup and gate sync can identify the configured manager even
+when its hooks are missing. This setting never authorizes a live session.
+The two Plasma rows share usage, expiry, cap cleanup, locker and panel
+behavior. SDDM uses `sddm.service`, greeter account `sddm` and
+`/usr/lib/<multiarch>/sddm/sddm-helper`. Its installed hook is still the
+[SDDM session launcher](../../tools/sddm_session.c). Plasma Login Manager
+uses `plasmalogin.service`, account `plasmalogin` and
+`/usr/libexec/plasmalogin-helper`. It requires its own
+[environment hook](#shared-plasma-installation) in
+`/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-plasmalogin.sh`.
+A Fedora upgrade retaining SDDM has
 neither an eligible Plasma pairing nor an SDDM station route. Preserve
 the owner's default manager.
 
@@ -147,9 +148,10 @@ the owner's default manager.
 
 After native authentication and the required account checks succeed, the
 privileged hook binds the authenticated UID to the selected entry or retained
-session. SDDM passes the verified service to the broker's root-only
-`EnterDesktopForService` method. A return also carries the session ID and
-monotonic start time. GDM uses `EnterDesktop(uid)`. The hook
+session. Both Plasma managers pass the verified service to the broker's root-only
+`EnterDesktopForService` method along with the helper's start time since
+boot. A return also carries the session ID and monotonic session start
+time. GDM uses `EnterDesktop(uid)`. The hook
 owns the session binding and holds input. The broker owns the usable-time
 decision, saved-time activation and app-policy reconciliation. Recheck the
 session identity, protection, deadline and usable time before releasing
@@ -159,8 +161,8 @@ session or time check. Explain confirmed exhaustion where the greeter or
 locker can show it. Administrators, children without limits and the station
 keep their own admission rules. [Broker transactions](Broker.md#authorization-and-grant-transactions) · [Session-entry reconciliation](Applications.md#session-entry-reconciliation) · [Screen-time requirements](../Specification.md#screen-time-setup-and-enforcement)
 
-The proposed [shared greeter checks](#shared-greeter-checks) extend
-SDDM's decision sequence to Plasma Login Manager. A greeter can reactivate
+The [shared greeter checks](#shared-greeter-checks) follow the same
+sequence for both Plasma managers. A greeter can reactivate
 an online session of its own service as soon as authentication and account
 checks succeed. A session created through autologin can therefore be left
 locked while a second desktop opens. This is why limited children must
@@ -170,7 +172,7 @@ sign in manually.
 | --- | --- | --- |
 | Authentication | Verify helper, parent, arguments and user. Recover interrupted grants and read time only. | Same checks. Neither path starts saved time or closes apps at a password prompt. |
 | After native account validation | Require a launch command and proof there was no return target. Check time and bind the account name and UID on this PAM handle. Replace that proof on every account check. | Require no launch command and the same unique eligible local session before and after selection. Call `EnterDesktopForService` with service, UID, session ID and monotonic start before success reaches the daemon. |
-| Before `pam_systemd` opens a user session | Recheck identity, Wayland, effective entry, command and absence of a competing session. Call the same broker method with empty session ID and zero start. | No session hook runs. A stale command plus a candidate must already have been refused without spending saved time. |
+| Before `pam_systemd` opens a user session | Recheck the account and service on this handle, the Wayland entry and its full command. Verify the fresh selection again. Call the same broker method with empty session ID and zero start. | No session hook runs. A stale command plus a candidate must already have been refused without spending saved time. |
 
 [Direct unlock](#direct-plasma-unlock) belongs to KScreenLocker on both
 distributions. Credentials stay with PAM and the locker. The child's UID
@@ -182,7 +184,7 @@ alone cannot attest authentication.
 
 SDDM keeps the chosen session ID in the daemon. The optional root
 `sddm-greeter` session hook runs the session-limit helper with
-`--observe-sddm-greeter` after logind registers the greeter and before it
+`--observe-greeter` after logind registers the greeter and before it
 starts. On the first greeter after boot, the broker may not yet be running.
 The hook requests activation over D-Bus and waits up to 25 seconds for the
 reply. The broker snapshots the sessions from every seat, including inactive
@@ -221,7 +223,7 @@ account check binds its fresh-session proof to the account name and numeric
 UID for the session check on the same PAM handle. A limited child needs a
 new greeter observation if the earlier observation has been invalidated.
 Ordinary accounts and the station keep their own sign-in routes.
-[Sign-in evidence](../../broker/oh_no_parent_control/sddm_return.py) · [SDDM selection and helper start](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L497) · [SDDM desktop manager properties](https://github.com/sddm/sddm/blob/4fe234b/data/interfaces/org.freedesktop.DisplayManager.xml)
+[Sign-in evidence](../../broker/oh_no_parent_control/greeter_return.py) · [SDDM selection and helper start](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L497) · [SDDM desktop manager properties](https://github.com/sddm/sddm/blob/4fe234b/data/interfaces/org.freedesktop.DisplayManager.xml)
 
 After a failed fresh sign-in, the same greeter can pass its previous launch command to
 the root helper during a return. A launch command together with an existing
@@ -253,15 +255,15 @@ sign-in and unlock with the caller-scoped `PrepareOwnSession`. [Session-entry re
 
 ### Shared greeter checks
 
-**Proposed for both Plasma managers.** Generalize the
-[SDDM observation](#evidence-for-a-return-through-sddm) in place. Keep the
-all-seat snapshot, removal and owner watches and daemon PID check. Require
-the helper to start strictly after the `Seats` read.
-Bind the observation to the [pairing](#login-manager-and-desktop-pairing)
-by verified greeter service, account, helper and display-manager owner.
-Only the matching normal service may use it. Run the optional observation
-after greeter registration and before input. An invalid observation must
-deny limited entry while leaving administrator recovery available.
+Both managers use the [same observer](#evidence-for-a-return-through-sddm).
+The optional greeter hook checks the greeter service, account and helper.
+The broker checks that the parent process owns the display manager on
+the system bus. The observation covers every seat and belongs only to
+the matching normal service. Its sign-in helper must start strictly after
+the `Seats` read. The broker checks this ordering again under the grant
+lock so a waiting attempt cannot borrow a replacement observation.
+A missing or invalid observation denies limited entry
+while leaving administrator recovery available.
 
 Plasma Login Manager [selects an online session of its own service](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp#L95-L124)
 before starting the [root helper](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/auth/Auth.cpp#L369-L387).
@@ -273,7 +275,7 @@ list of sessions proves which path the daemon chose.
 Verify on Fedora that the daemon serializes the `Seats` read with selection
 and helper launch.
 
-The proposed [broker](../../broker/oh_no_parent_control/service.py)
+The [broker](../../broker/oh_no_parent_control/service.py)
 [root-only interface](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)
 exposes `ObserveGreeter`, `GetGreeterReturn` and `VerifyFreshStart`
 to the [PAM helper](../../tools/session_limit_check.py). Both managers
@@ -289,8 +291,8 @@ full `Exec` with the helper's command, including the gate when present.
 Reject a basename match from another directory, a shadowed vendor path,
 a mismatched command or an ambiguous selection.
 
-The [common session hook](../../data/pam-configs/oh-no-parent-control-kiosk-only)
-runs once as `requisite` before registration on both distributions.
+**Planned PAM integration.** The [common session hook](../../data/pam-configs/oh-no-parent-control-kiosk-only)
+will run once as `requisite` before registration on both distributions.
 It checks limited desktop entry and the independent station identity.
 One decision avoids a second entry call on the same PAM handle. Keep the
 [time block](../../data/pam-configs/oh-no-parent-control-session-limits),
@@ -304,8 +306,8 @@ Verify [Fedora's account ordering](#fedora-account-ordering) separately.
 The native PAM module binds the account and passes the service to the
 shared helper. Keep desktop policy in Python.
 
-**Time-limit explanation.** Extend the [PAM module's](../../tools/pam_oh_no_parent_control.c)
-existing `pam_info` call to both normal Plasma services for confirmed
+**Time-limit explanation.** The [PAM module](../../tools/pam_oh_no_parent_control.c)
+uses `pam_info` on both normal Plasma services for confirmed
 exhaustion. Plasma Login Manager 6.8.4 [forwards the information](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L321-L344),
 then [reports account refusal as an authentication error](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L232-L243).
 The [greeter's failure handler](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Main.qml#L369-L390)

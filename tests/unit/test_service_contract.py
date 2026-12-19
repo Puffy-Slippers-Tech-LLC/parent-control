@@ -1089,7 +1089,7 @@ def test_logind_wakes_the_pass_for_locks_switches_sessions_and_sleep(sddm_hooks)
     assert wakes("PrepareForSleep", GLib.Variant("(b)", (True,)))
     assert panel.wake.call_count == 5
 
-    service.connection, service._sddm_return = mock.Mock(), mock.Mock()
+    service.connection, service._greeter_return = mock.Mock(), mock.Mock()
     service._grant_recovery_lock = threading.Lock()
     service._grant_recovery_executor = service._extension_monitor = service._policy_rescan_thread = None
     service._grant_signal_id = service._app_filter_signal_id = service._registration_id = None
@@ -1152,32 +1152,32 @@ def test_running_app_dispatch_uses_authenticated_caller_and_shared_operation(
     (False, None, "unconfirmed"),
     (False, ValueError("private observation detail"), "unavailable"),
 ])
-def test_sddm_return_worker_logs_bounded_outcome_under_dispatch_operation(result, error, outcome, caplog):
+def test_greeter_return_worker_logs_bounded_outcome_under_dispatch_operation(result, error, outcome, caplog):
     from oh_no_parent_control.service import GLib
     service = Service.__new__(Service)
     service.credentials = mock.Mock()
     service.credentials.uid.return_value = 0
-    service._sddm_return = mock.Mock()
-    service._sddm_return.observe.return_value = result
-    service._sddm_return.observe.side_effect = error
+    service._greeter_return = mock.Mock()
+    service._greeter_return.observe.return_value = result
+    service._greeter_return.observe.side_effect = error
     invocation = mock.Mock()
     caplog.set_level("INFO", logger="onpc.service")
 
     with (mock.patch("oh_no_parent_control.service.threading.Thread") as thread,
           mock.patch.object(GLib, "idle_add") as idle):
-        service._method_call(None, ':1.42', None, None, "ObserveSddmReturn",
-                             GLib.Variant('(u)', (58175,)), invocation)
+        service._method_call(None, ':1.42', None, None, "ObserveGreeter",
+                             GLib.Variant('(su)', ("plasmalogin-greeter", 58175)), invocation)
         worker = thread.call_args.kwargs
         worker["target"](*worker["args"])
         callback, *args = idle.call_args.args
         callback(*args)
 
-    service._sddm_return.observe.assert_called_once_with(58175)
+    service._greeter_return.observe.assert_called_once_with("plasmalogin-greeter", 58175)
     assert invocation.return_value.call_args.args[0].unpack() == (result,)
     dispatch, completion = (decode(record.onpc_payload) for record in caplog.records)
     assert dispatch["event"] == "service.006"
-    assert completion["event"] == "service.sddm-return"
-    assert completion["fields"] == {"method": "ObserveSddmReturn", "outcome": outcome}
+    assert completion["event"] == "service.greeter-return"
+    assert completion["fields"] == {"method": "ObserveGreeter", "outcome": outcome}
     assert dispatch["operation"] == completion["operation"] > 0
     assert "58175" not in caplog.text and "private observation detail" not in caplog.text
 

@@ -21,7 +21,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .core import GrantAccountChanged, RunningAppPolicies
+from .core import GrantAccountChanged, RunningAppPolicies, check_entry_effect
 from .snap_identity import SnapApp, SnapError, is_snap_image, is_snap_target, resolve_snap
 
 
@@ -644,10 +644,17 @@ class RunningAppTerminator:
                 continue
             empty_pass = False
             signaled = []
+            entry_checked = False
             try:
                 for match in matches:
                     pidfd = match.descriptor
                     try:
+                        # Check after discovery and before each continuous
+                        # batch of signals. Keep the Snap identity reread
+                        # immediately next to its own signal.
+                        if match.snap_label or not entry_checked:
+                            check_entry_effect()
+                            entry_checked = not match.snap_label
                         if match.snap_label and not self._recheck_snap_process(target_uid, match):
                             continue
                         self._pidfd_send_signal(pidfd, signal.SIGKILL, None, 0)
@@ -718,6 +725,7 @@ class RunningAppTerminator:
         }
         try:
             if not capture:
+                check_entry_effect()
                 result = subprocess.run(
                     [self._flatpak, *arguments],
                     stdin=subprocess.DEVNULL,

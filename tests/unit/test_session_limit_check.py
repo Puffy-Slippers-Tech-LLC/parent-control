@@ -1,6 +1,9 @@
 import os
 import re
+import stat
 import unittest
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -10,7 +13,7 @@ import gi
 import gi.repository
 from gi.repository import Gio, GLib
 
-from oh_no_parent_control import desktops
+from oh_no_parent_control import desktops, greeter_return
 from tools import plasma_locker_check
 
 
@@ -269,7 +272,9 @@ def gdm(monkeypatch):
                         lambda name: SimpleNamespace(pw_name=name, pw_uid=1002))
     # sessions: one list of the child's sessions per logind lookup; the last one repeats.
     state = SimpleNamespace(malcontent=[(True, 120, True, False)], time=(45, 0, 0, 45),
-                            recovery=True, entry=True, bound_session=("", 0), sessions=[[]], calls=[])
+                            recovery=True, entry=True, bound_service="sddm", bound_session=("", 0),
+                            helper_started=250_000_000,
+                            sessions=[[]], calls=[])
 
     def check_time_remaining(_now, used):
         assert used == 0
@@ -280,15 +285,11 @@ def gdm(monkeypatch):
     monkeypatch.setattr(session_limit_check.Malcontent.Manager, "new", lambda bus: manager)
 
     def logind(path, method, parameters):
-        if method in ("GetUser", "ListSessions"):
+        if method == "GetUser":
             current = state.sessions.pop(0) if len(state.sessions) > 1 else state.sessions[0]
             if isinstance(current, Exception):
                 raise current
             state.current = {f"/session/{session['Id']}": session for session in current}
-            if method == "ListSessions":
-                assert (path, parameters.unpack()) == (session_limit_check.LOGIN_PATH, ())
-                return GLib.Variant("(a(susso))", ([(session["Id"], session["User"][0], "child", "seat0", path)
-                                                      for path, session in state.current.items()],))
             assert (path, parameters.unpack()) == (session_limit_check.LOGIN_PATH, (1002,))
             if not current:
                 raise Gio.DBusError.new_for_dbus_error("org.freedesktop.login1.NoSuchUser", "no sessions")
@@ -316,7 +317,8 @@ def gdm(monkeypatch):
             "RecoverChildExtension": ((1002,), state.recovery, "(b)", 120_000),
             "RecoverChildGrants": ((1002,), state.recovery, "(b)", 120_000),
             "EnterDesktop": ((1002,), state.entry, "(b)", 120_000),
-            "EnterDesktopForService": ((1002, "sddm", *state.bound_session, 121_000_000_000),
+            "EnterDesktopForService": ((1002, state.bound_service, *state.bound_session,
+                                        state.helper_started, 121_000_000_000),
                                        state.entry, "(b)", 120_000),
         }[method]
         assert (parameters.unpack(), reply_type.dup_string(), timeout) == (uid, signature, expected_timeout)
@@ -452,15 +454,15 @@ def test_entry_rechecks_the_active_grant_at_handoff(gdm, handoff, expected):
     ("gdm-password", True), ("gdm-fingerprint", True), ("gdm-smartcard", True),
     ("gdm-smartcard-sssd-or-password", True),
     ("gdm-launch-environment", False), ("gdm", False), ("login", False), ("sudo", False), ("", False),
-    ("sddm", False),
+    ("sddm", False), ("plasmalogin", False),
 ])
 def test_every_paired_sign_in_gets_the_same_checks(gdm, sddm_hooks, step, service, checked):
-    """Without its installed hooks, SDDM is not a paired login manager."""
+    """Plasma managers require their installed hooks."""
     assert gdm.outcome(step=step, service=service) == ("ALLOWED" if checked else "UNPAIRED")
     assert bool(gdm.calls) is checked
 
 
-@pytest.mark.parametrize("service", ["gdm-autologin", "sddm-autologin"])
+@pytest.mark.parametrize("service", ["gdm-autologin", "sddm-autologin", "plasmalogin-autologin"])
 def test_automatic_sign_in_refuses_only_limited_accounts(gdm, sddm_hooks, service):
     sddm_hooks.touch()
     for step in (AUTHENTICATE, ACCOUNT, ENTER):
@@ -493,31 +495,65 @@ def test_a_desktop_from_another_login_manager_is_not_retained(gdm, sddm_hooks):
 
 
 @pytest.fixture
-def sddm(monkeypatch, gdm, sddm_hooks):
-    sddm_hooks.touch()
-    gdm.command = b"/usr/bin/startplasma-wayland"
-    monkeypatch.setattr(session_limit_check, "_sddm_attempt", lambda _: gdm.command)
-    monkeypatch.setattr(session_limit_check.time, "clock_gettime_ns", lambda _: 1_000_000_000)
-    gdm.verify_fresh = mock.Mock(return_value=True)
-    gdm.verify_return = mock.Mock(return_value=None)
-    monkeypatch.setattr(session_limit_check, "verify_fresh_start", gdm.verify_fresh)
-    monkeypatch.setattr(session_limit_check, "verified_return", gdm.verify_return)
-    gdm.verify_command = mock.Mock(side_effect=lambda _desktop, command: command == b"/usr/bin/startplasma-wayland")
-    monkeypatch.setattr(session_limit_check, "_sddm_wayland_command", gdm.verify_command)
-    monkeypatch.setenv("DESKTOP_SESSION", "plasma")
-    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
-    monkeypatch.setenv("ONPC_PAM_UID", "1002")
-    gdm.sddm = lambda step: gdm.outcome(step=step, service="sddm")
-    return gdm
+def wayland_entries(monkeypatch, tmp_path):
+    overrides, vendor = tmp_path / "overrides", tmp_path / "vendor"
+    overrides.mkdir()
+    vendor.mkdir()
+    monkeypatch.setattr(session_limit_check, "WAYLAND_SESSION_DIRS", (overrides, vendor))
+    protected = {overrides, vendor, *tmp_path.parents, tmp_path}
+    lstat = Path.lstat
+    monkeypatch.setattr(Path, "lstat", lambda path:
+                        SimpleNamespace(st_uid=0, st_mode=stat.S_IFDIR | 0o755)
+                        if path in protected else lstat(path))
+
+    def root_fstat(fd):
+        return SimpleNamespace(st_uid=0, st_mode=os.fstat(fd).st_mode)
+
+    monkeypatch.setattr(session_limit_check, "fstat", root_fstat)
+    return overrides / "plasma.desktop", vendor / "plasma.desktop"
 
 
-def plasma(session_id="3", **properties):
-    return desktop(session_id=session_id, **{"service": "sddm", "desktop": "KDE",
-                                             "TimestampMonotonic": 1_000, **properties})
+@pytest.fixture
+def plasma_entry(monkeypatch, gdm, wayland_entries):
+    def configure(hook, service, selection, command):
+        hook.touch()
+        wayland_entries[1].write_bytes(b"[Desktop Entry]\nExec=" + command + b"\n")
+        wayland_entries[1].chmod(0o644)
+        gdm.bound_service = service
+        gdm.selection = selection
+        gdm.command = command
+        gdm.helper_attempt = mock.Mock(side_effect=lambda *_: (gdm.command, gdm.helper_started))
+        monkeypatch.setattr(session_limit_check, "helper_attempt", gdm.helper_attempt)
+        monkeypatch.setattr(session_limit_check.time, "clock_gettime_ns", lambda _: 1_000_000_000)
+        gdm.verify_fresh = mock.Mock(return_value=True)
+        gdm.verify_return = mock.Mock(return_value=None)
+        monkeypatch.setattr(session_limit_check, "verify_fresh_start", gdm.verify_fresh)
+        monkeypatch.setattr(session_limit_check, "verified_return", gdm.verify_return)
+        gdm.verify_command = mock.Mock(wraps=session_limit_check._wayland_command)
+        monkeypatch.setattr(session_limit_check, "_wayland_command", gdm.verify_command)
+        monkeypatch.setenv("DESKTOP_SESSION", selection)
+        monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+        monkeypatch.setenv("ONPC_PAM_UID", "1002")
+        gdm.sign_in = lambda step: gdm.outcome(step=step, service=service)
+        return gdm
+
+    return configure
+
+
+@pytest.fixture
+def sddm(plasma_entry, sddm_hooks):
+    return plasma_entry(sddm_hooks, "sddm", "plasma", b"/usr/bin/startplasma-wayland")
+
+
+@pytest.fixture
+def plasmalogin(plasma_entry, plasmalogin_hooks, wayland_entries):
+    return plasma_entry(plasmalogin_hooks, "plasmalogin", str(wayland_entries[1]),
+                        b"/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland")
 
 
 def test_sddm_recovers_grants_without_activating_a_desktop_or_gnome_extension(sddm):
-    assert sddm.sddm(AUTHENTICATE) == "ALLOWED"
+    assert sddm.sign_in(AUTHENTICATE) == "ALLOWED"
+    sddm.helper_attempt.assert_called_once_with(desktops.login_manager("sddm"), "child")
     assert sddm.calls == ["RecoverChildGrants", "GetTimeStatus"]
 
 
@@ -525,35 +561,37 @@ def test_sddm_unrestricted_account_keeps_native_entry(sddm, monkeypatch):
     monkeypatch.setattr(desktops, "_read_os_release", lambda: "ID=fedora\n")
     sddm.malcontent = [(True, 120, False, False)]
     attempt = mock.Mock(side_effect=AssertionError("unrestricted accounts do not need session binding"))
-    monkeypatch.setattr(session_limit_check, "_sddm_attempt", attempt)
-    assert sddm.sddm(ACCOUNT) == "ALLOWED"
-    assert sddm.sddm(ENTER) == "ALLOWED"
+    monkeypatch.setattr(session_limit_check, "helper_attempt", attempt)
+    assert sddm.sign_in(ACCOUNT) == "ALLOWED"
+    assert sddm.sign_in(ENTER) == "ALLOWED"
     attempt.assert_not_called()
     assert sddm.calls == []
 
 
-def test_sddm_fresh_account_checks_time_and_only_a_verified_entry_starts_saved_time(sddm):
-    # SDDM reuses neither a session from GDM nor a desktop the child signed out of.
-    sddm.sessions = [[desktop(), plasma("4", State="closing")]]
-    assert sddm.sddm(ACCOUNT) == "FRESH_ALLOWED"
-    assert sddm.calls == ["GetTimeStatus"]
-    sddm.verify_fresh.assert_called_once_with(sddm.connection, 1002, "child", "sddm")
-    assert sddm.sddm(ENTER) == "ALLOWED"
-    assert sddm.calls == ["GetTimeStatus", "ListSessions", "GetAll", "GetAll", "EnterDesktopForService"]
-    sddm.verify_fresh.assert_called_once()  # The PAM handle carries the account proof.
-    sddm.verify_command.assert_called_once_with("plasma", sddm.command)
+@pytest.mark.parametrize("service", ["sddm", "plasmalogin"])
+def test_plasma_fresh_account_checks_time_and_only_a_verified_entry_starts_saved_time(request, service):
+    entry = request.getfixturevalue(service)
+    manager = desktops.login_manager(service)
+    assert entry.sign_in(ACCOUNT) == "FRESH_ALLOWED"
+    assert entry.calls == ["GetTimeStatus"]
+    entry.verify_fresh.assert_called_once_with(entry.connection, 1002, "child", service)
+    assert entry.sign_in(ENTER) == "ALLOWED"
+    assert entry.calls == ["GetTimeStatus", "EnterDesktopForService"]
+    assert entry.verify_fresh.call_args_list == [mock.call(entry.connection, 1002, "child", service)] * 2
+    entry.verify_command.assert_called_once_with(manager, entry.selection, entry.command)
+    assert entry.helper_attempt.call_args_list == [mock.call(manager, "child")] * 2
 
 
 @pytest.mark.parametrize("step,replacement_uid", [(ACCOUNT, 1003), (ENTER, 1003), (ENTER, 0)])
 def test_sddm_refuses_a_name_that_no_longer_resolves_to_the_pam_uid(sddm, monkeypatch, step, replacement_uid):
     if step == ENTER:
-        assert sddm.sddm(ACCOUNT) == "FRESH_ALLOWED"
+        assert sddm.sign_in(ACCOUNT) == "FRESH_ALLOWED"
         sddm.calls.clear()
     monkeypatch.setattr(session_limit_check.pwd, "getpwnam",
                         lambda name: SimpleNamespace(pw_name=name, pw_uid=replacement_uid))
     outcome = mock.Mock(return_value=(session_limit_check.AuthenticationOutcome.ALLOWED, False, 0))
     monkeypatch.setattr(session_limit_check, "_malcontent_outcome", outcome)
-    assert sddm.sddm(step) == "ERROR"
+    assert sddm.sign_in(step) == "ERROR"
     outcome.assert_not_called()
     assert sddm.calls == []
 
@@ -567,22 +605,35 @@ def test_sddm_refuses_an_unverified_entry_before_any_grant_activation(sddm, monk
         sddm.command = b"/usr/bin/other-desktop"
     for name, value in selection.items():
         monkeypatch.setenv(name, value)
-    assert sddm.sddm(ENTER) == "ERROR"
+    assert sddm.sign_in(ENTER) == "ERROR"
     assert sddm.calls == []
 
 
 @pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])
-def test_sddm_return_binds_the_selected_session_and_obeys_brokers_handoff(sddm, entry, expected):
-    from oh_no_parent_control.sddm_return import VerifiedReturn
+def test_plasma_return_binds_the_selected_session_and_obeys_brokers_handoff(plasmalogin, entry, expected):
+    plasmalogin.command = None
+    plasmalogin.bound_session = "3", 1_000
+    plasmalogin.verify_return.return_value = greeter_return.VerifiedReturn(
+        1002, "plasmalogin", *plasmalogin.bound_session)
+    plasmalogin.entry = entry
+    assert plasmalogin.sign_in(ACCOUNT) == expected
+    plasmalogin.verify_return.assert_called_once_with(plasmalogin.connection, 1002, "child", "plasmalogin")
+    assert plasmalogin.calls == ["EnterDesktopForService"]
+    plasmalogin.verify_command.assert_not_called()
 
-    sddm.command = None
-    sddm.bound_session = "3", 1_000
-    sddm.verify_return.return_value = VerifiedReturn(1002, "sddm", *sddm.bound_session)
-    sddm.entry = entry
-    assert sddm.sddm(ACCOUNT) == expected
-    sddm.verify_return.assert_called_once_with(sddm.connection, 1002, "child", "sddm")
-    assert sddm.calls == ["EnterDesktopForService"]
-    sddm.verify_command.assert_not_called()
+
+def test_plasma_login_refuses_the_other_managers_return(plasmalogin):
+    plasmalogin.command = None
+    plasmalogin.verify_return.return_value = greeter_return.VerifiedReturn(1002, "sddm", "3", 1_000)
+    assert plasmalogin.sign_in(ACCOUNT) == "ERROR"
+    assert plasmalogin.calls == []
+
+
+def test_plasma_login_requires_fedora_for_limited_entry(plasmalogin, monkeypatch):
+    monkeypatch.setattr(desktops, "_read_os_release", lambda: "ID=ubuntu\n")
+    assert plasmalogin.sign_in(ACCOUNT) == "REFUSED"
+    plasmalogin.helper_attempt.assert_not_called()
+    assert plasmalogin.calls == []
 
 
 @pytest.mark.parametrize("retained", [False, True], ids=["fresh", "retained"])
@@ -596,8 +647,6 @@ def test_sddm_return_binds_the_selected_session_and_obeys_brokers_handoff(sddm, 
     ('ID="ubuntu\n', False),
 ], ids=["ubuntu", "kubuntu-shared-id", "kubuntu", "fedora", "ubuntu-like", "missing", "invalid"])
 def test_sddm_requires_an_admitted_runtime_os(sddm, monkeypatch, retained, release, allowed):
-    from oh_no_parent_control.sddm_return import VerifiedReturn
-
     def read_os_release():
         if release is None:
             raise FileNotFoundError
@@ -607,11 +656,11 @@ def test_sddm_requires_an_admitted_runtime_os(sddm, monkeypatch, retained, relea
     if retained:
         sddm.command = None
         sddm.bound_session = "3", 1_000
-        sddm.verify_return.return_value = VerifiedReturn(1002, "sddm", *sddm.bound_session)
-        assert sddm.sddm(ACCOUNT) == ("ALLOWED" if allowed else "REFUSED")
+        sddm.verify_return.return_value = greeter_return.VerifiedReturn(1002, "sddm", *sddm.bound_session)
+        assert sddm.sign_in(ACCOUNT) == ("ALLOWED" if allowed else "REFUSED")
     else:
-        assert sddm.sddm(ACCOUNT) == ("FRESH_ALLOWED" if allowed else "REFUSED")
-        assert sddm.sddm(ENTER) == ("ALLOWED" if allowed else "REFUSED")
+        assert sddm.sign_in(ACCOUNT) == ("FRESH_ALLOWED" if allowed else "REFUSED")
+        assert sddm.sign_in(ENTER) == ("ALLOWED" if allowed else "REFUSED")
     assert ("EnterDesktopForService" in sddm.calls) is allowed
     # Even if new admission closes, the running session still needs enforcement.
     pairing = desktops.desktop_pairing("sddm", "KDE", "wayland")
@@ -660,81 +709,101 @@ def test_runtime_identity_uses_only_the_trusted_system_release(monkeypatch, tmp_
 def test_sddm_refuses_an_attempt_without_evidence_even_if_the_session_vanished(sddm, command):
     sddm.command = command
     sddm.verify_fresh.return_value = False
-    assert sddm.sddm(ACCOUNT) == "ERROR"
+    assert sddm.sign_in(ACCOUNT) == "ERROR"
     assert sddm.calls == []
 
 
-def test_sddm_refuses_fresh_entry_if_a_session_appears_before_opening(sddm):
-    assert sddm.sddm(ACCOUNT) == "FRESH_ALLOWED"
-    sddm.sessions = [[plasma()]]
-    assert sddm.sddm(ENTER) == "ERROR"
-    assert "EnterDesktopForService" not in sddm.calls
+def test_plasma_refuses_fresh_entry_if_the_greeter_evidence_changes_before_opening(plasmalogin):
+    assert plasmalogin.sign_in(ACCOUNT) == "FRESH_ALLOWED"
+    plasmalogin.verify_fresh.return_value = False
+    assert plasmalogin.sign_in(ENTER) == "ERROR"
+    assert plasmalogin.verify_fresh.call_count == 2
+    assert plasmalogin.calls == ["GetTimeStatus"]
 
 
-def test_first_greeter_after_boot_may_start_the_broker(monkeypatch):
-    """Nothing else asks for the on-demand broker before SDDM's first greeter."""
-    from oh_no_parent_control import sddm_return
-
-    monkeypatch.setattr(sddm_return, "_helper_origin", lambda: (None, 4321, 1))
+def test_first_greeter_after_boot_may_start_the_broker(monkeypatch, tmp_path, plasmalogin_hooks):
+    """Nothing else asks for the on-demand broker before the first greeter."""
+    (tmp_path / "cmdline").write_bytes(
+        b"plasmalogin-helper\0--socket\0/run/socket\0--id\0" +
+        b"1\0--start\0greeter-command\0--user\0plasmalogin\0--greeter\0"
+    )
+    origin = mock.Mock(return_value=(tmp_path, 4321, 1))
+    monkeypatch.setattr(greeter_return, "_helper_origin", origin)
     connection = mock.Mock()
     connection.call_sync.return_value = GLib.Variant("(b)", (True,))
     monkeypatch.setattr(session_limit_check.Gio, "bus_get_sync", lambda *_args: connection)
-    for name, value in {"PAM_SERVICE": "sddm-greeter", "PAM_TYPE": "open_session", "PAM_USER": "sddm"}.items():
+    for name, value in {
+        "PAM_SERVICE": "plasmalogin-greeter", "PAM_TYPE": "open_session", "PAM_USER": "plasmalogin",
+    }.items():
         monkeypatch.setenv(name, value)
-    assert session_limit_check.main(["--observe-sddm-greeter"]) == 0
+    assert session_limit_check.main(["--observe-greeter"]) == 1  # Hook marker missing.
+    plasmalogin_hooks.touch()
+    monkeypatch.setenv("PAM_USER", "sddm")
+    assert session_limit_check.main(["--observe-greeter"]) == 1  # Wrong account for this greeter.
+    origin.assert_not_called()
+    monkeypatch.setenv("PAM_USER", "plasmalogin")
+    assert session_limit_check.main(["--observe-greeter"]) == 0
+    origin.assert_called_once_with(desktops.login_manager("plasmalogin"))
     *call, flags, timeout, _cancellable = connection.call_sync.call_args.args
-    assert (call[3], call[4].unpack()) == ("ObserveSddmReturn", (4321,))
+    assert (call[3], call[4].unpack()) == ("ObserveGreeter", ("plasmalogin-greeter", 4321))
     assert (flags, timeout) == (Gio.DBusCallFlags.NONE, 25_000)
     connection.call_sync.side_effect = GLib.Error("the broker did not start")
-    assert session_limit_check.main(["--observe-sddm-greeter"]) == 1  # The greeter still starts.
+    assert session_limit_check.main(["--observe-greeter"]) == 1  # The greeter still starts.
 
 
-def test_sddm_reads_root_helpers_launch_mode(monkeypatch, tmp_path):
+def test_plasma_reads_only_the_paired_root_helper_attempt(monkeypatch, tmp_path):
     process = tmp_path / "4321"
     process.mkdir()
-    helper = tmp_path / "sddm-helper"
+    helper = tmp_path / "plasmalogin-helper"
+    other = tmp_path / "sddm-helper"
     helper.touch()
+    other.touch()
     (process / "exe").symlink_to(helper)
-    monkeypatch.setattr(session_limit_check, "Path", lambda path: process if path == "/proc/4321" else None)
-    monkeypatch.setattr(session_limit_check, "SDDM_HELPER", helper)
-    monkeypatch.setattr(session_limit_check.os, "getppid", lambda: 4321)
-    monkeypatch.setattr(session_limit_check.os, "getuid", lambda: 0)
-    monkeypatch.setattr(session_limit_check.os, "geteuid", lambda: 0)
-    args = b"/usr/lib/sddm/sddm-helper\0--socket\0/run/socket\0--id\0" + b"1\0--user\0child\0"
+    (process / "stat").write_bytes(b"4321 (plasmalogin-helper) S 5678 " + b"0 " * 17 + b"100\n")
+    manager = replace(desktops.PLASMA_LOGIN, helper=helper)
+    wrong_manager = replace(desktops.SDDM, helper=other)
+    monkeypatch.setattr(greeter_return, "Path", lambda path: process if path == "/proc/4321" else None)
+    monkeypatch.setattr(greeter_return.os, "getppid", lambda: 4321)
+    monkeypatch.setattr(greeter_return.os, "getuid", lambda: 0)
+    monkeypatch.setattr(greeter_return.os, "geteuid", lambda: 0)
+    args = b"/usr/libexec/plasmalogin-helper\0--socket\0/run/socket\0--id\0" + b"1\0--user\0child\0"
     cmdline = process / "cmdline"
     cmdline.write_bytes(args)
-    assert session_limit_check._sddm_attempt("child") is None
+    started = 100 * 1_000_000_000 // os.sysconf("SC_CLK_TCK")
+    assert greeter_return.helper_attempt(manager, "child") == (None, started)
     cmdline.write_bytes(args + b"--start\0command\0")
-    assert session_limit_check._sddm_attempt("child") == b"command"
+    assert greeter_return.helper_attempt(manager, "child") == (b"command", started)
     with pytest.raises(ValueError):
-        session_limit_check._sddm_attempt("another-child")
-    monkeypatch.setattr(session_limit_check.os, "geteuid", lambda: 1002)
+        greeter_return.helper_attempt(wrong_manager, "child")
     with pytest.raises(ValueError):
-        session_limit_check._sddm_attempt("child")
+        greeter_return.helper_attempt(manager, "another-child")
+    monkeypatch.setattr(greeter_return.os, "geteuid", lambda: 1002)
+    with pytest.raises(ValueError):
+        greeter_return.helper_attempt(manager, "child")
 
 
-def test_sddm_checks_the_actual_command_from_a_protected_wayland_entry(monkeypatch, tmp_path):
-    import stat
-    from pathlib import Path
-
-    overrides, vendor = tmp_path / "overrides", tmp_path / "vendor"
-    overrides.mkdir()
-    vendor.mkdir()
-    override = overrides / "plasma.desktop"
-    override.write_text("[Desktop Entry]\nExec=/usr/libexec/session-gate /usr/bin/startplasma-wayland\n",
-                        encoding="utf-8")
-    (vendor / "plasma.desktop").write_text("[Desktop Entry]\nExec=/usr/bin/startplasma-wayland\n", encoding="utf-8")
-    monkeypatch.setattr(session_limit_check, "SDDM_WAYLAND_DIRS", (overrides, vendor))
-    monkeypatch.setattr(Path, "lstat", lambda _: SimpleNamespace(st_uid=0, st_mode=stat.S_IFDIR | 0o755))
-    info = SimpleNamespace(st_uid=0, st_mode=stat.S_IFREG | 0o644)
-    monkeypatch.setattr(session_limit_check.os, "fstat", lambda _: info)
-    assert session_limit_check._sddm_wayland_command("plasma", b"/usr/libexec/session-gate /usr/bin/startplasma-wayland")
-    assert not session_limit_check._sddm_wayland_command("plasma", b"/usr/bin/startplasma-wayland")
+def test_plasma_checks_the_effective_protected_wayland_entry(wayland_entries):
+    override, vendor = wayland_entries
+    stock = b"/usr/bin/startplasma-wayland"
+    gated = b"/usr/libexec/oh-no-parent-control-session-gate " + stock
+    override.write_bytes(b"[Desktop Entry]\nExec=" + gated + b"\n")
+    vendor.write_bytes(b"[Desktop Entry]\nExec=" + stock + b"\n")
+    override.chmod(0o644)
+    vendor.chmod(0o644)
+    check = session_limit_check._wayland_command
+    assert check(desktops.SDDM, "plasma", gated)
+    assert not check(desktops.SDDM, "plasma", stock)
+    assert check(desktops.PLASMA_LOGIN, str(override), gated)
+    assert not check(desktops.PLASMA_LOGIN, str(vendor), stock)
+    assert not check(desktops.PLASMA_LOGIN, str(override.parent / ".." / override.parent.name / override.name), gated)
+    assert not check(desktops.PLASMA_LOGIN, override.name, gated)
     override.unlink()
-    assert session_limit_check._sddm_wayland_command("plasma", b"/usr/bin/startplasma-wayland")
-    info.st_mode |= 0o002
+    assert check(desktops.PLASMA_LOGIN, str(vendor), stock)
+    vendor.write_bytes(b"[Desktop Entry]\nExec=/usr/bin/other\nExec=" + stock + b"\n")
+    assert not check(desktops.PLASMA_LOGIN, str(vendor), stock)
+    vendor.chmod(0o666)
     with pytest.raises(ValueError):
-        session_limit_check._sddm_wayland_command("plasma", b"/usr/bin/startplasma-wayland")
+        check(desktops.PLASMA_LOGIN, str(vendor), stock)
 
 
 @pytest.mark.parametrize("argument,step,label", [

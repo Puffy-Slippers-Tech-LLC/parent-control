@@ -4,7 +4,7 @@
 
 Read this for daily limits, grant calculations, timer queries, child countdown,
 GNOME locking, PAM sign-in and unlock checks, and the session gate for
-limited children. See [Plasma](Plasma.md) for SDDM and KScreenLocker.
+limited children. See [Plasma](Plasma.md) for the two Plasma managers and KScreenLocker.
 
 Implementation: [core.py](../../broker/oh_no_parent_control/core.py), [extension_manager.py](../../broker/oh_no_parent_control/extension_manager.py), [extension_monitor.py](../../broker/oh_no_parent_control/extension_monitor.py), [child_bus.py](../../broker/oh_no_parent_control/child_bus.py), [remainingTimeIndicator.js](../../child/remainingTimeIndicator.js), [timerQuery.js](../../child/timerQuery.js), [session-limit helper](../../tools/session_limit_check.py), [PAM module](../../tools/pam_oh_no_parent_control.c), [session gate](../../tools/session_gate.c), [gate sync](../../tools/session_gate_sync.py), [desktop allowlist](../../broker/oh_no_parent_control/desktops.py).
 
@@ -263,7 +263,7 @@ preserving other extensions' individual choices. Healthy sessions wait for
 notifications. A healthy observation with no active recovery or report state to
 reconcile records diagnostics without taking the policy transaction lock.
 
-On systems with SDDM hooks, a child may disable controls in Plasma after
+On systems with Plasma hooks, a child may disable controls in Plasma after
 using GNOME. When GNOME returns, the monitor also checks a saved-off choice
 against the product extension's durable selection. It revalidates the desktop
 and saved choice under the transaction lock before clearing stale activation.
@@ -926,14 +926,14 @@ error. Unrestricted accounts and active grants keep their native admission path.
 Because the `RuntimeMaxSec` value Malcontent sets at sign-in would terminate a
 live session after a later grant, the native product
 PAM account module follows `pam_malcontent` and replaces its documented
-`systemd.runtime_max_sec` PAM data with `infinity` before a GDM session opens.
-This prevents even a one-second grant from creating a kill timer while GNOME
-starts. A limited child gets no session from any other PAM service: the same
-account step refuses it, as the [session gate](#session-gate) describes. The account check's denial remains authoritative; exempt and confirmed
+`systemd.runtime_max_sec` PAM data with `infinity` before a paired session opens.
+This prevents even a one-second grant from creating a kill timer while the
+desktop starts. The same account step refuses limited entry through unpaired
+services, as the [session gate](#session-gate) describes. Exempt and confirmed
 unrestricted accounts skip both modules, and other resource limits are preserved.
-Broker startup also attempts to clear caps on existing managed graphical GDM
-sessions, requiring
-logind's user class, Wayland/X11 type, and GDM service. Expiry therefore locks the
+Broker startup also attempts to clear caps on existing managed graphical
+sessions, requiring logind's user class, Wayland/X11 type and a sign-in
+service with active hooks. Expiry therefore locks the
 child instead of signing that child out or
 ending another user's foreground session. Expiry does not itself terminate
 applications. The broker retries failed entry enforcement in its 30-second
@@ -999,9 +999,11 @@ interface is documented in [pam_systemd](https://github.com/systemd/systemd/blob
 
 A child with Malcontent session limits must use the sign-in screen and a
 [paired Wayland desktop](Plasma.md#login-manager-and-desktop-pairing).
-GDM admits GNOME. SDDM admits Plasma only on Ubuntu and Kubuntu, including
-when returning to a retained desktop or unlocking through KScreenLocker.
-Both automatic sign-in services refuse limited children. Already running
+GDM admits GNOME. SDDM admits Plasma only on Ubuntu and Kubuntu.
+Plasma Login Manager requires Fedora and its own hook, which the RPM
+does not yet install. The same checks apply on return to a retained desktop
+and on direct unlock through KScreenLocker. All three automatic sign-in
+services refuse limited children. Already running
 sessions retain enforcement, including GNOME sessions started by automatic
 sign-in before the update. Parents, unrestricted children and the request
 station keep their separate routes.

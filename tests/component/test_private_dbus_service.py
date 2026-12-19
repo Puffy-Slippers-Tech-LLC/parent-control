@@ -18,6 +18,7 @@ from unittest import mock
 import pytest
 from gi.repository import Gio, GLib
 
+from oh_no_parent_control.adapters import AccountsService
 from oh_no_parent_control.core import (
     AccessDenied,
     AccountMissing,
@@ -33,6 +34,7 @@ from oh_no_parent_control.core import (
     SessionState,
     Stale,
     UserAccount,
+    check_entry_effect,
 )
 from oh_no_parent_control.config import validate
 from oh_no_parent_control.grant_store import (
@@ -41,7 +43,7 @@ from oh_no_parent_control.grant_store import (
 from oh_no_parent_control.preferences import default_preferences
 from oh_no_parent_control.extension_manager import ExtensionManager, UUID
 from oh_no_parent_control.extension_monitor import ExtensionMonitor
-from oh_no_parent_control import child_bus
+from oh_no_parent_control import child_bus, greeter_return
 from oh_no_parent_control.service import (
     BUS_NAME,
     INTERFACE,
@@ -53,7 +55,7 @@ from oh_no_parent_control.service import (
 
 from tests.support.dbus import (
     DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, CALL_TIMEOUT_MS,
-    open_bus, begin_call, spin_until, call, private_service, broker_service, close_connection,
+    open_bus, begin_call, spin_until, call, private_service, broker_service, close_connection, plasma_display,
 )
 from tests.support.broker import Accounts, Authorizer, Extensions, Preferences, RunningApps, TimerUsage
 from tests.support.configuration import valid_config
@@ -94,7 +96,8 @@ def saved_time_bus(dbusmock_system, dbusmock_session, tmp_path, monkeypatch):
                           kind="wayland", started_monotonic=1, idle=True)
         for uid in (CHILD_UID, KIOSK_UID)
     }
-    session_adapter = mock.Mock(spec=("resolve", "for_user", "locker_session"))
+    session_adapter = mock.Mock(spec=("resolve", "for_user", "locker_session", "pin", "verify_owner"))
+    session_adapter.pin.return_value = session_adapter
     session_adapter.resolve.side_effect = lambda sender, **_bounds: sessions.get(identities[sender])
     def sessions_for_user(uid, **_bounds):
         return tuple(session for session in sessions.values() if uid in (None, session.uid))
@@ -1071,8 +1074,230 @@ def test_fresh_entry_over_dbus_retries_app_failure_without_the_child_panel(saved
     assert [attempt for attempt in running_apps.calls if attempt[0] == "terminate"] == [closure, closure]
 
 
+def greeter_entry(state, display, retained=None, *, deadline=None):
+    root = state.client_for(0)
+    daemon = os.getpid()
+    if retained:
+        add, _, _ = display
+        add(retained.session_id, "seat0", retained.started_monotonic, uid=CHILD_UID)
+    observe = GLib.Variant("(su)", ("sddm-greeter", daemon))
+    assert call(root, "ObserveGreeter", observe, "(b)").unpack() == (True,)
+    started = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    lookup = GLib.Variant("(ussut)", (CHILD_UID, "child", "sddm", daemon, started))
+    if retained:
+        identity = call(root, "GetGreeterReturn", lookup, "(usst)").unpack()
+        assert identity == (CHILD_UID, "sddm", retained.session_id, retained.started_monotonic)
+    else:
+        assert call(root, "VerifyFreshStart", lookup, "(b)").unpack() == (True,)
+        identity = (CHILD_UID, "sddm", "", 0)
+    if deadline is None:
+        deadline = started + 30_000_000_000
+    return GLib.Variant("(ussttt)", (*identity, started, deadline))
+
+
+@pytest.fixture
+def fresh_plasma_entry(saved_time_bus, sddm_hooks, plasma_display):
+    state = saved_time_bus
+    sddm_hooks.touch()
+    state.sessions.pop(CHILD_UID)
+    state.entry = greeter_entry(state, plasma_display)
+    _, _, cycle_owner = plasma_display
+    state.cycle_owner = mock.Mock(side_effect=cycle_owner)
+    return state
+
+
+def test_greeter_owner_change_while_waiting_for_entry_preserves_saved_time_and_apps(
+        fresh_plasma_entry, plasma_display):
+    state = fresh_plasma_entry
+    root = state.client_for(0)
+    targets = ("/usr/bin/game", "org.example.Game")
+    state.accounts.filter = (False, targets)
+    apps = state.broker._running_apps
+    before = state.store.write(GrantRecord(CHILD_UID, "child", saved=SavedBalance(300)))
+    with state.broker._request_lock, mock.patch.object(
+            state.broker, "_acquire_request_lock", wraps=state.broker._acquire_request_lock) as acquire:
+        pending = begin_call(root, "EnterDesktopForService", state.entry, "(b)")
+        spin_until(lambda: acquire.called)
+        state.cycle_owner(greeter_return.LOGIN)
+    spin_until(lambda: pending["done"])
+    assert Gio.dbus_error_get_remote_error(pending["error"]) == AccessDenied.dbus_name
+    assert state.store.load_record(CHILD_UID) == before
+    assert state.accounts.extension == (0, 0)
+    assert not any(action[0] == "terminate" for action in apps.calls)
+
+    # The old helper cannot borrow a new observation after the owner returns.
+    replacement = greeter_entry(state, plasma_display)
+    assert_bus_refusal(root, "EnterDesktopForService", state.entry, "(b)", AccessDenied.dbus_name)
+    assert state.store.load_record(CHILD_UID) == before
+    assert call(root, "EnterDesktopForService", replacement, "(b)").unpack() == (True,)
+    assert state.store.load_record(CHILD_UID).saved is None
+    assert [action for action in apps.calls if action[0] == "terminate"] == [("terminate", CHILD_UID, targets, ())]
+
+
+@pytest.mark.parametrize("during", ["daily usage", "expired grant", "saved grant"])
+def test_greeter_change_during_time_read_cannot_close_apps(fresh_plasma_entry, monkeypatch, during):
+    state = fresh_plasma_entry
+    apps = state.broker._running_apps
+    if during == "saved grant":
+        state.store.write(GrantRecord(CHILD_UID, "child", saved=SavedBalance(300)))
+        state.accounts.filter = (False, ("/usr/bin/game", "org.example.Game"))
+    else:
+        # Expired app access needs strict enforcement on successful entry.
+        state.accounts.extension = (state.epoch - 120, 60)
+        state.accounts.filter = (False, ("org.example.Game",))
+    original = state.accounts.extension
+    read = state.broker._read_daily_use if during == "daily usage" else state.accounts.get_extension
+
+    def interrupted(*args, **kwargs):
+        value = read(*args, **kwargs)
+        if not state.cycle_owner.called:
+            state.cycle_owner(greeter_return.DISPLAY)
+        return value
+
+    if during == "daily usage":
+        monkeypatch.setattr(state.broker, "_read_daily_use", interrupted)
+    else:
+        # Interrupt the last timer read, after the policy checks and app preflight.
+        check_timer = state.broker._check_entry_timer
+
+        def check(*args, **kwargs):
+            with mock.patch.object(state.accounts, "get_extension", interrupted):
+                return check_timer(*args, **kwargs)
+
+        monkeypatch.setattr(state.broker, "_check_entry_timer", check)
+
+    assert_bus_refusal(state.client_for(0), "EnterDesktopForService", state.entry, "(b)", AccessDenied.dbus_name)
+    assert state.cycle_owner.called and state.accounts.extension == original
+    assert not any(action[0] == "terminate" for action in apps.calls)
+    if during == "daily usage":
+        assert not any(event[0] == "set_filter" for event in state.accounts.events)
+    else:
+        assert any(action[0] == "preflight" for action in apps.calls)
+    if during == "saved grant":
+        record = state.store.load_record(CHILD_UID)
+        assert record.saved == SavedBalance(300) and record.intent is None
+
+
+@pytest.mark.parametrize("during", [
+    "journaled grant", "strict Snap update", "saved Snap grant",
+    "live Snap grant", "live Snap staging", "live Snap publication",
+])
+def test_lost_greeter_preserves_app_blocks_and_live_permissions(fresh_plasma_entry, monkeypatch, during):
+    state = fresh_plasma_entry
+    soft, hard = "/snap/bin/example.game", "/snap/bin/firefox"
+    apps = state.preferences.values[CHILD_UID]["apps"]
+    apps["soft.desktop"]["targets"] = [soft]
+    apps["game.desktop"]["targets"] = [hard]
+    saved = SavedBalance(300, 120)
+    live = during.startswith("live ")
+    strict_rules = ((soft, hard), 0)
+    allowed_rules = ((hard,), state.epoch + 120)
+    rules = [allowed_rules if live else strict_rules]
+    if live:
+        grant = state.accounts.extension = (state.epoch - 120, 720)
+        state.store.write(GrantRecord(CHILD_UID, "child", fixed=FixedGrant(
+            grant, soft_app_end=state.epoch + 120, credit_seconds=720)))
+        state.accounts.filter = (False, (hard,))
+    else:
+        state.store.write(GrantRecord(CHILD_UID, "child", saved=saved))
+        state.accounts.filter = (False, (soft, hard))
+    original = state.accounts.filter, state.accounts.extension
+
+    def invalidate():
+        if not state.cycle_owner.called:
+            state.cycle_owner(greeter_return.DISPLAY)
+
+    def sync(uid, strict, active, end, *, required):
+        if during == "live Snap staging":
+            invalidate()
+        check_entry_effect()
+        rules.append((active, end))
+        if during in ("strict Snap update", "live Snap publication"):
+            invalidate()
+
+    monkeypatch.setattr(state.broker, "_has_snap_policy", True)
+    monkeypatch.setattr(state.accounts, "sync_snap_policy", sync, raising=False)
+    monkeypatch.setattr(state.accounts, "owns_snap_policy", lambda uid: True, raising=False)
+    if during == "journaled grant":
+        read = state.broker._read_redeem_live
+
+        def read_grant(attempt, **kwargs):
+            grant = read(attempt, **kwargs)
+            if attempt.record.intent is not None:
+                invalidate()
+            return grant
+
+        monkeypatch.setattr(state.broker, "_read_redeem_live", read_grant)
+    elif during in ("saved Snap grant", "live Snap grant"):
+        verify = state.broker._verify_snap_grant
+        read_timer = state.accounts.get_extension
+
+        def final_read(*args, **kwargs):
+            grant = read_timer(*args, **kwargs)
+            invalidate()
+            return grant
+
+        def verify_grant(*args, **kwargs):
+            with mock.patch.object(state.accounts, "get_extension", final_read):
+                verify(*args, **kwargs)
+
+        monkeypatch.setattr(state.broker, "_verify_snap_grant", verify_grant)
+
+    assert_bus_refusal(state.client_for(0), "EnterDesktopForService", state.entry, "(b)", AccessDenied.dbus_name)
+    assert state.cycle_owner.called and (state.accounts.filter, state.accounts.extension) == original
+    assert not any(action[0] == "terminate" for action in state.broker._running_apps.calls)
+    if during == "live Snap publication":
+        # Once dispatched, a permission that cannot be confirmed needs strict recovery.
+        assert rules == [allowed_rules, allowed_rules, strict_rules]
+    elif live:
+        # Losing the greeter before dispatch must leave the existing permission alone.
+        assert rules == [allowed_rules]
+    else:
+        # Rolling a permission back cannot undo a launch while it was briefly granted.
+        assert all(policy == strict_rules for policy in rules)
+    if during in ("journaled grant", "strict Snap update"):
+        assert ("set_filter", CHILD_UID, (False, (hard,))) not in state.accounts.events
+    if not live:
+        record = state.store.load_record(CHILD_UID)
+        assert record.saved == saved and record.intent is None
+
+
+def test_greeter_loss_during_native_limit_lookup_prevents_grant_dispatch(fresh_plasma_entry, monkeypatch):
+    state = fresh_plasma_entry
+    saved = SavedBalance(300, 120)
+    state.store.write(GrantRecord(CHILD_UID, "child", saved=saved))
+    strict = (False, ("/usr/bin/game", "org.example.Game"))
+    state.accounts.filter = strict
+    native = AccountsService(mock.Mock())
+    monkeypatch.setattr(state.accounts, "bind_grant_mutations", native.bind_grant_mutations)
+    monkeypatch.setattr(state.accounts, "set_extension", native.set_extension)
+    monkeypatch.setattr(native, "_grant_checked_user_path", lambda *_args, **_kw: "/org/freedesktop/Accounts/User1001")
+    monkeypatch.setattr(native, "_account_from_path", lambda *_args, **_kw: state.accounts.users[CHILD_UID])
+    clock = mock.Mock(wraps=time)
+    clock.time.return_value = state.epoch
+    monkeypatch.setattr("oh_no_parent_control.adapters.time", clock)
+    methods = []
+
+    def native_call(_path, _interface, method, *_args, **_kwargs):
+        methods.append(method)
+        assert method == "GetAll"
+        state.cycle_owner(greeter_return.LOGIN)
+        return GLib.Variant("(a{sv})", ({
+            "LimitType": GLib.Variant("u", 2),
+            "ActiveExtension": GLib.Variant("(tu)", (0, 0)),
+        },))
+
+    monkeypatch.setattr(native, "_call", native_call)
+    assert_bus_refusal(state.client_for(0), "EnterDesktopForService", state.entry, "(b)", AccessDenied.dbus_name)
+    assert methods == ["GetAll"]
+    record = state.store.load_record(CHILD_UID)
+    assert record.saved == saved and record.intent is None
+    assert state.accounts.filter == strict and state.accounts.extension == (0, 0)
+    assert not any(action[0] == "terminate" for action in state.broker._running_apps.calls)
+
+
 @pytest.mark.parametrize("locker", [False, True], ids=["greeter-return", "direct-unlock"])
-def test_plasma_entry_retries_app_closure_only_after_unlock(saved_time_bus, sddm_hooks, locker):
+def test_plasma_entry_retries_app_closure_only_after_unlock(saved_time_bus, sddm_hooks, plasma_display, locker):
     state = saved_time_bus
     sddm_hooks.touch()
     session = replace(state.sessions[CHILD_UID], service="sddm", desktop="KDE")
@@ -1084,14 +1309,14 @@ def test_plasma_entry_retries_app_closure_only_after_unlock(saved_time_bus, sddm
         grant, soft_app_end=state.epoch - 60, credit_seconds=720)))
     apps = state.broker._running_apps
     apps.error = OSError("game closure temporarily failed")
-    identity = (CHILD_UID, session.service, session.session_id, session.started_monotonic)
-    deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
     if locker:
         method = "EnterLockedDesktop"
+        identity = (CHILD_UID, session.service, session.session_id, session.started_monotonic)
+        deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
         entry = GLib.Variant("(usstut)", (*identity, 12345, deadline))
     else:
         method = "EnterDesktopForService"
-        entry = GLib.Variant("(usstt)", (*identity, deadline))
+        entry = greeter_entry(state, plasma_display, locked)
     assert call(state.client_for(0), method, entry, "(b)").unpack() == (True,)
     apps.error = None
     state.broker.apply_soft_app_ends()
@@ -1107,7 +1332,8 @@ def test_plasma_entry_retries_app_closure_only_after_unlock(saved_time_bus, sddm
     assert state.accounts.extension == grant
 
 
-def test_sddm_recovers_and_enters_with_saved_time_without_a_panel(saved_time_bus, sddm_hooks, monkeypatch):
+def test_sddm_recovers_and_enters_with_saved_time_without_a_panel(
+        saved_time_bus, sddm_hooks, plasma_display, monkeypatch):
     state = saved_time_bus
     root, admin = state.client_for(0), state.client_for(ADMIN_UID)
     retained = replace(state.sessions.pop(CHILD_UID), service="sddm", desktop="KDE",
@@ -1120,14 +1346,12 @@ def test_sddm_recovers_and_enters_with_saved_time_without_a_panel(saved_time_bus
         CHILD_UID, "child", fixed=FixedGrant(source), intent=PauseIntent(source, shortened, saved),
     ))
     recovery = GLib.Variant("(u)", (CHILD_UID,))
-    deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 30_000_000_000
-    entry = GLib.Variant("(usstt)", (CHILD_UID, "sddm", retained.session_id,
-                                      retained.started_monotonic, deadline))
     sddm_hooks.touch()
+    entry = greeter_entry(state, plasma_display, retained)
 
     assert_bus_refusal(admin, "RecoverChildGrants", recovery, "(b)", AccessDenied.dbus_name)
     assert_bus_refusal(state.client, "EnterDesktopForService", entry, "(b)", AccessDenied.dbus_name)
-    wrong_service = GLib.Variant("(usstt)", (CHILD_UID, "sddm-autologin", "", 0, deadline))
+    wrong_service = GLib.Variant("(ussttt)", (CHILD_UID, "sddm-autologin", "", 0, *entry.unpack()[-2:]))
     assert_bus_refusal(root, "EnterDesktopForService", wrong_service, "(b)", AccessDenied.dbus_name)
     assert state.store.load_record(CHILD_UID) == pending
 
@@ -1190,7 +1414,8 @@ def test_native_locker_requires_root_and_a_verified_session(saved_time_bus, sddm
 
 @pytest.mark.parametrize("method", ("EnterDesktopForService", "EnterLockedDesktop"))
 @pytest.mark.parametrize("withdrawal", ("expired", "disconnected"))
-def test_abandoned_entry_preserves_saved_time(saved_time_bus, sddm_hooks, monkeypatch, method, withdrawal):
+def test_abandoned_entry_preserves_saved_time(
+        saved_time_bus, sddm_hooks, plasma_display, monkeypatch, method, withdrawal):
     state = saved_time_bus
     root = state.client_for(0)
     sddm_hooks.touch()
@@ -1199,7 +1424,7 @@ def test_abandoned_entry_preserves_saved_time(saved_time_bus, sddm_hooks, monkey
 
     def entry(deadline):
         if method == "EnterDesktopForService":
-            return GLib.Variant("(usstt)", (CHILD_UID, "sddm", "", 0, deadline))
+            return greeter_entry(state, plasma_display, deadline=deadline)
         session = state.sessions[CHILD_UID] = replace(state.sessions[CHILD_UID], service="sddm", desktop="KDE",
                                                        locked=True)
         state.broker._sessions.locker_session.return_value = session

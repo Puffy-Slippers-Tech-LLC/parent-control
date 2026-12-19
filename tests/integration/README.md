@@ -1735,7 +1735,6 @@ be in front and an immediate child sign-in opens a new desktop. The runner's
 named operations perform each guarded press, the station's exit and both sign-ins
 (`desktop_session.fixture_station_plan`, `onpc_sddm::fixture_station`).
 These logind, journal and cgroup probes stay in this engineering check.
-It passed on Kubuntu 26.04 in task 013.
 
 ### Interrupted Plasma sign-in beside an outside timer
 
@@ -1755,8 +1754,7 @@ deadline without fixed credit, in the configured native mode with the
 independent schedule. A station request must name the replaced end and the
 soft-app time; cancelling changes nothing. An approval replaces the deadline
 with daily, saved and new time counted once. Restarts and a withdrawal must
-replay nothing. Write interleavings stay in the broker's host tests. It passed
-on Kubuntu 26.04 in task 013.
+replay nothing. Write interleavings stay in the broker's host tests.
 
 ### Plasma widget after a failed first activation
 

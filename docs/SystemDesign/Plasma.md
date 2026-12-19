@@ -235,9 +235,8 @@ choosing **Switch User** opens a fresh greeter if the seat has none. Qualify
 that recovery with the child's desktop retained during installed testing.
 [SDDM command selection](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L471-L476) · [Greeter selection](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/SeatManager.cpp#L149-L174)
 
-The time-limit reason already travels in the PAM conversation, the supported
-way to show text at a greeter or locker, and needs no product change.
-KScreenLocker displayed it in the probe. SDDM forwards such text to its theme
+The time-limit reason travels in the PAM conversation. KScreenLocker displays
+it on the lock screen. SDDM forwards the reason to its theme
 as an information message, but the stock Plasma theme shows only **Login
 Failed**. Leave the theme's failure handling intact and add no second
 message channel. This is the greeter limitation in
@@ -901,9 +900,10 @@ may require submitting an empty password. Removing the drop-in restores
 the original theme selection.
 
 Stock Kubuntu uses a Wayland greeter and ships without an X server. The
-SDDM drop-in selects X11 for the greeter because the [retained session
-probe](#usage-expiry-and-retained-input) recovered keyboard input with that
-setting. The shared DEB depends on `xserver-xorg` for the server and input
+SDDM drop-in sets `DisplayServer=x11` so a desktop returning from the greeter
+can resume keyboard input. The stock Wayland greeter can try to reuse the
+retained session's virtual terminal and leave its keyboard input unavailable.
+The shared DEB depends on `xserver-xorg` for the server and input
 drivers, even when APT omits recommended packages. The managed child's
 desktop and the request station stay on Wayland.
 [SDDM Wayland session command](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L179-L183) · [SDDM greeter backend](https://github.com/sddm/sddm/blob/4fe234b/data/man/sddm.conf.rst.in#L39-L47)
@@ -1161,8 +1161,6 @@ The qualification has these limits:
   allows. The Plasma lock screen shows the time-limit explanation.
 - GDM automatic sign-in was checked for refusal only.
 - Upgrades do not apply, because this is the first Kubuntu release.
-- Package lifecycle checks once recorded an unexplained broker fault that did
-  not recur.
 - The greeter runs on X11. The child's desktop and the station stay on Wayland.
 - Only x86_64 was qualified. Kubuntu 26.10 is not qualified.
 
@@ -1172,8 +1170,7 @@ The qualification has these limits:
 GNOME. Apply the shared checks above to the installed RPM with SELinux
 enforcing.
 
-Keep Fedora's native Wayland greeter. Kubuntu
-[needed an X11 greeter](#usage-expiry-and-retained-input), but Fedora
+Keep Fedora's native Wayland greeter. Plasma Login Manager
 [can allocate another virtual terminal](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L255-L266)
 and [restored keyboard input on both guests](#fedora-kde-observations).
 The [password-protected return](../TestAutomation/E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
@@ -1190,85 +1187,6 @@ keyboard. A visible desktop alone cannot establish usable input.
 | Station | First use, remembered Plasma or GNOME, typed account and the dedicated entry reach only the confined form. X11, missing hooks or an unverified command give no desktop. Check that ordinary sign-in still works. |
 | Desktop | Verify [Plasma 6.8 lock integrity](#plasma-68-lock-screen) and the helper's response to **Pause timer**. Check sign-out, station focus, other users and immediate re-entry. |
 | Lifecycle | Check effective bus reload, native locker updates and retirement, local edits, interrupted configuration, retry, erase and purge without related SELinux denials. Native PAM, ordinary unlock and unrelated policy survive. |
-
-## Kubuntu feasibility evidence
-
-These observations came from VM 42 on the Kubuntu 26.04.1 baseline. Disposable
-hooks and a temporary privileged adapter exercised stock SDDM, Plasma Wayland,
-logind and Malcontent. Each result below describes the mechanism the probe
-exercised. [Baseline-only maintenance](../../tests/integration/Environment.md#baseline-only-maintenance)
-
-### Sign-in, unlock and app policy
-
-The baseline used SDDM `0.21.0+git20250502.4fe234b-2ubuntu3`, Plasma Workspace
-`4:6.6.7-0ubuntu0.1`, KScreenLocker `6.6.5-0ubuntu0.1`, systemd
-`259.9-0ubuntu0.1` and D-Bus `1.16.2-2ubuntu4.1`. Temporary hooks used simulated
-time and grant decisions. Native PAM, system-bus policy and KCalc execution
-were exercised live.
-
-| Probe | Observed result |
-| --- | --- |
-| Fresh SDDM sign-in | The `account` check refused simulated zero time. SDDM showed **Login Failed** for correct credentials at zero. In the autologin probe, the selected-entry variables arrived in `open_session`, with `plasma` and `wayland` for the stock entry. A simulated grant admitted Plasma. Refusing in `open_session` after successful account checks returned to the greeter before the alternate Wayland command wrote its launch marker. |
-| Direct Plasma unlock | The child-run `kde` PAM hook reached a root service that verified the child identity and session and authenticated the candidate password through PAM. A correct password at zero time left the desktop locked and showed **No usable time remains.** beside the stock failure message. An invalid credential left KCalc and the grant alone. With usable time after soft-app expiry, the lock held until the execution block and KCalc's exit were confirmed. |
-| Return through SDDM | The retained path skipped `open_session`. A hook after `common-account` was skipped by `pam_localuser`'s early success for local users. The corrected hook ran after local account validation and before that return. Zero time kept the session inactive and locked, and a wrong password or an expired account skipped the policy hook. With usable time and expired soft-app permission, SDDM returned to the same session after the block and app exit were confirmed. |
-| Child-originated logind unlock | The per-user system-bus policy denied both unlock methods for existing and new clients, including calls to logind's unique connection name. A real locked session stayed locked on `AccessDenied`. Read and lock requests and privileged lock/unlock remained usable. A malformed initial policy had been skipped despite a successful reload response. |
-
-The locker probe refused the fixture's fingerprint and smart-card paths for the
-managed child. An administrator-immutable KDE configuration took precedence
-over the fixture's conflicting password and grace settings. Production must
-qualify the configured factor paths for each supported target. The direct
-locker displayed an exhaustion reason. The SDDM greeter's **Login Failed** is
-an [accepted limit](#admission-and-retained-sessions).
-[KScreenLocker PAM flow](https://github.com/KDE/kscreenlocker/blob/v6.6.5/greeter/pamauthenticator.cpp#L175-L191) · [SDDM PAM ordering](https://github.com/sddm/sddm/blob/4fe234b/src/helper/backend/PamBackend.cpp#L217-L281) · [SDDM retained session](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L464-L497) · [KDE configuration policy](https://develop.kde.org/docs/administration/kiosk/introduction/#kdes-configuration-file-structure-and-hierarchy)
-
-In the first app check, KCalc could still start after compilation and before
-fapolicyd enforced the rule. The corrected runs waited for a real KCalc denial
-and an unaffected command to succeed before closing KCalc and allowing entry.
-KCalc stayed blocked after unlock. This establishes ordering for the probe's
-one native app.
-
-### Usage, expiry and retained input
-
-The privileged adapter used archive Malcontent `0.14.0-0ubuntu1.2`'s public
-interface. Plasma reported `LockedHint` and left `IdleHint` false. The adapter
-owned the idle hint and recorded closed intervals. The broker's daily balance
-held at 80 seconds while locked and resumed after unlock. The Parent App
-settled to the paused balance on its 30-second refresh. Stopping the
-child-owned observer did not stop the privileged accounting or expiry.
-
-The stock Wayland greeter run tried to reuse the retained autologin session's
-VT and failed to restore keyboard input on return. With SDDM's documented
-`DisplayServer=x11` setting and the child still on Plasma Wayland, a real
-300-second station-role approval restored a physical keystroke to the same
-unsaved Kate draft. The kernel freeze was confirmed 0.82 seconds after the
-broker first reported zero in that run.
-
-Keeping the whole child slice frozen through approval timed out on the child
-bus. The successful probe thawed behind the stock locker with a temporary PAM
-hold and released access after `EnterDesktop`. It used the station-role broker
-request and Polkit's text agent. The complete graphical approval-to-return
-journey remains an installed check. The design locks without freezing, so the
-freeze and thaw results are background only.
-[SDDM greeter setting](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#DisplayServer=) · [systemd freezer](https://manpages.ubuntu.com/manpages/resolute/en/man1/systemctl.1.html)
-
-### Passwordless station and remembered selection
-
-A disposable package used the existing form, vendor agent and broker. It kept
-SDDM for sign-in and used archive GNOME Session and Kiosk for the station. An
-empty password opened the confined Wayland station and the selected parent's
-MATE Polkit authentication approved a real 75-second grant. The form showed **Request approved** and
-returned to SDDM. The broker reported 74 seconds remaining. The station
-password stayed locked, and an ordinary parent password sign-in opened
-Plasma normally.
-
-After an ordinary Plasma sign-out, SDDM still showed **Plasma (Wayland)**.
-Without the routing hook the station's PAM gate refused that selection before
-a graphical desktop started. With the documented Wayland `SessionCommand`
-hook, selecting the station with the session menu untouched opened GNOME Kiosk.
-The public UI reported **Request time** and enabled **Cancel** after first-run
-language selection. The launcher passed ordinary accounts' commands through
-and PAM recorded the station's kiosk desktop identity.
-[SDDM remembered choice](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L498-L508) · [SDDM Wayland session command](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#SessionCommand=~2)
 
 ## Fedora KDE observations
 

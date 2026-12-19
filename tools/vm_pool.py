@@ -13,13 +13,21 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import select
+import shutil
 import stat
 import subprocess
 import sys
 import uuid
 
 RUNTIME = Path('/run/onpc-vm-pool')
+RETIRED = '.retired-newvm-'
+LOGS = Path('/var/log/libvirt/qemu')
+LOG_NAME = re.compile(r'(.+?)(?:-fs[0-9]+-virtiofsd)?\.log(?:[.-][0-9]+)*(?:\.(?:gz|xz|zst))?')
+PROFILES = Path('/etc/apparmor.d/libvirt')
+UUID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
+NO_VM = str(uuid.UUID(int=0))  # Serializes cleanup of state that never recorded its VM.
 VARIABLE = 'ONPC_VM_CHECKOUT'
 OPTION = '--vm-checkout='
 _local = ContextVar('vm_checkout', default=None)
@@ -393,33 +401,37 @@ def host_main(argv=None):
         name = vm_config.validate_name(args.retire_domain_state)
         import prepare_baseline as base
         directory = vm_config.STATE_ROOT / name
-        phase = directory / 'phase.json'
-        if not os.path.lexists(directory):
-            return 0
-        base.private_baseline_directory(directory)
-        expected = None
-        if os.path.lexists(phase):
-            base.identity(phase, private=True, mode=0o600)
-            expected = json.loads(phase.read_bytes())['source']['layout']['uuid']
-        elif set(path.name for path in directory.iterdir()) - {'.lock'}:
-            raise ValueError('vm-pool: missing baseline identity; preserve state')
         import libvirt
         connection = libvirt.open(vm_config.URI)
         try:
-            current = identity(connection.lookupByName(name).UUIDString())
+            domain = lookup(connection.lookupByName, name)
+            current = identity(domain.UUIDString()) if domain is not None else None
         finally:
             connection.close()
         if args.expected_uuid is not None and identity(args.expected_uuid) != current:
             raise ValueError('vm-pool: provisioning VM identity changed')
-        expected = identity(expected if expected is not None else current)
+        held = binding()
+        if held is not None:
+            erase_profile(held[0])  # The caller reserved this powered-off VM to remove it.
+        if current is None:
+            erase_logs(name)
+        if not os.path.lexists(directory):
+            return 0
+        base.private_baseline_directory(directory)
+        recorded = recorded_uuid(directory)
+        deleted = current is None or recorded not in (None, current)
+        if recorded is None and not deleted and set(path.name for path in directory.iterdir()) - {'.lock'}:
+            raise ValueError('vm-pool: missing baseline identity; preserve state')
+        expected = recorded or current
+        owner = held[0] if held is not None else current or expected or NO_VM
 
         def select_registered_domain():
             # The staged registry entry is only published after provisioning.
             # Unregistered domains must be identified by the UUID from the caller.
             configured = next((vm for vm in vm_config.registry().values()
                                if name.casefold() in vm.selectors), None)
-            if configured is None:
-                if args.expected_uuid is None:
+            if configured is None or configured.host.name != vm_config.execution_host():
+                if args.expected_uuid is None and current is not None:
                     raise ValueError('vm-pool: retirement of an unregistered VM requires its UUID')
                 return
             if configured.name != name:
@@ -430,25 +442,20 @@ def host_main(argv=None):
             select_registered_domain()
             connection = libvirt.open(vm_config.URI)
             try:
-                domain = connection.lookupByName(name)
-                if domain.UUIDString() != current or domain.isActive():
+                domain = lookup(connection.lookupByName, name)
+                if (domain.UUIDString() if domain is not None else None) != current or (
+                        domain is not None and domain.isActive()):
                     raise ValueError('vm-pool: state retirement requires the same powered-off VM')
-                if expected != current:
-                    try:
-                        connection.lookupByUUIDString(expected)
-                    except libvirt.libvirtError as error:
-                        if error.get_error_code() != libvirt.VIR_ERR_NO_DOMAIN:
-                            raise
-                    else:
-                        raise ValueError('vm-pool: old VM still exists; preserve its state')
-                retire_domain_state(name, expected, checkout_uuid=current)
+                if expected not in (None, current) and lookup(connection.lookupByUUIDString, expected) is not None:
+                    raise ValueError('vm-pool: old VM still exists; preserve its state')
+                retire_domain_state(name, expected, checkout_uuid=owner, deleted=deleted)
             finally:
                 connection.close()
         from types import SimpleNamespace
         from e2e_watch import begin
         from watch_activity import operation
         select_registered_domain()
-        with operation('Retiring completed state for a recreated VM'), checkout(current, compute=False):
+        with operation('Retiring completed state of a replaced or deleted VM'), checkout(owner, compute=False):
             holder = SimpleNamespace(watch=None)
             begin(holder)
             try:
@@ -457,6 +464,8 @@ def host_main(argv=None):
                 if holder.watch is not None:
                     holder.watch.close()
         return 0
+    if argv[:1] == ['--orphaned-state']:
+        return orphaned_state(argv[1:])
     if argv[:1] == ['--provision-domain']:
         parser = argparse.ArgumentParser(allow_abbrev=False)
         parser.add_argument('--provision-domain', required=True)
@@ -506,11 +515,138 @@ def host_main(argv=None):
     return keep(vm_uuid, wait=not args.no_wait, ready=ready)
 
 
-def retire_domain_state(name, expected, *, checkout_uuid=None):
-    """Retire completed provenance, preserving it outside the active VM name.
+def lookup(find, value):
+    """Return a libvirt domain, or None once it has been deleted."""
+    import libvirt
+    try:
+        return find(value)
+    except libvirt.libvirtError as error:
+        if error.get_error_code() != libvirt.VIR_ERR_NO_DOMAIN:
+            raise
+        return None
+
+
+def recorded_uuid(directory):
+    import prepare_baseline as base
+    phase = directory / 'phase.json'
+    if not os.path.lexists(phase):
+        return None
+    base.identity(phase, private=True, mode=0o600)
+    try:
+        return identity(json.loads(phase.read_bytes())['source']['layout']['uuid'])
+    except (KeyError, TypeError, ValueError):
+        return None  # An unfinished capture may not have recorded its VM yet.
+
+
+def erase_state(directory, identifier):
+    """Delete a removed VM's saved state and its app snapshot credentials."""
+    import prepare_baseline as base
+    import vm_config
+
+    def erase(path):
+        def ignore_missing(_function, _path, error):
+            if not isinstance(error, FileNotFoundError):
+                raise error
+        base.private_baseline_directory(path)
+        shutil.rmtree(path, onexc=ignore_missing)
+
+    if identifier is not None:
+        erase_profile(identifier)
+        host = vm_config.execution_host()
+        for branch in vm_config.branch_registry(vm_config.read_document(validate_agent=False)).values():
+            if branch['host'] != host:
+                continue
+            storage = Path(branch['repo_root']) / 'output/test-runs'
+            for root in (storage, *storage.glob('host/remote/*/output/test-runs')):
+                for path in root.glob('privileged/state/online-appsnapshot-' + identifier):
+                    erase(path)
+    if not directory.name.startswith(RETIRED):
+        # An interrupted deletion must never look like the state of a usable VM.
+        retired = directory.with_name(RETIRED + directory.name + '-' + uuid.uuid4().hex)
+        os.rename(directory, retired)
+        directory = retired
+    erase(directory)
+    base.sync_directory(directory.parent)
+
+
+def erase_profile(identifier):
+    """Delete the AppArmor profile that libvirt keeps after a VM is deleted."""
+    for suffix in ('', '.files'):
+        (PROFILES / f'libvirt-{identifier}{suffix}').unlink(missing_ok=True)
+
+
+def vm_logs():
+    """Map each VM name to its current and rotated QEMU logs."""
+    logs = {}
+    for path in LOGS.glob('*.log*'):
+        if match := LOG_NAME.fullmatch(path.name):
+            logs.setdefault(match[1], []).append(path)
+    return logs
+
+
+def erase_logs(name):
+    for path in vm_logs().get(name, ()):
+        path.unlink(missing_ok=True)
+
+
+def orphaned_state(entries):
+    """List saved state, logs and profiles of deleted VMs, or delete the listed entries."""
+    import libvirt
+    import prepare_baseline as base
+    import vm_config
+    connection = libvirt.open(vm_config.URI)
+
+    def existing():
+        domains = connection.listAllDomains()
+        return {domain.name() for domain in domains}, {domain.UUIDString() for domain in domains}
+
+    def orphaned(directory):
+        names, identifiers = existing()
+        return directory.name.startswith(RETIRED) or (
+            directory.name not in names and recorded_uuid(directory) not in identifiers)
+
+    try:
+        found = {path.name: path for path in vm_config.STATE_ROOT.iterdir()
+                 if path.is_dir() and not path.is_symlink() and
+                 (path.name.startswith(RETIRED) or not path.name.startswith('.'))}
+        if not entries:
+            names, identifiers = existing()
+            profiles = {path.name.removeprefix('libvirt-').removesuffix('.files')
+                        for path in PROFILES.glob('libvirt-*')}
+            print(json.dumps(dict(
+                state=sorted(name for name, path in found.items() if orphaned(path)),
+                logs=sorted(vm_logs().keys() - names),
+                profiles=sorted(value for value in profiles - identifiers if UUID.fullmatch(value)))), flush=True)
+            return 0
+        for name in entries:
+            if UUID.fullmatch(name):
+                if name in existing()[1]:
+                    raise ValueError('vm-pool: the VM of this profile exists again: ' + name)
+                erase_profile(name)
+                continue
+            if name in found:
+                directory = found[name]
+                base.private_baseline_directory(directory)
+                identifier = recorded_uuid(directory)
+                with checkout(identifier or NO_VM, compute=False):
+                    if not orphaned(directory):
+                        raise ValueError('vm-pool: the VM of this saved state exists again: ' + name)
+                    # Keep the credentials of a VM that still exists.
+                    erase_state(directory, None if identifier in existing()[1] else identifier)
+            if name in existing()[0]:
+                raise ValueError('vm-pool: the VM of these logs exists again: ' + name)
+            erase_logs(name)
+        return 0
+    finally:
+        connection.close()
+
+
+def retire_domain_state(name, expected, *, checkout_uuid=None, deleted=False):
+    """Delete the saved state of a VM that is being replaced or was deleted.
 
     Called only by the fixed provisioning dispatcher under the current VM checkout.
-    Keep the old directory intact for diagnosis; never delete test artifacts.
+    While the VM exists, unfinished or unexpected state refuses. Once it is
+    deleted, nothing can resume that state.
     """
     import prepare_baseline as base
     import vm_config
@@ -522,29 +658,28 @@ def retire_domain_state(name, expected, *, checkout_uuid=None):
     descriptor = None
     try:
         descriptor = base.open_controller_lock(directory / '.lock', vm_uuid=checkout_uuid or expected)
-        base.Capture(None, None, None, anchor=Path('/unused'),
-                     directory=directory).require_idle_attempt()
-        phase = directory / 'phase.json'
-        if os.path.lexists(phase):
-            base.identity(phase, private=True, mode=0o600)
-            state = json.loads(phase.read_bytes())
-            base.require(state.get('phase') == 'finalized' and
-                         state['source']['layout']['uuid'] == expected,
-                         'state:provisioning-baseline-identity')
-        else:
-            base.require(set(path.name for path in directory.iterdir()) <= {'.lock'},
-                         'state:provisioning-missing-baseline')
-        for path in directory.rglob('*'):
-            if path.is_dir() and not path.is_symlink():
-                base.private_baseline_directory(path)
+        if not deleted:
+            base.Capture(None, None, None, anchor=Path('/unused'),
+                         directory=directory).require_idle_attempt()
+            phase = directory / 'phase.json'
+            if os.path.lexists(phase):
+                base.identity(phase, private=True, mode=0o600)
+                state = json.loads(phase.read_bytes())
+                base.require(state.get('phase') == 'finalized' and
+                             state['source']['layout']['uuid'] == expected,
+                             'state:provisioning-baseline-identity')
             else:
-                base.identity(path, private=True, mode=0o600)
+                base.require(set(path.name for path in directory.iterdir()) <= {'.lock'},
+                             'state:provisioning-missing-baseline')
+            for path in directory.rglob('*'):
+                if path.is_dir() and not path.is_symlink():
+                    base.private_baseline_directory(path)
+                else:
+                    base.identity(path, private=True, mode=0o600)
         base.require(base.private_baseline_directory(directory) == original,
                      'state:provisioning-directory-changed')
-        retired = directory.with_name('.retired-newvm-' + name + '-' + uuid.uuid4().hex)
-        os.rename(directory, retired)
-        base.sync_directory(directory.parent)
-        print('vm-pool: retired old VM state to ' + str(retired), file=sys.stderr, flush=True)
+        erase_state(directory, expected)
+        print('vm-pool: deleted the saved state of the old VM ' + name, file=sys.stderr, flush=True)
     finally:
         if descriptor is not None:
             base.close_controller_lock(descriptor)

@@ -45,6 +45,7 @@ and cleanup.
 | `tools/installapps` | Same queue selectors | `all` online entries; skips VMs whose tags have no apps | Host compute cap; isolated workers |
 | `tools/prepare-appsnapshot` | Same queue selectors | Enabled queue | Host compute cap; isolated workers |
 | `tools/newvm` | Same queue selectors, to recreate registered VMs | Requires `--id` and `--vmconfig` | Concurrent batch; installation uses host compute admission |
+| `tools/deletevm` | Same queue selectors | Refuses without `--vm` or `--orphans` | Serial; continues past a failed VM and reports failure |
 | `tools/backupvm`, `tools/restorevm` | Same queue selectors | `all` online entries | Archive work is serial; preparation after restore uses host compute admission |
 | `tools/cleanup-e2e` | Same queue selectors, or `--host-only` for no VM access | Enabled queue | Serial; stops on a cleanup failure |
 | `tools/test-vm` maintenance | One registered name or ID | Refuses maintenance without an explicit target | One owned target |
@@ -244,6 +245,12 @@ after a fresh boot. Successful unattended boots require their guest
 completion witness and an observed clean power-off.
 The disk slot is released before entering the existing manual preparation route
 under the same VM checkout. These stages require no GUI input.
+
+[`tools/deletevm`](../../tools/deletevm) permanently
+[deletes VMs and their files](../../tests/integration/Environment.md#deleting-vms)
+under the same checkout, layout and reference guards as replacement. Use it
+instead of deleting a VM in virt-manager. Sessions use `--y` only when deletion
+of those VMs is explicitly authorized.
 
 Operate the selected, individually pinned VM only through maintained
 preparation/execution routes and `tools/test-vm` for maintenance. Do not bypass

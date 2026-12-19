@@ -411,6 +411,8 @@ def test_executor_source_wait_and_preparation_failure_release_capacity(executor_
 @pytest.fixture
 def pool(tmp_path, monkeypatch):
     monkeypatch.setattr(vm_pool, 'RUNTIME', tmp_path / 'pool')
+    monkeypatch.setattr(vm_pool, 'LOGS', tmp_path / 'logs')
+    monkeypatch.setattr(vm_pool, 'PROFILES', tmp_path / 'profiles')
     return vm_pool.RUNTIME
 
 
@@ -462,8 +464,7 @@ def test_provisioning_retires_only_completed_private_vm_state(pool, tmp_path, mo
         command = ['--retire-domain-state', 'vm', '--expected-uuid', B]
         assert vm_pool.host_main(command) == 0
         assert not directory.exists()
-        retired, = state_root.glob('.retired-newvm-vm-*')
-        assert (retired / 'phase.json').read_bytes() == original
+        assert not list(state_root.glob('.retired-newvm-*'))
         assert vm_pool.host_main(command) == 0
     assert unrelated.is_dir()
 

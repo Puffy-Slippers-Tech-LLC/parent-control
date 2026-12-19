@@ -288,6 +288,25 @@ def boot_and_wait(identifier, xml, log, witness, phase):
     raise ValueError(f'{phase}: guest did not shut down within {BOOT_TIMEOUT // 60} minutes')
 
 
+STAGING_FILES = ('vmlinuz', 'initrd', 'seed.iso', 'serial.log')
+
+
+def orphaned_staging(directory, identifiers):
+    """Return the VM UUIDs of preserved installation files whose VM no longer exists."""
+    found = (re.fullmatch(r'\.newvm-([0-9a-f-]{36})-.+', path.name) for path in Path(directory).iterdir())
+    return sorted({match[1] for match in found if match}.difference(identifiers))
+
+
+def remove_staging(directory, identifier):
+    """Delete the installation files that failed attempts preserved for a removed VM."""
+    for stage in Path(directory).glob(f'.newvm-{identifier}-*'):
+        if stage.is_symlink():
+            raise ValueError(f'Installation files must not be a symlink: {stage}')
+        for name in STAGING_FILES:
+            (stage / name).unlink(missing_ok=True)
+        stage.rmdir()
+
+
 @contextmanager
 def staging(disk, identifier):
     # These files are directly opened by system QEMU. Stage only its per-VM

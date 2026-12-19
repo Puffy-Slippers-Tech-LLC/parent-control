@@ -89,6 +89,31 @@ Here `--vmhost` only filters the selection; it never moves a VM.
 [batch](#batches-and-interruption), even for one VM, after the same red
 confirmation. The 32-ID limit applies only to `--id`.
 
+### Deleting VMs
+
+Run `tools/deletevm --vm SELECTOR [--vmhost HOSTS] [--y]` instead of deleting a
+VM in virt-manager, which can leave its disk behind. It selects registered VMs under the
+[VM selector contract](../../docs/Mandates/VM-Mandate.MD#target-selection), so
+it skips offline VMs and hosts. After one red confirmation, or with `--y`, it
+deletes each powered-off VM with its disk, internal snapshots, preserved
+installation files, saved baseline state, app snapshot credentials, QEMU logs and
+AppArmor profile, then removes its row from the invoking checkout's registry.
+Commit that registry change and update the other checkouts.
+
+Deletion uses the same checkout, layout and reference guards as
+[replacement](#creating-a-blank-vm), except that unfinished test state is deleted
+with its VM. A VM that was already partly deleted by hand is
+finished the same way. A failed VM keeps its
+registry row, so the command can be repeated.
+
+`tools/deletevm --orphans [--vmhost HOSTS]` finds test VMs, disks,
+installation files, saved state, QEMU logs and AppArmor profiles on those hosts that the invoking checkout's registry does not
+list. VMs, disks and logs must have a name that a configured VM profile can
+produce; the other files must belong to a VM that no longer exists. It always lists its findings and
+asks before deleting, because another checkout may still register them or be
+creating them. Answer no to only list them. It needs the current installed helper;
+refresh the host with `./setup.sh --test-tools-only --vmhost HOST`.
+
 ### Batches and interruption
 
 With `--id`, both modes accept one ID or a batch of at most 32: a range such as `401-409`, a
@@ -194,11 +219,11 @@ chain. The shared snapshot helper verifies that snapshots belong to that VM and 
 removing their metadata with the old domain. External snapshot storage is refused.
 Unexpected layouts and unconfirmed existing
 disk files are refused, as are names colliding with another VM's ID.
-Completed test/baseline state is retired under the current VM checkout before
-overwrite. Creation also retires stale completed state left by an already removed
-domain. The old private directory is preserved beside the active state directory
-as `.retired-newvm-NAME-UNIQUE`; interrupted work, unsafe files and an old UUID
-still used by another domain refuse retirement. Successful creation refreshes
+Completed test/baseline state is deleted under the current VM checkout before
+overwrite. Creation also deletes any state left by an already removed domain.
+Interrupted work of the existing VM, unsafe files and an old UUID still used by
+another domain refuse. Replacing a VM also deletes the
+installation files preserved by its failed attempts. Successful creation refreshes
 VM-host helpers to clear obsolete UUID pins before subsequent preparation.
 Creation uses the installed development helper; refresh it on the selected
 host with `./setup.sh --test-tools-only`. SSH creation also requires a configured

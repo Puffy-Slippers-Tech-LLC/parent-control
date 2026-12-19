@@ -186,7 +186,8 @@ fi
 %{_datadir}/oh-no-parent-control/
 %{_datadir}/doc/oh-no-parent-control/
 %{_datadir}/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/
-%{_datadir}/plasma/plasmoids/com.puffyslippers.ohnoParentControl/
+# Configuration refreshes the widget file times so Plasma drops its cached copy.
+%verify(not mtime) %{_datadir}/plasma/plasmoids/com.puffyslippers.ohnoParentControl/
 %{_datadir}/dbus-1/system.d/oh-no-parent-control-plasma.conf
 %{_datadir}/dbus-1/system-services/com.puffyslippers.OhNoParentControl1.service
 %{_datadir}/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -94,10 +95,17 @@ def orphaned_state(*entries):
     return result.stdout
 
 
+def finish_remote_change():
+    """Ignore Ctrl+C on an SSH host from here on, so the client records the result first."""
+    if vm_config.remote_origin() is not None:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
 def remove_leftovers(request):
     """Delete confirmed installation files, saved state, logs and profiles of deleted VMs."""
     from newvm_install import orphaned_staging, remove_staging
 
+    finish_remote_change()
     present = orphaned_staging(request['directory'], read_virsh('list', '--all', '--uuid').split())
     for identifier in set(present).intersection(request['staging']):
         remove_staging(request['directory'], identifier)
@@ -210,7 +218,9 @@ def provision(request):
         directory = os.open(disk.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         held.callback(os.close, directory)
         # Serialize provisioning from different checkouts even when there is no VM UUID to reserve.
+        # Ctrl+C stops a queued worker here; nothing has changed yet.
         fcntl.flock(directory, fcntl.LOCK_EX)
+        finish_remote_change()
 
         def check_disk_path(expected=overwrite_disk):
             parent = os.stat(disk.parent, follow_symlinks=False)
@@ -355,9 +365,10 @@ def format_environment(document):
 
 
 def run_remote(root, host, args, *, output=None, wait=False, stdin_file=None):
-    """Run a newvm worker on an SSH host; Ctrl+C interrupts it unless wait is set.
+    """Run a newvm worker on an SSH host; Ctrl+C interrupts it.
 
-    A waited step completes; its Ctrl+C is honored once its result is recorded.
+    With wait, a worker past finish_remote_change() completes instead, and its
+    Ctrl+C is honored once its result is recorded.
     """
     from remote_sources import RemoteVM
     from regression_process import Control
@@ -368,7 +379,7 @@ def run_remote(root, host, args, *, output=None, wait=False, stdin_file=None):
             ['/usr/bin/python3', '-IBu', str(root / 'tools/newvm'), *args],
             env=test_launcher.environment(root), output=output, stdin_file=stdin_file,
             stderr_output=lambda data: (sys.stderr.buffer.write(data), sys.stderr.buffer.flush()),
-            wait_on_cancel=wait, preserve_exit=wait)
+            preserve_exit=wait)
     if control.stopped.is_set():
         INTERRUPTED.set()
         if status:

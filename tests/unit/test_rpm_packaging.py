@@ -97,6 +97,14 @@ def test_fedora_payload_shares_runtime_and_has_native_integrations(fedora_payloa
     assert 'session requisite pam_oh_no_parent_control.so kiosk\n' in stack
     manifest = json.loads((payload / 'usr/share/oh-no-parent-control/package-activation.json').read_text())
     files = {entry['path']: entry for entry in manifest['files']}
+    greeter = 'usr/lib/systemd/user/plasma-login.service.d/oh-no-parent-control.conf'
+    imports = 'usr/share/oh-no-parent-control/plasmalogin'
+    components = f'{imports}/org/kde/breeze/components'
+    assert (payload / greeter).read_text().splitlines() == ['[Service]', f'Environment=QML_IMPORT_PATH=/{imports}']
+    assert (payload / components / 'Login.qml').read_bytes() == (ROOT / 'data/plasma/Login.qml').read_bytes()
+    assert (payload / components / 'native').readlink() == Path('/usr/lib64/qt6/qml/org/kde/breeze/components')
+    for path in (greeter, f'{components}/Login.qml', f'{components}/qmldir', f'{components}/base/qmldir'):
+        assert files[path]['activation'] == 'reboot'
     broker_path = 'usr/lib/oh-no-parent-control/broker/oh_no_parent_control'
     for name in ('data_migration.py', 'grant_store.py'):
         assert files[f'{broker_path}/{name}']['activation'] == 'process-restart'

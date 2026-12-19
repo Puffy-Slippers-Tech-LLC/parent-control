@@ -212,7 +212,7 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     themes = root / 'usr/share/sddm/themes'
     for name in ('breeze', 'kubuntu', 'kubuntu-light'):
         theme = themes / '.oh-no-parent-control' / name
-        assert (theme / 'Login.qml').read_bytes() == (ROOT / 'data/sddm/Login.qml').read_bytes()
+        assert (theme / 'Login.qml').read_bytes() == (ROOT / 'data/plasma/Login.qml').read_bytes()
         assert (theme / 'base/Login.qml').resolve() == themes / name / 'Login.qml'
         components = dict(line.split() for line in (theme / 'qmldir').read_text().splitlines())
         assert components['Login'] == 'Login.qml'

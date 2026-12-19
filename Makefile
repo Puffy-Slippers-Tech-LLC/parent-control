@@ -94,6 +94,8 @@ PLASMA_ENV := data/plasma-env/00-oh-no-parent-control.sh data/plasma-env/zz-oh-n
 PLASMA_UNITS := oh-no-parent-control-plasma-expiry.service oh-no-parent-control-plasma-locker.socket \
 	oh-no-parent-control-plasma-locker@.service
 SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control
+PLASMA_LOGIN_COMPONENTS := $(DATADIR)/oh-no-parent-control/plasmalogin/org/kde/breeze/components
+PLASMA_LOGIN_DROPIN := plasma-login.service.d/oh-no-parent-control.conf
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir \
 	$(DATADIR)/pam-configs/oh-no-parent-control-session-limits \
@@ -101,6 +103,8 @@ ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
 	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf
+else ifeq ($(PACKAGE_DISTRIBUTION),fedora)
+ACTIVATION_MANIFEST_PATHS += $(PLASMA_LOGIN_COMPONENTS) $(SYSTEMD_USER_DIR)/$(PLASMA_LOGIN_DROPIN)
 endif
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
 ACTIVATION_MANIFEST_PATHS += $(DATADIR)/applications/$(PLASMA_PREFERENCES)
@@ -240,7 +244,8 @@ PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-cont
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
 PACKAGE_SOURCE_FILES += packaging/ubuntu_plasma.py \
 	data/pam-configs/oh-no-parent-control-sddm-greeter data/pam-configs/oh-no-parent-control-sddm \
-	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir
+	data/sddm.conf.d/90-oh-no-parent-control.conf data/plasma/Login.qml data/sddm/qmldir
+PACKAGE_SOURCE_FILES += data/plasmalogin/qmldir data/plasmalogin/base/qmldir data/systemd/user/$(PLASMA_LOGIN_DROPIN)
 PACKAGE_SOURCE_FILES += packaging/plasma.py tools/plasma_locker_auth.c tools/plasma_locker_check.py \
 	$(PLASMA_ENV) data/pam-configs/oh-no-parent-control-plasma-locker \
 	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
@@ -681,7 +686,7 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -m 0644 data/sddm.conf.d/90-oh-no-parent-control.conf "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	# Load Background.qml in the original directory so relative wallpapers still resolve.
 	install -d "$(DESTDIR)$(SDDM_THEMES)"
-	install -m 0644 data/sddm/Login.qml data/sddm/qmldir "$(DESTDIR)$(SDDM_THEMES)/"
+	install -m 0644 data/plasma/Login.qml data/sddm/qmldir "$(DESTDIR)$(SDDM_THEMES)/"
 	set -e; for theme in breeze kubuntu kubuntu-light; do \
 		dir="$(DESTDIR)$(SDDM_THEMES)/$$theme"; \
 		install -d "$$dir"; \
@@ -692,6 +697,14 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 			ln -sfn "base/$$file" "$$dir/$$file"; \
 		done; \
 	done
+else ifeq ($(PACKAGE_DISTRIBUTION),fedora)
+	# Extend only the greeter's Breeze screen. Re-export the installed module
+	# for all other components, including the ordinary account delegate.
+	install -d "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/base"
+	install -m 0644 data/plasma/Login.qml data/plasmalogin/qmldir "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/"
+	install -m 0644 data/plasmalogin/base/qmldir "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/base/"
+	ln -sfn /usr/lib64/qt6/qml/org/kde/breeze/components "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/native"
+	install -D -m 0644 data/systemd/user/$(PLASMA_LOGIN_DROPIN) "$(DESTDIR)$(SYSTEMD_USER_DIR)/$(PLASMA_LOGIN_DROPIN)"
 endif
 	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env"
 	install -m 0644 $(PLASMA_ENV) "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env/"

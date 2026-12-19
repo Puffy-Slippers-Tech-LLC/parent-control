@@ -1144,7 +1144,8 @@ to the greeter. The child's live session has stock Kubuntu look and feel, as
 does a fresh account, while an explicit personal choice is kept. The parent's
 sign-out brings the child's lock screen forward. Its password box stays open
 for over five minutes, then a real password unlocks the same session. Parent
-then names Kubuntu as experimental. SDDM's remembered entry name stays the same. Only then is the paused balance with soft-app time
+then names Kubuntu as experimental, or shows no platform notice once the
+installed support map marks Kubuntu as supported. SDDM's remembered entry name stays the same. Only then is the paused balance with soft-app time
 seeded, because a child's sign-in would start it. The station is then opened
 from its tile, and its lease must be held. The same package is reinstalled.
 Configuration must close the station and release the lease. Both locked

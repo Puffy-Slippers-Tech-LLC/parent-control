@@ -8,8 +8,9 @@ The [specification](Specification.md) identifies the installed acceptance
 baselines. Both use GNOME Shell 50, the version declared by the packaged
 child extension.
 DEB and RPM installation, reinstallation and upgrades have no distribution,
-version or edition gate. The Ubuntu DEB also carries the working Kubuntu
-26.04 integration for a future release. The sole runtime distribution restriction
+version or edition gate. The Ubuntu DEB also carries the Kubuntu 26.04
+integration, [qualified](SystemDesign/Plasma.md#kubuntu-qualification-result)
+with SDDM and Plasma Wayland but not yet marked officially supported. The sole runtime distribution restriction
 is [limited-child Plasma entry](SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
 Today fresh sign-in, greeter return and direct unlock require a trusted
 Ubuntu or Kubuntu OS ID. A derivative's `ID_LIKE`, package format and installed hooks

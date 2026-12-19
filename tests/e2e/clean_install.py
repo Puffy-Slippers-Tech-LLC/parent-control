@@ -9,8 +9,13 @@ from ui_observations import SettingsObservation
 
 
 INSTALL = package_installation()
+PARENT = parent_management()
 MANAGE = {
-    **parent_management(),
+    'parent-command': PARENT.pop('parent-command'),
+    'parent-window': PARENT.pop('parent-window'),
+    # The notice follows this family's entry in the installed support map.
+    'parent-platform': 'ui:parent-platform-notice',
+    **PARENT,
     'apps-page': 'ui:parent-apps-page',
     'app-rows': 'ui:parent-app-rows',
     'switch-user': 'system:parent-switch-user',

@@ -15,6 +15,7 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
 import pwd
 import re
 import stat
@@ -1097,9 +1098,11 @@ GREETER_OPERATIONS |= PLASMALOGIN_OPERATIONS
 OPERATIONS |= PLASMALOGIN_OPERATIONS
 # Plasma's application launcher (Alt+F1): the administrator's ready desktop,
 # the open launcher's focused empty search and the selected Parent result.
-# Parent then names the running platform in its experimental notice.
+# Parent's platform notice then follows the installed support map.
 PLASMA_LAUNCHER_OPERATIONS = frozenset({'plasma-launcher-ready', 'plasma-launcher-search',
                                         'plasma-launcher-result'})
+PLATFORM_SUPPORT = Path('/usr/share/oh-no-parent-control/platform-support.json')
+DISPLAY_MANAGER = Path('/etc/systemd/system/display-manager.service')
 OPERATIONS |= PLASMA_LAUNCHER_OPERATIONS | {'parent-platform-notice'}
 # The child's Plasma lock screen (provider exception: KScreenLocker exposes Qt
 # object names, not product IDs). Read it ready before the wake key, wake it,
@@ -15440,13 +15443,37 @@ class AccessibleUI:
             self.wait_search(read, 'plasma-launcher-' + stage)
 
     def parent_platform_notice(self):
-        """Parent's notice names the running platform as experimental."""
+        """Parent's platform notice follows the installed support map on every family.
+
+        The family comes from public facts as in the product: os-release, with
+        Ubuntu under SDDM counted as Kubuntu. The packaged map is release
+        metadata, not policy or storage. A supported family shows no notice;
+        any other names itself as experimental.
+        """
+        release = platform.freedesktop_os_release()
+        os_id, name, version = release.get('ID', ''), release.get('NAME', 'Linux'), release.get('VERSION_ID', '')
+        if os_id == 'ubuntu' and DISPLAY_MANAGER.resolve().name == 'sddm.service':
+            os_id, name = 'kubuntu', 'Kubuntu'
+        try:
+            support = json.loads(PLATFORM_SUPPORT.read_text(encoding='utf-8'))['official_support']
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise UiError('ui:platform-support-map') from error
+        require(isinstance(support, dict), 'ui:platform-support-map')
+        if support.get(f'{os_id}{version}-{platform.machine()}') is True:
+            def absent():
+                require(self.absent_id('parent-platform-notice-title', within='parent-window',
+                                       incomplete_raises=True), 'ui:parent-platform-notice')
+                return True
+
+            self.wait(absent, 'parent-platform-notice')
+            return
+
         def read():
             title = self.snapshot_owned_target('parent-platform-notice-title', check_prompt=True)
             return None if title is None else title.getText()
 
         text = self.wait(read, 'parent-platform-notice', prompt_in_predicate=True)
-        require(re.fullmatch(r'Kubuntu \d+\.\d+ — Experimental Compatibility', text or ''),
+        require(text == f'{name} {version}'.strip() + ' — Experimental Compatibility',
                 'ui:parent-platform-notice')
 
     def shell_search_field(self):

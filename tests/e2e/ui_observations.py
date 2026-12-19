@@ -970,7 +970,7 @@ OPERATION_LABELS.update({
     'plasma-launcher-ready': 'Checking the administrator’s Plasma desktop before opening the launcher',
     'plasma-launcher-search': 'Checking the Plasma launcher’s empty search field',
     'plasma-launcher-result': 'Checking that the Plasma launcher selected the Parent App',
-    'parent-platform-notice': 'Reading the Parent App’s experimental platform notice',
+    'parent-platform-notice': 'Checking the Parent App’s platform notice against the installed support map',
 })
 OPERATION_LABELS.update({operation: 'Checking the SDDM sign-in surface and its intended input'
                          for operation in accessible_ui.SDDM_GREETER_OPERATIONS})

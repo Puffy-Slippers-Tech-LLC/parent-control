@@ -1100,7 +1100,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "On a supported computer without the app, use the shared guarded SSH administrator helper to install the verified supplied release with the documented package command. Read the actual completion and reboot notice."},
           {"id": "step-2", "operation": "ui", "description": "Restart using the shared LIFE02 system command. At sign-in, check that personal accounts remain available and the Oh No! Parent Control request station is offered."},
-          {"id": "step-3", "operation": "ui", "description": "Sign in as the parent, open Oh No! Parent Control, select a child and read fresh Screen Limits and App Limits settings. Switch User, enter the request station, read its form, and Cancel back to sign-in."}
+          {"id": "step-3", "operation": "ui", "description": "Sign in as the parent, open Oh No! Parent Control, read its platform notice, select a child and read fresh Screen Limits and App Limits settings. Switch User, enter the request station, read its form, and Cancel back to sign-in."}
         ],
         "end": [
           {"id": "end", "operation": "collect", "description": "End the attempt and collect private, secret-excluding step evidence and separate product, infrastructure, collection, and cleanup outcomes; preserve first failure."}
@@ -1113,7 +1113,7 @@
       "assertions": {
         "visible": [
           {"id": "installation-notice", "step_id": "step-1", "description": "Installation displays *** REBOOT REQUIRED: reboot before using the kiosk session. *** as its last printed output; on Fedora it is the final nonempty product-scriptlet line and DNF's own messages may follow. The notice must be readable; color does not determine acceptance."},
-          {"id": "visible-result", "step_id": "step-3", "description": "Installation completes with a readable notice. After restart, Parent shows initial limits off, zero daily allowance and no app blocks; the request station opens and exits normally."}
+          {"id": "visible-result", "step_id": "step-3", "description": "Installation completes with a readable notice. After restart, Parent names the computer's platform as experimental only when the installed package does not mark its family as supported, and shows initial limits off, zero daily allowance and no app blocks; the request station opens and exits normally."}
         ],
         "backend": [],
         "other_user": []

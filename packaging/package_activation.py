@@ -90,11 +90,12 @@ def activation_for(path: str) -> str:
         "usr/libexec/oh-no-parent-control-execution-policy-ready",
     }:
         return "none"
-    # GDM runs the gate for each new desktop session; configuration runs the
-    # sync and starts its watch. Running sessions keep their desktop.
+    # The gate runs for each new desktop session. Configuration runs the
+    # sync with its SDDM adapter and starts the watch.
     if path in {
         "usr/libexec/oh-no-parent-control-session-gate",
         "usr/libexec/oh-no-parent-control-session-gate-sync",
+        "usr/lib/oh-no-parent-control/broker/oh_no_parent_control/sddm_gate.py",
         "usr/lib/systemd/system/oh-no-parent-control-session-gate.service",
         "usr/lib/systemd/system/oh-no-parent-control-session-gate.path",
     }:

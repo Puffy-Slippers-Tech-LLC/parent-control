@@ -26,22 +26,32 @@ from oh_no_parent_control.grant_store import GrantRecord, GrantStore, SavedBalan
 from tests.support.broker import make_broker
 
 
-def test_configured_plasma_login_requires_its_own_hook_for_live_pairing(plasma_hooks, tmp_path, monkeypatch):
-    sddm, plasmalogin = plasma_hooks
-    sddm.hooks.touch()
+@pytest.mark.parametrize("installed", (desktops.SDDM, desktops.PLASMA_LOGIN), ids=("sddm", "plasmalogin"))
+def test_configured_plasma_manager_requires_its_own_final_script(plasma_hooks, tmp_path, monkeypatch, installed):
+    service = installed.unit.removesuffix(".service")
+    expected_path = Path("/etc/xdg/plasma-workspace/env") / f"zz-oh-no-parent-control-{service}.sh"
+    assert installed.hooks == expected_path
+    manager = next(row for row in plasma_hooks if row.unit == installed.unit)
+    other_manager = next(row for row in plasma_hooks if row is not manager)
+    other_manager.hooks.touch()
     selected = tmp_path / "display-manager.service"
-    selected.symlink_to("plasmalogin.service")
+    selected.symlink_to(installed.unit)
     monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", selected)
 
-    assert desktops.configured_login_manager() == "plasmalogin"
-    assert desktops.default_login_manager() is plasmalogin
-    assert desktops.greeter_manager("plasmalogin-greeter") is None
-    assert desktops.desktop_pairing("plasmalogin", "KDE", "wayland") is None
+    assert desktops.configured_login_manager() == service
+    assert desktops.default_login_manager() is manager
+    assert desktops.greeter_manager(manager.greeter_service) is None
+    assert desktops.desktop_pairing(service, "KDE", "wayland") is None
+    manager.hooks.mkdir()
+    assert not manager.active
+    manager.hooks.rmdir()
 
-    plasmalogin.hooks.touch()
-    assert desktops.greeter_manager("plasmalogin-greeter") is plasmalogin
-    assert desktops.desktop_pairing("plasmalogin", "KDE", "wayland") is plasmalogin
-    assert desktops.login_manager("plasmalogin-autologin") is None
+    template = tmp_path / "final-environment.sh"
+    template.touch()
+    manager.hooks.symlink_to(template)
+    assert desktops.greeter_manager(manager.greeter_service) is manager
+    assert desktops.desktop_pairing(service, "KDE", "wayland") is manager
+    assert desktops.login_manager(manager.automatic_service) is None
 
 
 def test_incomplete_account_properties_preserve_saved_time_until_promotion_is_confirmed(tmp_path):

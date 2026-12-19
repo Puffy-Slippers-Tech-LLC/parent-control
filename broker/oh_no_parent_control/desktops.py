@@ -24,6 +24,7 @@ KIOSK_DESKTOP = "oh-no-parent-control"
 # X11 starts through Xsession, which runs the account's own startup files
 # before the session command, so a limited child's desktop is Wayland.
 SESSION_TYPE = "wayland"
+PLASMA_ENV_DIR = Path("/etc/xdg/plasma-workspace/env")
 OS_RELEASE_PATHS = (Path("/etc/os-release"), Path("/usr/lib/os-release"))
 OS_RELEASE_LIMIT = 64 * 1024
 
@@ -88,7 +89,7 @@ class LoginManager:
     broker_records_use: bool = False
     broker_enforces_expiry: bool = False
     protects_logind: bool = False
-    hooks: Path | None = None          # installed hooks that switch the row on
+    hooks: Path | None = None          # final environment script that enables the row
     requires_child_extension: bool = True
     limited_desktop_os_ids: frozenset[str] | None = None
 
@@ -98,7 +99,7 @@ class LoginManager:
 
     @property
     def active(self) -> bool:
-        return self.hooks is None or self.hooks.exists()
+        return self.hooks is None or self.hooks.is_file()
 
     def admits_limited_desktop(self) -> bool:
         """Whether this OS can admit a limited child through the pairing."""
@@ -125,7 +126,7 @@ GDM = LoginManager(
 )
 
 
-def _plasma_login_manager(service: str, *, hooks: Path, helper: Path,
+def _plasma_login_manager(service: str, *, helper: Path,
                           os_ids: frozenset[str], entry_is_path: bool = False) -> LoginManager:
     return LoginManager(
         unit=f"{service}.service",
@@ -143,7 +144,7 @@ def _plasma_login_manager(service: str, *, hooks: Path, helper: Path,
         broker_records_use=True,
         broker_enforces_expiry=True,
         protects_logind=True,
-        hooks=hooks,
+        hooks=PLASMA_ENV_DIR / f"zz-oh-no-parent-control-{service}.sh",
         requires_child_extension=False,
         limited_desktop_os_ids=os_ids,
     )
@@ -151,13 +152,11 @@ def _plasma_login_manager(service: str, *, hooks: Path, helper: Path,
 
 SDDM = _plasma_login_manager(
     "sddm",
-    hooks=Path("/usr/libexec/oh-no-parent-control-sddm-session"),
     helper=Path(f"/usr/lib/{sysconfig.get_config_var('MULTIARCH')}/sddm/sddm-helper"),
     os_ids=frozenset({"ubuntu", "kubuntu"}),
 )
 PLASMA_LOGIN = _plasma_login_manager(
     "plasmalogin",
-    hooks=Path("/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-plasmalogin.sh"),
     helper=Path("/usr/libexec/plasmalogin-helper"),
     os_ids=frozenset({"fedora"}),
     entry_is_path=True,

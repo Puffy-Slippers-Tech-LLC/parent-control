@@ -512,6 +512,12 @@ def test_failed_remove_keeps_guard_until_verified_rollback(machine):
     assert not mask.is_symlink()
     assert grant.read_text() == 'saved grant\n'
     assert machine.commands.index("uninstall --restore") < machine.commands.index("systemctl unmask")
+    if machine.distribution == 'ubuntu':
+        commands = [line.rstrip() for line in machine.commands.splitlines()]
+        sync = commands.index("session-gate-sync")
+        activate = commands.index("distro-pam --distribution ubuntu activate-desktop")
+        verify = commands.index("distro-pam --distribution ubuntu verify")
+        assert sync < activate < verify < commands.index("kiosk-lifecycle --distribution ubuntu rollback")
 
 
 def test_runtime_override_refuses_removal(machine):

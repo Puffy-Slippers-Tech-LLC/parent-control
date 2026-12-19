@@ -8,8 +8,10 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import stat
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -2651,13 +2653,14 @@ def test_ubuntu_sddm_configuration_locks_the_owned_station_before_publishing_the
     selected_manager.symlink_to('sddm.service')
     result = run()
     assert result.returncode == 0, result.stderr
-    commands = (root / 'commands').read_text().splitlines()
+    commands = [line.rstrip() for line in (root / 'commands').read_text().splitlines()]
     assert 'passwd --delete oh-no-parent-control' not in commands
     lock = commands.index("usermod --password ! oh-no-parent-control")
     setup_pam = commands.index('oh-no-parent-control-distro-pam --distribution ubuntu install')
+    sync = commands.index('oh-no-parent-control-session-gate-sync')
     activate = commands.index('oh-no-parent-control-distro-pam --distribution ubuntu activate-desktop')
     release = commands.index('oh-no-parent-control-kiosk-lifecycle --distribution ubuntu release')
-    assert lock < setup_pam < activate < release
+    assert lock < setup_pam < sync < activate < release
     assert selected_manager.readlink() == Path('sddm.service')
 
 
@@ -2669,17 +2672,18 @@ def plasma_integration(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, 'lifecycle_migration', migration)
     monkeypatch.setitem(sys.modules, 'distro_pam', load_module('test_desktop_distro_pam',
                                                                ROOT / 'packaging/distro_pam.py'))
+    monkeypatch.setitem(sys.modules, 'plasma', load_module('test_plasma_lifecycle', ROOT / 'packaging/plasma.py'))
     return load_module('test_ubuntu_plasma_lifecycle', ROOT / 'packaging/ubuntu_plasma.py')
 
 
 def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_settings(
         tmp_path, monkeypatch, plasma_integration):
-    desktop = plasma_integration
+    plasma = plasma_integration.plasma
     migration = sys.modules['lifecycle_migration']
     target = tmp_path / 'etc/sddm.conf.d/90-oh-no-parent-control.conf'
     target.parent.mkdir(mode=0o755)
     receipt = migration.STATE_DIRECTORY / ('installed-plasma-' + target.name)
-    desktop.owned(target, b'old owned bytes\n')
+    plasma.owned(target, b'old owned bytes\n')
 
     def interrupt(path, contents, mode=0o600):
         if path == target:
@@ -2687,34 +2691,41 @@ def test_ubuntu_plasma_integration_retries_exact_ownership_and_preserves_local_s
         migration.write(path, contents, mode)
 
     with monkeypatch.context() as temporary:
-        temporary.setattr(desktop, 'write', interrupt)
+        temporary.setattr(plasma, 'write', interrupt)
         with pytest.raises(OSError, match='interrupted after the package recorded the candidate'):
-            desktop.owned(target, b'new owned bytes\n')
+            plasma.owned(target, b'new owned bytes\n')
     assert target.read_bytes() == b'old owned bytes\n' and len(receipt.read_text().splitlines()) == 2
-    desktop.owned(target, b'new owned bytes\n')
+    plasma.owned(target, b'new owned bytes\n')
     assert target.read_bytes() == b'new owned bytes\n' and len(receipt.read_text().splitlines()) == 1
     target.write_bytes(b'local configuration\n')
     with pytest.raises(ValueError, match='preserving unowned or modified Plasma integration'):
-        desktop.owned(target)
+        plasma.owned(target)
     assert target.read_bytes() == b'local configuration\n' and receipt.is_file()
     target.write_bytes(b'new owned bytes\n')
-    desktop.owned(target)
+    plasma.owned(target)
     assert not target.exists() and not receipt.exists()
 
 
 @pytest.fixture
 def plasma_desktop(tmp_path, plasma_integration):
     desktop = plasma_integration
-    for name in ('CONFIG', 'THEMES', 'SHARE', 'LAUNCHER', 'LIFECYCLE', 'FENCE', 'SYSTEMD', 'RUNTIME',
-                 'PAM', 'VENDOR_PAM', 'NATIVE_PAM', 'PLASMA_SESSION', 'PLASMA_ENV'):
+    plasma = desktop.plasma
+    for name in ('CONFIG', 'THEMES', 'LAUNCHER', 'LIFECYCLE', 'FENCE', 'PAM', 'SERVICE_POLICY'):
         setattr(desktop, name, tmp_path / getattr(desktop, name).relative_to('/'))
-    desktop.NATIVE_PAM.mkdir()
+    for name in ('SHARE', 'SYSTEMD', 'RUNTIME', 'PAM', 'VENDOR_PAM', 'NATIVE_PAM',
+                 'PLASMA_SESSION', 'PLASMA_COMMAND', 'PLASMA_ENV', 'LIBEXEC'):
+        setattr(plasma, name, tmp_path / getattr(plasma, name).relative_to('/'))
+    plasma.NATIVE_PAM.mkdir()
+    plasma.PLASMA_SESSION.parent.mkdir(parents=True)
+    plasma.PLASMA_COMMAND.parent.mkdir(parents=True)
+    plasma.write(plasma.PLASMA_SESSION, b'[Desktop Entry]\nExec=/usr/bin/startplasma-wayland\n', 0o644)
+    plasma.write(plasma.PLASMA_COMMAND, b'plasma', 0o755)
     desktop.LIFECYCLE.mkdir(parents=True)
     desktop.FENCE.parent.mkdir()
     desktop.LAUNCHER.parent.mkdir()
     desktop.write(desktop.LIFECYCLE / 'sddm-session', b'launcher', 0o755)
     template = (ROOT / 'data/sddm.conf.d' / desktop.CONFIG.name).read_bytes()
-    desktop.write(desktop.SHARE / desktop.CONFIG.name, template, 0o644)
+    desktop.write(plasma.SHARE / desktop.CONFIG.name, template, 0o644)
     theme = desktop.THEMES / '.oh-no-parent-control/breeze'
     (theme / 'base').mkdir(parents=True)
     for file in ('Main.qml', 'Login.qml', 'qmldir', 'metadata.desktop', 'theme.conf',
@@ -2722,11 +2733,11 @@ def plasma_desktop(tmp_path, plasma_integration):
         (theme / file).touch()
     desktop.PAM.mkdir(parents=True, exist_ok=True)
     desktop.write(desktop.PAM / 'other', b'@include common-auth\n', 0o644)
-    (desktop.SHARE / 'pam').mkdir()
-    desktop.write(desktop.SHARE / 'pam/oh-no-parent-control-plasma-locker', b'auth substack @NATIVE_SERVICE@', 0o644)
-    (desktop.SHARE / 'plasma-env').mkdir()
-    for name in desktop.ENV_SCRIPTS:
-        desktop.write(desktop.SHARE / 'plasma-env' / name, (ROOT / 'data/plasma-env' / name).read_bytes(), 0o644)
+    (plasma.SHARE / 'pam').mkdir()
+    plasma.write(plasma.SHARE / 'pam/oh-no-parent-control-plasma-locker', b'auth substack @NATIVE_SERVICE@', 0o644)
+    (plasma.SHARE / 'plasma-env').mkdir()
+    for name in (plasma.EARLY_ENV, plasma.FINAL_ENV):
+        plasma.write(plasma.SHARE / 'plasma-env' / name, (ROOT / 'data/plasma-env' / name).read_bytes(), 0o644)
     desktop.sddm_installed = lambda: True
     desktop.conffiles = {}
 
@@ -2738,32 +2749,42 @@ def plasma_desktop(tmp_path, plasma_integration):
                 for path, data in desktop.conffiles.items())
         return subprocess.CompletedProcess(args, 0, stdout=output)
 
-    desktop.run = run
-    desktop.verify_pam = desktop.verify_stock_session = desktop.verify_socket = lambda: None
-    desktop.LIBEXEC = desktop.LAUNCHER.parent
+    desktop.run = plasma.run = run
+    desktop.verify_pam = desktop.verify_stock_session = lambda: None
     for name in ('auth', 'check'):
-        (desktop.LIBEXEC / ('oh-no-parent-control-plasma-locker-' + name)).touch(mode=0o755)
+        (plasma.LIBEXEC / ('oh-no-parent-control-plasma-locker-' + name)).touch(mode=0o755)
     return desktop
 
 
 def test_station_theme_and_locker_configuration_are_published_separately(tmp_path, plasma_desktop):
     desktop = plasma_desktop
-    template = (desktop.SHARE / desktop.CONFIG.name).read_bytes()
+    plasma = desktop.plasma
+    template = (plasma.SHARE / desktop.CONFIG.name).read_bytes()
     theme = desktop.THEMES / '.oh-no-parent-control/breeze'
     # Kubuntu ships no face or U2F rules; PAM would use `other` for them.
     for service in ('kde', 'kde-fingerprint', 'kde-smartcard'):
-        (desktop.VENDOR_PAM / service).touch(mode=0o644)
+        (plasma.VENDOR_PAM / service).touch(mode=0o644)
     local = tmp_path / 'etc/xdg/kscreenlockerrc'
     local.parent.mkdir()
     local.write_text('[Daemon]\nTimeout=2\n')
+    before, after = plasma.PLASMA_ENV / plasma.EARLY_ENV, plasma.final_env('sddm')
+    plasma.PLASMA_COMMAND.chmod(0o644)
+    desktop.activate()
+    assert desktop.LAUNCHER.is_file() and not after.exists() and not before.exists()
+    assert not (desktop.PAM / 'kde').exists()
+    desktop.verify()
+    plasma.PLASMA_COMMAND.chmod(0o755)
+    legacy = plasma.PLASMA_ENV / plasma.FINAL_ENV
+    legacy.parent.mkdir(parents=True)
+    plasma.owned(legacy, (plasma.SHARE / 'plasma-env' / plasma.FINAL_ENV).read_bytes())
     desktop.activate()
     assert desktop.CONFIG.read_bytes() == template + b'\n[Theme]\nCurrent=.oh-no-parent-control/breeze\n'
-    for service in desktop.LOCKER_SERVICES:
-        native = desktop.VENDOR_PAM / service if service in ('kde', 'kde-fingerprint', 'kde-smartcard') else (
+    for service in plasma.LOCKER_SERVICES:
+        native = plasma.VENDOR_PAM / service if service in ('kde', 'kde-fingerprint', 'kde-smartcard') else (
             desktop.PAM / 'other')
         assert (desktop.PAM / service).read_text() == f'auth substack {native}'
-    before, after = (desktop.PLASMA_ENV / name for name in desktop.ENV_SCRIPTS)
     assert before.is_file() and after.is_file()
+    assert not legacy.exists() and not plasma.final_env('plasmalogin').exists()
     assert local.read_text() == '[Daemon]\nTimeout=2\n'
     (theme / 'base/Login.qml').unlink()
     after.unlink()
@@ -2771,7 +2792,7 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
         desktop.verify()
     desktop.activate()
     assert desktop.CONFIG.read_bytes() == template
-    assert after.read_bytes() == (ROOT / 'data/plasma-env' / after.name).read_bytes()
+    assert after.read_bytes() == (ROOT / 'data/plasma-env' / plasma.FINAL_ENV).read_bytes()
 
     before.write_text('# local edit\n')
     for action in (desktop.activate, desktop.remove):
@@ -2779,17 +2800,93 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
             action()
         assert before.read_text() == '# local edit\n' and after.is_file()
     before.write_bytes((ROOT / 'data/plasma-env' / before.name).read_bytes())
-    desktop.remove()
+    plasma.PLASMA_SESSION.unlink()
+    desktop.activate()
     assert not before.exists() and not after.exists()
-    assert not list(desktop.STATE_DIRECTORY.glob('installed-plasma-*'))
+    assert desktop.LAUNCHER.is_file() and not (desktop.PAM / 'kde').exists()
+    desktop.verify()
+    desktop.sddm_installed = lambda: False
+    desktop.activate()
+    assert not desktop.LAUNCHER.exists() and not desktop.CONFIG.exists()
+    assert not list(plasma.STATE_DIRECTORY.glob('installed-plasma-*'))
     assert local.read_text() == '[Daemon]\nTimeout=2\n'
+
+
+def test_plasma_publication_waits_for_a_verified_bus_reload(plasma_desktop, monkeypatch):
+    desktop = plasma_desktop
+    plasma = desktop.plasma
+    plasma.SYSTEMD.mkdir(parents=True)
+    endpoint = SimpleNamespace(st_mode=stat.S_IFSOCK | 0o666, st_uid=0)
+    monkeypatch.setattr(plasma, 'LOCKER_ENDPOINT', SimpleNamespace(lstat=lambda: endpoint))
+    marker = plasma.final_env('sddm')
+    run = plasma.run
+    commands = []
+    reject_reload = True
+
+    def live_run(arguments):
+        commands.append(arguments)
+        if arguments[0] == '/usr/bin/busctl':
+            assert not marker.exists()
+            assert desktop.CONFIG.is_file() and desktop.LAUNCHER.is_file()
+            assert all((desktop.PAM / service).is_file() for service in plasma.LOCKER_SERVICES)
+            if reject_reload:
+                raise subprocess.CalledProcessError(1, arguments)
+        return run(arguments)
+
+    monkeypatch.setattr(plasma, 'run', live_run)
+    monkeypatch.setattr(desktop, 'run', live_run)
+    for expected_marker in (False, True):
+        assert marker.exists() == expected_marker
+        with pytest.raises(subprocess.CalledProcessError):
+            desktop.activate()
+        assert not marker.exists() and not plasma.final_env('plasmalogin').exists()
+        reject_reload = False
+        desktop.activate()
+        assert marker.is_file() and stat.S_IMODE(marker.stat().st_mode) == 0o644
+        desktop.verify()
+        reject_reload = True
+    start = commands.index(['/usr/bin/deb-systemd-invoke', 'start', plasma.LOCKER_SOCKET])
+    active = commands.index(['/usr/bin/systemctl', 'is-active', '--quiet', plasma.LOCKER_SOCKET])
+    reload = next(index for index, args in enumerate(commands) if args[-1] == 'ReloadConfig')
+    assert start < active < reload
+
+
+@pytest.mark.parametrize('failure', ['locker', 'manager'])
+def test_sddm_station_fence_survives_interrupted_removal(plasma_desktop, monkeypatch, failure):
+    desktop = plasma_desktop
+    plasma = desktop.plasma
+    desktop.activate()
+    config = desktop.CONFIG.read_bytes()
+    fence = desktop.FENCE.read_bytes()
+    assert int(fence) > 0
+
+    erase = plasma.erase
+    target = desktop.PAM / 'kde' if failure == 'locker' else desktop.CONFIG
+
+    def interrupt(path):
+        if path == target:
+            raise OSError('desktop cleanup interrupted')
+        erase(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plasma, 'erase', interrupt)
+        with pytest.raises(OSError, match='desktop cleanup interrupted'):
+            desktop.remove()
+    assert desktop.CONFIG.read_bytes() == config and desktop.FENCE.read_bytes() == fence
+
+    desktop.activate()
+    desktop.verify()
+    assert desktop.FENCE.read_bytes() == fence
+    desktop.remove()
+    assert not desktop.FENCE.exists() and not desktop.CONFIG.exists() and not desktop.LAUNCHER.exists()
 
 
 def test_locker_wraps_dpkg_conffiles_and_restores_native_factors_after_retry(plasma_desktop, monkeypatch):
     desktop = plasma_desktop
+    plasma = desktop.plasma
     kde = desktop.PAM / 'kde'
     finger = desktop.PAM / 'kde-fingerprint'
-    card = desktop.VENDOR_PAM / 'kde-smartcard'
+    card = plasma.VENDOR_PAM / 'kde-smartcard'
     desktop.conffiles.update({kde: b'@include common-auth\n', finger: b'auth required pam_fprintd.so\n'})
     for path, data in desktop.conffiles.items():
         desktop.write(path, data, 0o644)
@@ -2798,15 +2895,15 @@ def test_locker_wraps_dpkg_conffiles_and_restores_native_factors_after_retry(pla
     with pytest.raises(ValueError, match='preserving modified'):
         desktop.activate()
     assert kde.read_bytes() == desktop.conffiles[kde] and finger.read_bytes() == b'# local edit\n'
-    assert not list(desktop.NATIVE_PAM.iterdir())
+    assert not list(plasma.NATIVE_PAM.iterdir())
     finger.write_bytes(desktop.conffiles[finger])
     finger.chmod(0o600)
     with pytest.raises(ValueError, match='preserving unowned or modified'):
         desktop.activate()
-    assert not list(desktop.NATIVE_PAM.iterdir())
+    assert not list(plasma.NATIVE_PAM.iterdir())
     finger.chmod(0o644)
 
-    write = desktop.write
+    write = plasma.write
 
     def interrupt(path, data, mode=0o600):
         if path == finger:
@@ -2814,18 +2911,18 @@ def test_locker_wraps_dpkg_conffiles_and_restores_native_factors_after_retry(pla
         write(path, data, mode)
 
     with monkeypatch.context() as patch:
-        patch.setattr(desktop, 'write', interrupt)
+        patch.setattr(plasma, 'write', interrupt)
         with pytest.raises(OSError, match='interrupted service replacement'):
             desktop.activate()
     assert finger.read_bytes() == desktop.conffiles[finger]
     desktop.activate()
     desktop.activate()
     for path, data in desktop.conffiles.items():
-        copy = desktop.NATIVE_PAM / ('pam-' + path.name)
+        copy = plasma.NATIVE_PAM / ('pam-' + path.name)
         assert copy.read_bytes() == data
         assert path.read_text() == f'auth substack {copy}'
     assert (desktop.PAM / card.name).read_text() == f'auth substack {card}'
-    copy = desktop.NATIVE_PAM / 'pam-kde'
+    copy = plasma.NATIVE_PAM / 'pam-kde'
     copy.write_bytes(b'# modified native rules\n')
     for action in (desktop.verify, desktop.activate, desktop.remove):
         with pytest.raises(ValueError, match='preserving unowned or modified'):
@@ -2840,20 +2937,21 @@ def test_locker_wraps_dpkg_conffiles_and_restores_native_factors_after_retry(pla
     desktop.verify()
     assert copy.read_bytes() == desktop.conffiles[kde]
     with monkeypatch.context() as patch:
-        patch.setattr(desktop, 'write', interrupt)
+        patch.setattr(plasma, 'write', interrupt)
         with pytest.raises(OSError, match='interrupted service replacement'):
             desktop.remove()
     desktop.remove()
     for path, data in desktop.conffiles.items():
         assert path.read_bytes() == data
     assert card.read_bytes() == b'auth required pam_sss.so\n' and not (desktop.PAM / card.name).exists()
-    assert not list(desktop.NATIVE_PAM.iterdir())
-    assert not list(desktop.STATE_DIRECTORY.glob('installed-plasma-*'))
+    assert not list(plasma.NATIVE_PAM.iterdir())
+    assert not list(plasma.STATE_DIRECTORY.glob('installed-plasma-*'))
 
 
 def test_locker_follows_distro_moves_between_vendor_and_conffile_layouts(plasma_desktop, monkeypatch):
     desktop = plasma_desktop
-    vendor = desktop.VENDOR_PAM / 'kde'
+    plasma = desktop.plasma
+    vendor = plasma.VENDOR_PAM / 'kde'
     desktop.write(vendor, b'@include common-auth\n', 0o644)
     desktop.refresh_lockers()
     assert not (desktop.PAM / 'kde').exists()
@@ -2868,7 +2966,7 @@ def test_locker_follows_distro_moves_between_vendor_and_conffile_layouts(plasma_
         desktop.refresh_lockers()
     candidate.write_bytes(desktop.conffiles[kde])
     desktop.refresh_lockers()
-    native = desktop.NATIVE_PAM / 'pam-kde'
+    native = plasma.NATIVE_PAM / 'pam-kde'
     assert kde.read_text() == f'auth substack {native}'
     assert native.read_bytes() == desktop.conffiles[kde]
     assert candidate.read_bytes() == desktop.conffiles[kde]
@@ -2889,7 +2987,7 @@ def test_locker_follows_distro_moves_between_vendor_and_conffile_layouts(plasma_
     desktop.activate()
     del desktop.conffiles[kde]
     kde.unlink()
-    erase = desktop.erase
+    erase = plasma.erase
 
     def interrupt(path):
         if path == native:
@@ -2897,7 +2995,7 @@ def test_locker_follows_distro_moves_between_vendor_and_conffile_layouts(plasma_
         erase(path)
 
     with monkeypatch.context() as patch:
-        patch.setattr(desktop, 'erase', interrupt)
+        patch.setattr(plasma, 'erase', interrupt)
         with pytest.raises(OSError, match='copy cleanup interrupted'):
             desktop.remove()
     desktop.remove()

@@ -3,17 +3,6 @@ set -e
 
 @grant_retirement@
 
-if [ "$1" = abort-remove ]; then
-    # A new erase can be aborted after an interrupted reinstall. Finish any
-    # committed retirement from the earlier erase before restoring this one.
-    finish_grant_retirement
-    /usr/libexec/oh-no-parent-control-uninstall --restore
-@pam_restore@
-@desktop_configure@
-    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ verify
-    /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ rollback
-fi
-
 release_removal_guard() {
     if [ -f /var/lib/oh-no-parent-control/uninstall-broker-mask ]; then
         if [ "$(readlink /run/systemd/system/oh-no-parent-control-broker.service)" = /dev/null ]; then
@@ -38,19 +27,26 @@ activate_broker() {
     fi
 }
 
-enable_session_gate() {
-    # A child with screen-time limits may start only GNOME. Gate every other
-    # installed desktop before the next sign-in, and watch for new ones.
+configure_desktops() {
+    # Sync the session choices before publishing the manager's Plasma hook.
     systemctl enable oh-no-parent-control-session-gate.service \
         oh-no-parent-control-session-gate.path >/dev/null
     /usr/libexec/oh-no-parent-control-session-gate-sync
     @service_command@ start oh-no-parent-control-session-gate.path >/dev/null
+@desktop_configure@
 }
 
 if [ "$1" = abort-remove ]; then
+    # A new erase can be aborted after an interrupted reinstall. Finish any
+    # committed retirement from the earlier erase before restoring this one.
+    finish_grant_retirement
+    /usr/libexec/oh-no-parent-control-uninstall --restore
+@pam_restore@
+    configure_desktops
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ verify
+    /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ rollback
     release_removal_guard
     activate_broker start
-    enable_session_gate
 fi
 
 if [ "$1" = configure ]; then
@@ -246,7 +242,6 @@ if [ "$1" = configure ]; then
 
     echo 'oh-no-parent-control: reloading systemd and D-Bus configuration' >&2
     systemctl --system daemon-reload
-@desktop_configure@
     # The bus resolves policy user names only when it loads configuration.
     # Reload after creating the accounts and wait before starting services;
     # invoke-rc.d does not wait on a degraded system.
@@ -307,7 +302,7 @@ if [ "$1" = configure ]; then
     if [ -f /var/lib/oh-no-parent-control/uninstall-enforcement.json ]; then
         /usr/libexec/oh-no-parent-control-uninstall --restore
     fi
-    enable_session_gate
+    configure_desktops
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ commit
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ release
     # Migration stops the broker even on an unchanged reinstall. Ensure it is

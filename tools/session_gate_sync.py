@@ -18,16 +18,14 @@ import sys
 import syslog
 
 sys.path.append("/usr/lib/oh-no-parent-control/broker")
-from oh_no_parent_control.desktops import SDDM, UNGATED_DESKTOPS, default_login_manager  # noqa: E402
+from oh_no_parent_control import sddm_gate  # noqa: E402
+from oh_no_parent_control.desktops import UNGATED_DESKTOPS  # noqa: E402
 
 GATE = "/usr/libexec/oh-no-parent-control-session-gate"
 MARKER = "X-Oh-No-Parent-Control-Gate=true"
 OVERRIDE_ROOT = Path("/usr/local/share")
 SESSIONS = "wayland-sessions"
 GROUP = "[Desktop Entry]"
-GNOME_KIOSK_EXAMPLES = frozenset({"gnome-kiosk-script-wayland", "org.gnome.Kiosk.SearchApp.Session"})
-SDDM_STATE = Path("/var/lib/sddm/state.conf")
-MAX_SDDM_STATE = 64 * 1024
 
 
 def data_dirs() -> list[Path]:
@@ -41,10 +39,14 @@ def read(path: Path) -> str:
     return path.read_bytes().decode("utf-8", "surrogateescape")
 
 
-def is_marked(path: Path) -> bool:
+def is_marked(path: Path, *, strict: bool = False) -> bool:
     try:
-        return MARKER in read(path).split("\n")
+        return stat.S_ISREG(path.lstat().st_mode) and MARKER in read(path).split("\n")
+    except FileNotFoundError:
+        return False
     except OSError:
+        if strict:
+            raise
         return False
 
 
@@ -99,10 +101,7 @@ def desired(directories: list[Path]) -> dict[str, str]:
             if path.parent == overrides and is_marked(path):
                 continue
             found[identifier] = path
-    # SDDM remembers an absolute path. Moving Plasma to the override
-    # directory invalidates that choice, so the first visible entry wins.
-    # Both GNOME Kiosk examples sort before Plasma on a stock install.
-    hide_examples = not SDDM.desktops.isdisjoint(found) and default_login_manager() is SDDM
+    hidden_sessions = sddm_gate.hidden_sessions(found)
     result = {}
     for identifier, path in found.items():
         # A file at or before our override directory cannot be shadowed.
@@ -111,7 +110,7 @@ def desired(directories: list[Path]) -> dict[str, str]:
                           f"onpc.session-gate sync outcome=not-gated session={identifier}")
             continue
         try:
-            text = gated(read(path), no_display=hide_examples and identifier in GNOME_KIOSK_EXAMPLES)
+            text = gated(read(path), no_display=identifier in hidden_sessions)
         except OSError:  # GDM skips an unreadable file too.
             syslog.syslog(syslog.LOG_WARNING,
                           f"onpc.session-gate sync outcome=unreadable session={identifier}")
@@ -150,50 +149,16 @@ def sync(directories: list[Path], *, remove=False):
             continue  # Administrator file; desired() already reported it.
         if not path.exists() or read(path) != text:
             write(path, text)
-    removed = {}
+    removing = set()
     for path in overrides.glob("*.desktop") if overrides.is_dir() else ():
-        if path.name.removesuffix(".desktop") not in wanted and not path.is_symlink() and is_marked(path):
-            path.unlink()
-            original = next((directory / SESSIONS / path.name for directory in directories
-                             if directory != OVERRIDE_ROOT and (directory / SESSIONS / path.name).is_file()), None)
-            if original is not None:
-                removed[path] = original
-    if removed:
-        remember_originals(removed)
+        if path.name.removesuffix(".desktop") not in wanted and is_marked(path, strict=remove):
+            removing.add(path)
+    sddm_gate.remember_originals(removing, write=write)
+    for path in removing:
+        if is_marked(path, strict=remove):
+            path.unlink(missing_ok=True)
     if remove and overrides.is_dir() and not any(overrides.iterdir()):
         overrides.rmdir()
-
-
-def remember_originals(removed: dict[Path, Path]):
-    """Point SDDM's remembered session from a deleted copy to its original file.
-
-    SDDM remembers the last session by path. When that file is gone it starts
-    the first visible session instead, which can be a GNOME Kiosk example.
-    Best effort: an unreadable or unusual state file is left alone.
-    """
-    try:
-        fd = os.open(SDDM_STATE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            data = stream.read(MAX_SDDM_STATE + 1) if stat.S_ISREG(info.st_mode) else b""
-        if len(data) > MAX_SDDM_STATE:
-            raise OSError("oversized SDDM state")
-        text = data.decode("utf-8", "surrogateescape")
-        lines, section = text.split("\n"), None
-        for index, line in enumerate(lines):
-            stripped = line.strip()
-            if stripped.startswith("["):
-                section = stripped
-                continue
-            key, equals, value = stripped.partition("=")
-            if section == "[Last]" and equals and key.strip() == "Session" and Path(value.strip()) in removed:
-                lines[index] = f"Session={removed[Path(value.strip())]}"
-        if "\n".join(lines) != text:
-            write(SDDM_STATE, "\n".join(lines), mode=info.st_mode & 0o777, owner=(info.st_uid, info.st_gid))
-    except FileNotFoundError:
-        return
-    except OSError:
-        syslog.syslog(syslog.LOG_WARNING, "onpc.session-gate sync outcome=sddm-state-unchanged")
 
 
 def stamps(directories: list[Path]) -> list[int | None]:

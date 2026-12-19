@@ -3,9 +3,15 @@
 import pytest
 
 import session_gate_sync as sync
-from oh_no_parent_control import desktops
+from oh_no_parent_control import desktops, sddm_gate
 
 GATE = "/usr/libexec/oh-no-parent-control-session-gate"
+KIOSK_EXAMPLES = {
+    "gnome-kiosk-script-wayland":
+        "[Desktop Entry]\nExec=gnome-session --session gnome-kiosk-script\nNoDisplay=false\n",
+    "org.gnome.Kiosk.SearchApp.Session":
+        "[Desktop Entry]\nExec=gnome-session --session org.gnome.Kiosk.SearchApp\n",
+}
 
 
 def session(directory, identifier, text):
@@ -21,7 +27,9 @@ def dirs(tmp_path, monkeypatch, capture_syslog):
     for directory in (flatpak, local, system):
         directory.mkdir()
     monkeypatch.setattr(sync, "OVERRIDE_ROOT", local)
-    monkeypatch.setattr(sync, "SDDM_STATE", tmp_path / "state.conf")
+    monkeypatch.setattr(sddm_gate, "STATE", tmp_path / "state.conf")
+    monkeypatch.setattr(sddm_gate, "VENDOR_WAYLAND_SESSIONS", system / "wayland-sessions")
+    monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", tmp_path / "display-manager.service")
     return flatpak, local, system
 
 
@@ -52,23 +60,17 @@ def test_every_desktop_outside_the_allowlist_starts_through_the_gate(dirs):
     assert sorted(p.name for p in (local / "wayland-sessions").iterdir()) == ["plasma.desktop"]
 
 
-def test_sddm_fallback_skips_kiosk_examples_after_plasma_moves_to_local(dirs, monkeypatch):
+def test_sddm_fallback_skips_kiosk_examples_after_plasma_moves_to_local(dirs):
     _, local, system = dirs
-    monkeypatch.setattr(sync, "default_login_manager", lambda: desktops.SDDM)
-    examples = {
-        "gnome-kiosk-script-wayland":
-            "[Desktop Entry]\nExec=gnome-session --session gnome-kiosk-script\nNoDisplay=false\n",
-        "org.gnome.Kiosk.SearchApp.Session":
-            "[Desktop Entry]\nExec=gnome-session --session org.gnome.Kiosk.SearchApp\n",
-    }
-    for identifier, text in examples.items():
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.SDDM.unit)
+    for identifier, text in KIOSK_EXAMPLES.items():
         session(system, identifier, text)
     session(system, "plasma", "[Desktop Entry]\nName=Plasma\nExec=startplasma-wayland\n")
     session(system, "oh-no-parent-control", "[Desktop Entry]\nExec=kiosk-entry\n")
     session(system, "sway", "[Desktop Entry]\nExec=sway\n")
 
     sync.sync([local, system])
-    for identifier, original in examples.items():
+    for identifier, original in KIOSK_EXAMPLES.items():
         assert override(system, identifier).read_text() == original
         entry = override(local, identifier).read_text()
         command = original.split("Exec=")[1].splitlines()[0]
@@ -79,7 +81,7 @@ def test_sddm_fallback_skips_kiosk_examples_after_plasma_moves_to_local(dirs, mo
     assert visible == ["plasma", "sway"]
     assert not override(local, "oh-no-parent-control").exists()
 
-    monkeypatch.setattr(sync, "default_login_manager", lambda: desktops.GDM)
+    desktops.DISPLAY_MANAGER_UNIT.unlink()
     sync.sync([local, system])
     assert "NoDisplay=false\n" in override(local, "gnome-kiosk-script-wayland").read_text()
     assert "NoDisplay=" not in override(local, "org.gnome.Kiosk.SearchApp.Session").read_text()
@@ -108,12 +110,14 @@ def test_resync_is_stable_and_follows_the_original(dirs):
 def test_stale_marked_overrides_are_removed_and_unmarked_files_kept(dirs, capture_syslog):
     _flatpak, local, system = dirs
     session(local, "gone", f"[Desktop Entry]\nExec={GATE} gone\n{sync.MARKER}\n")
-    session(local, "gnome", f"[Desktop Entry]\nExec={GATE} gnome-session\n{sync.MARKER}\n")
+    gated_gnome = session(local, "gnome", f"[Desktop Entry]\nExec={GATE} gnome-session\n{sync.MARKER}\n")
     administrator = session(local, "custom", "[Desktop Entry]\nName=Custom\nExec=custom\n")
-    session(system, "gnome", "[Desktop Entry]\nExec=gnome-session\n")
+    gnome = session(system, "gnome", "[Desktop Entry]\nExec=gnome-session\n")
+    sddm_gate.STATE.write_text(f"[Last]\nSession={gated_gnome}\n")
     sync.sync([local, system])
     assert not override(local, "gone").exists() and not override(local, "gnome").exists()
     assert administrator.read_text() == "[Desktop Entry]\nName=Custom\nExec=custom\n"
+    assert sddm_gate.STATE.read_text() == f"[Last]\nSession={gnome}\n"
     assert capture_syslog == ["onpc.session-gate sync outcome=not-gated session=custom"]
 
 
@@ -134,35 +138,94 @@ def test_hidden_or_commandless_sessions_need_no_gate(dirs):
     assert not (local / "wayland-sessions").exists()
 
 
-def test_removal_deletes_only_marked_overrides(dirs):
+def test_removal_deletes_only_marked_overrides(dirs, monkeypatch):
     _flatpak, local, system = dirs
     session(system, "plasma", "[Desktop Entry]\nExec=startplasma-wayland\n")
     sync.sync([local, system])
+    gated_plasma = override(local, "plasma")
     administrator = session(local, "custom", "[Desktop Entry]\nExec=custom\n")
+    linked = override(local, "linked")
+    linked.symlink_to(gated_plasma)
+    directory = override(local, "directory")
+    directory.mkdir()
+    read = sync.read
+    gated_reads = 0
+
+    def fail_rechecking_marker(path):
+        nonlocal gated_reads
+        if path == gated_plasma:
+            gated_reads += 1
+            if gated_reads == 2:
+                raise OSError("injected marker read failure")
+        return read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "read", fail_rechecking_marker)
+        with pytest.raises(OSError, match="injected marker read failure"):
+            sync.sync([local, system], remove=True)
+    assert gated_plasma.is_file()
+
     sync.sync([local, system], remove=True)
-    assert not override(local, "plasma").exists() and administrator.exists()
+    assert not gated_plasma.exists() and administrator.exists()
+    assert linked.is_symlink() and directory.is_dir()
     administrator.unlink()
+    linked.unlink()
+    directory.rmdir()
     sync.sync([local, system], remove=True)
     assert not (local / "wayland-sessions").exists()
 
 
-def test_removal_points_sddm_back_to_the_original_session(dirs):
-    _flatpak, local, system = dirs
+def test_removal_points_sddm_back_to_the_original_session(dirs, monkeypatch):
+    flatpak, local, system = dirs
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.SDDM.unit)
     original = session(system, "plasma", "[Desktop Entry]\nExec=startplasma-wayland\n")
+    for identifier, text in KIOSK_EXAMPLES.items():
+        session(system, identifier, text)
     sync.sync([local, system])
-    remembered = (f"[Last]\n# Name of the last logged-in user\nUser=child\n"
-                  f"Session={override(local, 'plasma')}\n\n[Other]\nSession={override(local, 'plasma')}\n")
-    sync.SDDM_STATE.write_text(remembered)
-    sync.SDDM_STATE.chmod(0o600)
-    sync.sync([local, system], remove=True)
-    assert sync.SDDM_STATE.read_text() == remembered.replace(
-        f"Session={override(local, 'plasma')}\n\n", f"Session={original}\n\n")
-    assert sync.SDDM_STATE.stat().st_mode & 0o777 == 0o600
-    # Any other remembered session stays as it is.
+    gated_plasma = override(local, "plasma")
+    assert gated_plasma.is_file()
+    remembered = ("[Last]\n# Name of the last logged-in user\nUser=child\n"
+                  f"Session={gated_plasma}\n\n[Other]\nSession={gated_plasma}\n")
+    sddm_gate.STATE.write_text(remembered)
+    sddm_gate.STATE.chmod(0o600)
+    desktops.DISPLAY_MANAGER_UNIT.unlink()
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.GDM.unit)
+    foreign_text = "[Desktop Entry]\nExec=other-plasma\n"
+    foreign_copy = session(flatpak, "plasma", foreign_text)
+    directories = [flatpak, local, system]
+
+    def fail_state_write(path, *_args, **_kwargs):
+        assert path == sddm_gate.STATE
+        raise OSError("injected SDDM state write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "write", fail_state_write)
+        with pytest.raises(OSError, match="injected SDDM state write failure"):
+            sync.sync(directories, remove=True)
+    assert sddm_gate.STATE.read_text() == remembered
+    assert gated_plasma.is_file()
+    for identifier in KIOSK_EXAMPLES:
+        assert "NoDisplay=true\n" in override(local, identifier).read_text()
+
+    sync.sync(directories, remove=True)
+
+    restored = remembered.replace(f"Session={gated_plasma}\n\n", f"Session={original}\n\n")
+    assert sddm_gate.STATE.read_text() == restored
+    assert sddm_gate.STATE.stat().st_mode & 0o777 == 0o600
+    assert not gated_plasma.exists()
+    for identifier, text in KIOSK_EXAMPLES.items():
+        assert not override(local, identifier).exists()
+        assert override(system, identifier).read_text() == text
+
+    sync.sync(directories, remove=True)
+    assert sddm_gate.STATE.read_text() == restored
+
+    foreign_choice = f"[Last]\nSession={foreign_copy}\n"
+    sddm_gate.STATE.write_text(foreign_choice)
     sync.sync([local, system])
-    sync.sync([local, system], remove=True)
-    assert sync.SDDM_STATE.read_text() == remembered.replace(
-        f"Session={override(local, 'plasma')}\n\n", f"Session={original}\n\n")
+    sync.sync(directories, remove=True)
+    assert sddm_gate.STATE.read_text() == foreign_choice
+    assert foreign_copy.read_text() == foreign_text
 
 
 def test_search_order_follows_xdg_data_dirs(monkeypatch):
@@ -173,14 +236,29 @@ def test_search_order_follows_xdg_data_dirs(monkeypatch):
     assert [str(p) for p in sync.data_dirs()] == ["/usr/local/share", "/usr/share"]
 
 
-def test_an_unreadable_session_never_stops_the_others(dirs, capture_syslog):
+def test_an_unreadable_session_never_stops_the_others(dirs, capture_syslog, monkeypatch):
     _flatpak, local, system = dirs
     (system / "wayland-sessions").mkdir()
     (system / "wayland-sessions" / "broken.desktop").symlink_to(system / "missing")
     session(system, "sway", "[Desktop Entry]\nExec=sway\n")
+    local_text = f"[Desktop Entry]\nExec={GATE} local\n{sync.MARKER}\n"
+    unreadable_local = session(local, "unreadable-local", local_text)
+    read = sync.read
+
+    def fail_local_marker_read(path):
+        if path == unreadable_local:
+            raise OSError("injected local marker read failure")
+        return read(path)
+
+    monkeypatch.setattr(sync, "read", fail_local_marker_read)
     sync.sync([local, system])
     assert override(local, "sway").exists() and not override(local, "broken").exists()
-    assert capture_syslog == ["onpc.session-gate sync outcome=unreadable session=broken"]
+    assert f"Exec={GATE} sway\n" in override(local, "sway").read_text()
+    assert unreadable_local.read_text() == local_text
+    assert capture_syslog == [
+        "onpc.session-gate sync outcome=not-gated session=unreadable-local",
+        "onpc.session-gate sync outcome=unreadable session=broken",
+    ]
 
 
 def test_the_copy_keeps_the_original_bytes(dirs):

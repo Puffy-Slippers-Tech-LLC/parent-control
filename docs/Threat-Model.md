@@ -58,7 +58,8 @@ separate work, not a gate for unrelated E2E cases.
 | Broker -> Polkit/authentication agent | The broker constructs the action details and Polkit authenticates the selected parent for that exact action. | Caller-selected identity, spoofed details, denial, cancellation, timeout, agent loss, retained authorization, and subject changes. |
 | Broker -> AccountsService/Malcontent account API | Broker computes desired account state, orders writes, verifies read-back, and rolls back failure. | Service outage, partial writes, stale users, external changes, and malformed properties. |
 | Broker -> Malcontent timer daemon and usage helper | `malcontent-timerd` measures usage; the identity-scoped helper performs the documented child self-read or authenticated parent query. | Busy/unavailable service, excessive or malformed output, wrong parent identity, corrupt storage, and clock/session anomalies. |
-| PAM/GDM/GNOME Shell -> Malcontent | Only documented public login, session-limit, signal, and query integration is supported. | Startup races, crash/restart, missing services, private Shell state, suspend/resume, and concurrent sessions. |
+| PAM, login managers and desktops -> Malcontent | Only documented public login, session-limit, signal and query integration is supported. | Startup races, crash/restart, missing services, private desktop state, suspend/resume and concurrent sessions. |
+| Package and broker -> Plasma lock screen and system bus | Verify native PAM rules, root-owned runtime files, per-child access and a successful policy reload before permitting entry. | Replaced locker rules, missing hooks, stale policy after a failed reload and interrupted updates. |
 | Broker -> Flatpak through Malcontent | Documented Malcontent/Flatpak application IDs are the only claimed Flatpak primitive. | Misleading desktop metadata, wrapper ambiguity, and launch routes not covered by that public integration. |
 | Broker -> fapolicyd | Broker derives product-owned rules, atomically replaces them, verifies reload, and rolls back. | Missing daemon, reload timeout/failure, rule collision, unsupported file identity, and paths with special characters. |
 
@@ -143,8 +144,11 @@ attacker model; ordinary-user broker or service API bypasses remain in scope.
 
 Children with screen-time limits must use the sign-in screen. Access requires
 [a supported pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing)
-of GDM and GNOME or SDDM and Plasma, with Plasma restricted to Ubuntu and
-Kubuntu on every entry or unlock. The [session gate](SystemDesign/Screen-Time.md#session-gate) lists its
+on Wayland. GDM admits GNOME. SDDM admits Plasma on Ubuntu and Kubuntu,
+and Plasma Login Manager admits Plasma on Fedora. Each Plasma entry,
+return and unlock requires the correct OS identity and active manager hook.
+An interrupted native PAM refresh blocks limited entry while the broker
+continues to protect running sessions. The [session gate](SystemDesign/Screen-Time.md#session-gate) lists its
 accepted limits, including own-UID tampering before the gate decides.
 
 The following are release blockers, not acceptable limitations:
@@ -204,7 +208,7 @@ qualification remains separate. Audit current run evidence before claiming cover
 | TM-25 | Install, upgrade, activation, migration, or uninstall leaves unsafe/stale policy. | Unit installer/migration/activation/uninstall tests; clean-install and upgrade VM jobs. |
 | TM-26 | The kiosk gains a desktop or arbitrary execution through late GDM selection, its user manager, an interpreter/plugin, an executable FD or writable mount/configuration. | Unit routing, fixed-launcher and ownership recovery tests; Ubuntu AppArmor and Fedora SELinux installed allow/deny, policy-loss, reexec and upgrade checks; public kiosk entry, approval, notifications, wellbeing and feedback workflows. |
 | TM-27 | A saved-time action changes another child's balance, adds unapproved time or reuses a withdrawn balance. | Grant-store and broker authorization/recovery checks, installed lock/capture and lifecycle checks, and [customer cases 267–276](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk). |
-| TM-28 | A child with screen-time control on avoids GNOME's enforcement through another desktop, an X11 session, a text console, SSH or another sign-in route. | Unit PAM predicate/service, gate and override-sync tests; VM customer cases 278 (desktops, saved choice, later-installed desktop) and 279 (console and SSH, with root SSH kept). |
+| TM-28 | A child with screen-time control on avoids enforcement through a mismatched login manager and desktop, automatic sign-in, X11, a text console, SSH or another sign-in route. | Unit PAM, gate and override-sync tests, VM customer cases 278 (desktops, saved choice, later-installed desktop) and 279 (console and SSH, with root SSH kept), and pending [Fedora KDE qualification](SystemDesign/Plasma.md#fedora-kde-qualification). |
 
 Each applicable threat must map to executable tests and accepted evidence in
 the declared supported environment. A documentation owner or an existing file

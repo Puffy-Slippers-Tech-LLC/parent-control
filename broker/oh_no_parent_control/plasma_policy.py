@@ -22,6 +22,8 @@ from .plasma_lock import PlasmaSessionMismatch, verified_compositor
 POLICY_PATH = Path("/run/oh-no-parent-control-plasma/limits.conf")
 POLICY_OWNER = 0
 POLICY_LIMIT = 1024 * 1024
+SELINUX_ENFORCE = Path("/sys/fs/selinux/enforce")
+FEDORA_SELINUX_POLICY = Path("/usr/share/oh-no-parent-control/pam/onpc-ssh-accounts.cil")
 # KWin loads system.kdeglobals before kdeglobals and kscreenlockerrc.
 # KConfig tracks localized values separately. [] matches every locale.
 LOCKER_NAME = "system.kdeglobals"
@@ -51,6 +53,29 @@ def _render(uids: set[int]) -> bytes:
     return ("\n".join(lines) + "\n</busconfig>\n").encode("ascii")
 
 
+def policy_uids(content: bytes) -> set[int]:
+    """Return the UIDs in canonical broker-written bus policy."""
+    if len(content) > POLICY_LIMIT:
+        raise RuntimeError("unrecognized Plasma policy file")
+    uids = {int(uid) for uid in POLICY_USER.findall(content)}
+    if any(uid > UINT32_MAX for uid in uids) or _render(uids) != content:
+        raise RuntimeError("unrecognized Plasma policy file")
+    return uids
+
+
+def _verify_runtime_label(descriptor: int, name: str) -> None:
+    # The RPM owns the labeling rule. An active but permissive SELinux
+    # installation must also be safe when enforcement resumes.
+    if not SELINUX_ENFORCE.exists() or not FEDORA_SELINUX_POLICY.exists():
+        return
+    try:
+        context = os.getxattr(descriptor, "security.selinux").split(b":", 3)
+    except OSError as error:
+        raise RuntimeError(f"Plasma SELinux label could not be read for {name}") from error
+    if len(context) < 3 or context[2] != b"system_dbusd_var_run_t":
+        raise RuntimeError(f"unexpected Plasma SELinux label for {name}")
+
+
 class PlasmaPolicy:
     """Publish canonical policy before waiting for activation on the system bus.
 
@@ -73,6 +98,7 @@ class PlasmaPolicy:
             metadata = os.fstat(descriptor)
             if metadata.st_uid != POLICY_OWNER or stat.S_IMODE(metadata.st_mode) != 0o755:
                 raise RuntimeError("unsafe Plasma policy directory")
+            _verify_runtime_label(descriptor, POLICY_PATH.parent.name)
             yield descriptor
         finally:
             os.close(descriptor)
@@ -89,11 +115,9 @@ class PlasmaPolicy:
             if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1 or metadata.st_uid != POLICY_OWNER
                     or stat.S_IMODE(metadata.st_mode) != 0o644 or metadata.st_size > POLICY_LIMIT):
                 raise RuntimeError("unsafe Plasma policy file")
+            _verify_runtime_label(stream.fileno(), POLICY_PATH.name)
             content = stream.read(POLICY_LIMIT + 1)
-        uids = {int(uid) for uid in POLICY_USER.findall(content)}
-        if len(content) > POLICY_LIMIT or any(uid > UINT32_MAX for uid in uids) or _render(uids) != content:
-            raise RuntimeError("unrecognized Plasma policy file")
-        return content, uids
+        return content, policy_uids(content)
 
     @staticmethod
     def _publish(directory: int, previous: bytes | None, content: bytes) -> None:
@@ -106,6 +130,7 @@ class PlasmaPolicy:
                 stream.write(content)
                 stream.flush()
                 os.fchmod(stream.fileno(), 0o644)
+                _verify_runtime_label(stream.fileno(), POLICY_PATH.name)
                 os.fsync(stream.fileno())
             if PlasmaPolicy._read(directory)[0] != previous:
                 raise RuntimeError("Plasma policy changed before replacement")
@@ -134,8 +159,10 @@ class PlasmaPolicy:
         try:
             metadata = os.fstat(descriptor)
             if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1 or metadata.st_uid != POLICY_OWNER
-                    or stat.S_IMODE(metadata.st_mode) not in {0o600, 0o640} or
-                    os.read(descriptor, len(LOCKER_CONFIG) + 1) != LOCKER_CONFIG):
+                    or stat.S_IMODE(metadata.st_mode) not in {0o600, 0o640}):
+                raise RuntimeError("unrecognized Plasma locker policy file")
+            _verify_runtime_label(descriptor, LOCKER_NAME)
+            if os.read(descriptor, len(LOCKER_CONFIG) + 1) != LOCKER_CONFIG:
                 raise RuntimeError("unrecognized Plasma locker policy file")
         except BaseException:
             os.close(descriptor)
@@ -159,6 +186,7 @@ class PlasmaPolicy:
             descriptor = os.open(".", os.O_RDWR | os.O_TMPFILE | os.O_CLOEXEC, 0o600, dir_fd=directory)
         try:
             if created:
+                _verify_runtime_label(descriptor, LOCKER_NAME)
                 with os.fdopen(descriptor, "wb", closefd=False) as stream:
                     stream.write(LOCKER_CONFIG)
             entries = ["user::rw-", *(f"user:{uid}:r--" for uid in sorted(uids)), "group::---"]

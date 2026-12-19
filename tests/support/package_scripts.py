@@ -859,9 +859,15 @@ case "$name" in
         ;;
     restorecon|chown|chmod|systemd-sysusers|usermod|passwd|setpriv|sleep) exit 0 ;;
     oh-no-parent-control-fedora-pam)
-        if [ "${PAM_LOCAL_CHANGES:-0}" != 1 ]; then
-            /usr/bin/cp "$AUDIT_ROOT/generated-pam/"* "$AUDIT_ROOT/etc/pam.d/"
-        fi
+        case "$1" in
+            install)
+                if [ "${PAM_LOCAL_CHANGES:-0}" != 1 ]; then
+                    /usr/bin/cp "$AUDIT_ROOT/generated-pam/"* "$AUDIT_ROOT/etc/pam.d/"
+                fi ;;
+            activate-desktop) test "${CONFIGURE_FAILURE:-}" != desktop || exit 71 ;;
+            verify-desktop) ;;
+            *) exit 99 ;;
+        esac
         ;;
     oh-no-parent-control-kiosk-lifecycle)
         case "$3" in

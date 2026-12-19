@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from functools import partial
+import grp
 import hashlib
 import json
 import os
@@ -12,13 +13,14 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 
 if __name__ == '__main__':
     sys.path.insert(0, '/usr/lib/oh-no-parent-control/lifecycle')
 from distro_pam import (CHECK_MODULE, FILES, LOCKER_SERVICES, PLASMA_LOGIN_SERVICES, PLASMA_RECEIPT_PREFIX,
-                        SESSION_CHECK, TIME_CHECK, check_autologin_tail, logical_lines, reaches, session_registration,
-                        time_policy, verify, verify_desktop_references, verify_searchable_pam_directory,
-                        verify_session)
+                        SELINUX_ENFORCE, SESSION_CHECK, TIME_CHECK, check_autologin_tail, logical_lines, reaches,
+                        session_registration, time_policy, verify, verify_desktop_references,
+                        verify_searchable_pam_directory, verify_session)
 
 PROFILE = 'custom/oh-no-parent-control'
 PROFILE_DIR = Path('/etc/authselect/custom/oh-no-parent-control')
@@ -32,11 +34,14 @@ PAM_FILES = FILES['fedora']
 BEGIN = '# BEGIN Oh No! Parent Control managed PAM\n'
 END = '# END Oh No! Parent Control managed PAM\n'
 RPM_DIGESTS = {8: ('sha256', 64), 9: ('sha384', 96), 10: ('sha512', 128)}
+RUNTIME_TYPE = b'system_dbusd_var_run_t'
+RUNTIME_MODES = {'limits.conf': (0o644,), 'system.kdeglobals': (0o600, 0o640)}
+PROFILE_DIGEST = re.compile(r'[a-f0-9]{64}')
 
 
-def run(*arguments, capture=False):
-    return subprocess.run(['authselect', *arguments], check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None)
+def run(*arguments, capture=False, text=True):
+    return subprocess.run(['authselect', *arguments], check=True, text=text,
+                          stdout=subprocess.PIPE if capture else None, env={**os.environ, 'LC_ALL': 'C'})
 
 
 def selection():
@@ -76,8 +81,7 @@ def save(record):
     secure(STATE.parent, directory=True)
     if STATE.exists() or STATE.is_symlink():
         secure(STATE)
-    temporary = STATE.with_suffix('.pending')
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd, temporary = tempfile.mkstemp(dir=STATE.parent, prefix='.onpc-authselect-')
     try:
         with os.fdopen(fd, 'w') as stream:
             json.dump(record, stream)
@@ -85,8 +89,56 @@ def save(record):
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, STATE)
+        sync_directory(STATE.parent)
     finally:
-        temporary.unlink(missing_ok=True)
+        Path(temporary).unlink(missing_ok=True)
+
+
+def sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def check_profile_file(path, expected, mode):
+    secure(path)
+    info = path.stat()
+    if stat.S_IMODE(info.st_mode) != mode or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError('package authselect profile changed; preserving it')
+    return info
+
+
+def write_profile_file(path, contents, mode, *, expected):
+    # A leftover temporary file from a killed process stays outside the
+    # profile inventory. Publish complete bytes and preserve native metadata.
+    descriptor, temporary = tempfile.mkstemp(dir=PROFILE_DIR.parent, prefix='.onpc-authselect-')
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            fd = stream.fileno()
+            if 'system.posix_acl_access' in os.listxattr(fd):
+                os.removexattr(fd, 'system.posix_acl_access')
+            if expected is not None:
+                group = check_profile_file(path, expected, mode).st_gid
+                if os.fstat(fd).st_gid != group:
+                    os.fchown(fd, -1, group)
+                for name in os.listxattr(path):
+                    value = os.getxattr(path, name)
+                    if name not in os.listxattr(fd) or os.getxattr(fd, name) != value:
+                        os.setxattr(fd, name, value)
+            os.fchmod(fd, mode)
+            stream.write(contents)
+            stream.flush()
+            os.fsync(fd)
+        if expected is None:
+            os.link(temporary, path, follow_symlinks=False)
+        else:
+            check_profile_file(path, expected, mode)
+            os.replace(temporary, path)
+        sync_directory(PROFILE_DIR)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def verify_pam(*, installed):
@@ -346,18 +398,147 @@ def read_record():
                        or '..' in v for v in original)
                 or original[0] == PROFILE or not isinstance(record.get('files'), dict)
                 or any(not isinstance(k, str) or Path(k).is_absolute() or '..' in Path(k).parts
-                       or not isinstance(v, str) or not re.fullmatch(r'[a-f0-9]{64}', v)
+                       or not isinstance(v, str) or not PROFILE_DIGEST.fullmatch(v)
                        for k, v in record['files'].items())
                 or record.get('phase') not in ('creating', 'prepared', 'installed', 'restored')):
             raise ValueError('invalid original authselect selection')
+        if 'pending' in record:
+            validate_pending_profile(record)
         return record
     return None
+
+
+def verify_profile_files(record):
+    current = digests()
+    if not record['files'] or current != record['files']:
+        raise ValueError('package authselect profile changed; preserving it')
+
+
+def effective_digests():
+    return {name: hashlib.sha256((PAM_DIR / name).read_bytes()).hexdigest() for name in PAM_FILES}
+
+
+def verify_selected_output(selected):
+    run('check')
+    for name in PAM_FILES:
+        path = PAM_DIR / name
+        output = run('test', selected[0], f'--{name}', *selected[1:], capture=True, text=False).stdout
+        header, _, expected = output.partition(b'\n')
+        preamble, separator, active = path.read_bytes().partition(b'\n\n')
+        comments = preamble.split(b'\n')
+        # Both supported authselect releases write four comment lines before
+        # the rendered rules. The test command prints a heading and two
+        # trailing newlines around the same rendering.
+        if (header != b'File ' + os.fsencode(path) + b':' or not expected.endswith(b'\n\n') or not separator
+                or len(comments) != 4 or comments[0] != b'# Generated by authselect'
+                or b'\r' in preamble or not all(line.startswith(b'# ') for line in comments)
+                or active != expected.removesuffix(b'\n\n')):
+            raise ValueError(f'authselect generated PAM changed in {name}; preserving it')
+
+
+def published_profile_files(record):
+    return record['files'] | {name: write[1] for name, write in record.get('pending', {}).get('files', {}).items()}
+
+
+def validate_pending_profile(record):
+    pending = record['pending']
+    original = record['original']
+    allowed = {*PAM_FILES, *('locker-' + name for name in PAM_FILES)}
+    if (not isinstance(pending, dict) or pending.get('selection') not in (original, [PROFILE, *original[1:]])
+            or pending.get('phase') not in ('creating', 'prepared', 'installed')
+            or not isinstance(pending.get('effective'), dict) or pending['effective'].keys() != set(PAM_FILES)
+            or any(not isinstance(value, str) or not PROFILE_DIGEST.fullmatch(value)
+                   for value in pending['effective'].values())
+            or not isinstance(pending.get('files'), dict) or not pending['files']
+            or not pending['files'].keys() <= allowed):
+        raise ValueError('invalid pending authselect profile')
+    for name, write in pending['files'].items():
+        if not isinstance(write, list) or len(write) != 3:
+            raise ValueError('invalid pending authselect profile')
+        before, after, mode = write
+        original_digest = record['files'].get(name)
+        if (not isinstance(after, str) or not PROFILE_DIGEST.fullmatch(after)
+                or type(mode) is not int or not 0 <= mode <= 0o7777 or mode & 0o022
+                or (before is None and (name in PAM_FILES or original_digest is not None or mode != 0o644))
+                or (before is not None and (not isinstance(before, str) or
+                    hashlib.sha256(before.encode()).hexdigest() != original_digest))):
+            raise ValueError('invalid pending authselect profile')
+
+
+def recover_profile(record, current):
+    pending = record['pending']
+    selected = [PROFILE, *record['original'][1:]]
+    if current not in (pending['selection'], selected):
+        raise ValueError('authselect selection changed; preserving it')
+    owned = record['files']
+    actual = digests()
+    expected = published_profile_files(record)
+    fully_published = actual == expected
+    restore = []
+    for name, (before, after, mode) in pending['files'].items():
+        path = PROFILE_DIR / name
+        digest = actual.pop(name, None)
+        old_digest = owned.get(name)
+        if digest not in (old_digest, after) or (digest is not None and stat.S_IMODE(path.stat().st_mode) != mode):
+            raise ValueError('package authselect profile changed; preserving it')
+        if digest != old_digest:
+            restore.append((path, before, mode, digest))
+    if actual != {name: digest for name, digest in owned.items() if name not in pending['files']}:
+        raise ValueError('package authselect profile changed; preserving it')
+    if current == pending['selection'] and effective_digests() == pending['effective']:
+        # Authselect never switched. The same journal can recover another
+        # interruption while restoring the original templates.
+        for path, before, mode, digest in restore:
+            if before is None:
+                check_profile_file(path, digest, mode)
+                path.unlink()
+            else:
+                write_profile_file(path, before.encode(), mode, expected=digest)
+        sync_directory(PROFILE_DIR)
+        verify_profile_files(record)
+        record['phase'] = pending['phase']
+    else:
+        if current != selected or record['phase'] != 'prepared' or not fully_published:
+            raise ValueError('authselect generated PAM changed; preserving it')
+        # A same-name switch can leave the selection alone. Accept it only
+        # when authselect confirms the entire owned profile's generated PAM.
+        verify_selected_output(selected)
+        record['files'] = expected
+    del record['pending']
+    save(record)
+
+
+def publish_profile(record, selection, replacement):
+    pending = {}
+    for path, contents in replacement.items():
+        expected = record['files'].get(path.name)
+        current = path.read_bytes().decode() if expected is not None else None
+        if current is not None and hashlib.sha256(current.encode()).hexdigest() != expected:
+            raise ValueError('package authselect profile changed; preserving it')
+        if current != contents:
+            digest = hashlib.sha256(contents.encode()).hexdigest()
+            mode = stat.S_IMODE(path.stat().st_mode) if current is not None else 0o644
+            pending[path.name] = [current, digest, mode]
+    if pending:
+        record['pending'] = {'selection': selection, 'phase': record['phase'],
+                             'effective': effective_digests(), 'files': pending}
+        validate_pending_profile(record)
+        save(record)
+        for name, (_, _, mode) in pending.items():
+            path = PROFILE_DIR / name
+            write_profile_file(path, replacement[path].encode(), mode, expected=record['files'].get(name))
+            if name not in PAM_FILES:
+                locker_copy_rules(path)
+    if digests() != published_profile_files(record):
+        raise ValueError('package authselect profile changed; preserving it')
+    record['phase'] = 'prepared'
+    save(record)
 
 
 def verify_prepared_profile():
     run('check')
     record = read_record()
-    if (record is None or record['phase'] != 'installed' or record['original'][0] != 'local' or
+    if (record is None or 'pending' in record or record['phase'] != 'installed' or record['original'][0] != 'local' or
             selection() != [PROFILE, *record['original'][1:]] or digests() != record['files']):
         raise ValueError('Plasma Login Manager requires the unchanged prepared authselect profile')
     verify_pam(installed=True)
@@ -393,12 +574,171 @@ def remove_desktop(*, transaction=None):
     """Withdraw only owned desktop integration, leaving shared PAM enabled."""
     import plasma
 
+    with plasma.lifecycle.barriers():
+        withdraw_desktop(transaction=transaction)
+
+
+def withdraw_desktop(*, transaction=None):
+    import plasma
+
     files, adapters = verify_desktop_removal(transaction=transaction)
+    if not has_desktop_state() and not any(os.path.lexists(plasma.RUNTIME / name) for name in RUNTIME_MODES):
+        # A previous removal may already have retired the native policy.
+        return
+    inspect_runtime(relabel=True)
     retire_saved_wrappers(path for path, _ in files)
     plasma.remove(MANAGER, files)
     for path in adapters:
         plasma.owned(path)
     verify_desktop_references('fedora', directory=PAM_DIR, vendor_directory=VENDOR_PAM)
+
+
+def inspect_runtime(*, required=False, relabel=False):
+    """Check or repair only the runtime directory and the two owned files."""
+    import plasma
+
+    runtime = plasma.RUNTIME
+    if not required and not os.path.lexists(runtime):
+        return
+    active = SELINUX_ENFORCE.exists()
+    with plasma.lifecycle.directory(runtime) as descriptor:
+        directory = os.fstat(descriptor)
+        if (directory.st_gid != plasma.GROUP or stat.S_IMODE(directory.st_mode) != 0o755 or
+                {'system.posix_acl_access', 'system.posix_acl_default'}.intersection(os.listxattr(descriptor))):
+            raise ValueError('unsafe Plasma policy directory')
+        files = {}
+        for name, modes in RUNTIME_MODES.items():
+            path = runtime / name
+            value = plasma.read(path, optional=True)
+            if value is not None:
+                if not runtime_file_group(value[0].st_gid, plasma.GROUP) or stat.S_IMODE(value[0].st_mode) not in modes:
+                    raise ValueError(f'unsafe Plasma runtime file: {path}')
+                if name == 'limits.conf' and 'system.posix_acl_access' in value[2]:
+                    raise ValueError(f'unsafe Plasma runtime file ACL: {path}')
+                files[path] = value
+        if files:
+            policy = plasma.runtime_policy()
+            limits = files.get(runtime / 'limits.conf')
+            if limits is not None:
+                try:
+                    policy.policy_uids(limits[1])
+                except RuntimeError as error:
+                    raise ValueError(str(error)) from error
+            locker = files.get(runtime / 'system.kdeglobals')
+            if locker is not None and locker[1] != policy.LOCKER_CONFIG:
+                raise ValueError('unrecognized Plasma locker policy file')
+        if not active:
+            return
+        if relabel:
+            plasma.run(['/usr/sbin/restorecon', *(str(path) for path in (runtime, *files))])
+        directory_label = os.getxattr(descriptor, 'security.selinux')
+        labels = [(path, (plasma.read(path) if relabel else value)[2].get('security.selinux', b''))
+                  for path, value in files.items()]
+        for path, label in [(runtime, directory_label), *labels]:
+            if label.split(b':', 3)[2:3] != [RUNTIME_TYPE]:
+                raise ValueError(f'wrong SELinux type on Plasma runtime path: {path}')
+
+
+def runtime_file_group(group, root_group):
+    if group == root_group:
+        return True
+    # Fedora's broker writes as root with primary group wheel.
+    try:
+        return group == grp.getgrnam('wheel').gr_gid
+    except KeyError:
+        return False
+
+
+def desktop_integrations():
+    import plasma
+
+    return (plasma.final_env(MANAGER), plasma.PLASMA_ENV / plasma.EARLY_ENV, plasma.PLASMA_ENV / plasma.FINAL_ENV,
+            Path(plasma.STATION_SHELL), *(plasma.NATIVE_PAM / ('pam-' + name) for name in LOCKER_SERVICES),
+            *(PAM_DIR / name for name in (*ADAPTERS, *LOCKER_SERVICES)))
+
+
+def has_desktop_state():
+    import plasma
+
+    marker = plasma.final_env(MANAGER)
+    return (os.path.lexists(marker) or os.path.lexists(plasma.admission_suspension(MANAGER)) or
+            any(os.path.lexists(plasma.receipt_for(path)) for path in desktop_integrations()))
+
+
+def withdraw_admission():
+    import plasma
+
+    marker = plasma.final_env(MANAGER)
+    if os.path.lexists(marker):
+        plasma.suspend_admission(plasma.admission_suspension(MANAGER))
+        plasma.owned(marker, check=True)
+        # Keep the receipt for retry and removal, but leave no live marker
+        # that a native RPM trigger could use to reopen an interrupted setup.
+        plasma.erase(marker)
+
+
+def install():
+    """Prepare PAM and label the runtime before the lifecycle's first reload."""
+    import plasma
+
+    withdraw_admission()
+    eligible = plasma.usable_session() and manager_installed()
+    if eligible and not os.path.lexists(plasma.RUNTIME):
+        plasma.create_runtime()
+    inspect_runtime(required=eligible, relabel=True)
+    configure('install', plasma=eligible)
+
+
+def verify_manager_adapters(adapters):
+    import plasma
+
+    for name, contents in adapters.items():
+        plasma.owned(PAM_DIR / name, contents.encode(), check=True)
+
+
+def start_socket(unit):
+    import plasma
+
+    plasma.run(['/usr/bin/systemctl', 'start', unit])
+
+
+def activate():
+    import plasma
+
+    if not has_desktop_state() and not (plasma.usable_session() and manager_installed()):
+        return
+    with plasma.lifecycle.barriers():
+        withdraw_admission()
+        transaction = rpm_database()
+        if not plasma.usable_session() or not manager_installed(transaction=transaction):
+            withdraw_desktop(transaction=transaction)
+            return
+        verify_prepared_profile()
+        plasma.verify_pam_search_path(PAM_DIR, publishing=True)
+        adapters = plasma_adapters(owned_services=owned_manager_adapters())
+        with plasma.activation(MANAGER, partial(locker_sources, transaction=transaction), start_socket,
+                               vendor_source=partial(locker_vendor_rules, transaction=transaction),
+                               prepare_runtime=partial(inspect_runtime, required=True, relabel=True)):
+            for name, contents in adapters.items():
+                plasma.owned(PAM_DIR / name, contents.encode())
+            verify_manager_adapters(adapters)
+
+
+def verify_desktop():
+    import plasma
+
+    transaction = rpm_database()
+    if not plasma.usable_session() or not manager_installed(transaction=transaction):
+        if has_desktop_state():
+            raise ValueError('Plasma integration remains without a usable native desktop')
+        return
+    if os.path.lexists(plasma.admission_suspension(MANAGER)):
+        raise ValueError('Plasma admission remains suspended')
+    inspect_runtime(required=True)
+    verify_prepared_profile()
+    verify_manager_adapters(plasma_adapters(owned_services=owned_manager_adapters()))
+    plasma.verify(MANAGER, partial(locker_sources, transaction=transaction),
+                  vendor_source=partial(locker_vendor_rules, transaction=transaction))
 
 
 def refresh():
@@ -408,9 +748,7 @@ def refresh():
     marker = plasma.final_env(MANAGER)
     suspension = plasma.admission_suspension(MANAGER)
     native_backups = [plasma.NATIVE_PAM / ('pam-' + name) for name in LOCKER_SERVICES]
-    integrations = (marker, plasma.PLASMA_ENV / plasma.EARLY_ENV, plasma.PLASMA_ENV / plasma.FINAL_ENV,
-                    *native_backups,
-                    *(PAM_DIR / name for name in (*ADAPTERS, *LOCKER_SERVICES)))
+    integrations = desktop_integrations()
     if not os.path.lexists(marker) and not any(os.path.lexists(plasma.receipt_for(path)) for path in integrations):
         if os.path.lexists(suspension):
             plasma.verify_admission_suspension(suspension)
@@ -450,15 +788,22 @@ def refresh():
                 plasma.owned(path, contents, check=True)
             else:
                 plasma.owned(path)
-        if active_marker and native_manager and plasma.usable_session():
-            if plasma.owned(marker, check=True) and os.path.lexists(marker):
-                plasma.resume_admission(suspension)
+        if (active_marker and native_manager and plasma.usable_session() and
+                not os.path.lexists(STATE.with_name('migration-in-progress'))):
+            inspect_runtime(required=True)
+            plasma.verify(MANAGER, partial(locker_sources, transaction=transaction),
+                          vendor_source=partial(locker_vendor_rules, transaction=transaction))
+            plasma.reload_bus(require_live=True)
+            plasma.resume_admission(suspension)
 
 
 def configure(action, *, plasma=False):
-    run('check')  # Never use --force or adopt locally edited generated stacks.
     current = selection()
     record = read_record()
+    if record and 'pending' in record:
+        # Recover only attested output. Never force or regenerate edited PAM.
+        recover_profile(record, current)
+    run('check')  # Never use --force or adopt locally edited generated stacks.
     if action == 'remove' and record is None:
         verify_pam(installed=False)
         return
@@ -485,16 +830,14 @@ def configure(action, *, plasma=False):
             raise ValueError('authselect selection changed; preserving it')
         existing = PROFILE_DIR.exists() or PROFILE_DIR.is_symlink()
         if existing:
-            if not record['files'] or digests() != record['files']:
-                raise ValueError('package authselect profile changed; preserving it')
+            verify_profile_files(record)
         else:
             run('create-profile', 'oh-no-parent-control', '-b', record['original'][0])
+            # Keep the pristine profile attested separately from pending edits.
+            record['files'] = digests()
+            record['phase'] = 'creating'
+            save(record)
             if plasma:
-                # Record the pristine, unselected profile before any locker
-                # permission check can fail. A retry can reuse this exact copy.
-                record['files'] = digests()
-                record['phase'] = 'creating'
-                save(record)
                 verify_locker_directories(preparing=True)
         managed_profile = existing and record['phase'] != 'creating'
         replacement = {}
@@ -523,17 +866,7 @@ def configure(action, *, plasma=False):
                 managed += guard
                 expected_auth[name] = rules(managed, 'auth') + native
             replacement[path] = BEGIN + managed + END + contents
-        for path, contents in replacement.items():
-            if path.name in PAM_FILES:
-                path.write_text(contents)
-            else:
-                with path.open('x') as stream:
-                    stream.write(contents)
-                    os.fchmod(stream.fileno(), 0o644)
-                locker_copy_rules(path)
-        record['files'] = digests()
-        record['phase'] = 'prepared'
-        save(record)
+        publish_profile(record, current, replacement)
         run('select', PROFILE, *record['original'][1:])
         run('check')
         verify_pam(installed=True)
@@ -545,6 +878,11 @@ def configure(action, *, plasma=False):
                     raise ValueError(f'locker authentication policy changed in {name}')
             check_password_auth(prepared=True)
             adapters = plasma_adapters(owned_services=owned_manager_adapters())
+        expected = published_profile_files(record)
+        if digests() != expected:
+            raise ValueError('package authselect profile changed; preserving it')
+        record.pop('pending', None)
+        record['files'] = expected
         record['phase'] = 'installed'
         save(record)
         if plasma:
@@ -557,8 +895,7 @@ def configure(action, *, plasma=False):
             if record['phase'] == 'restored' or not os.path.lexists(PROFILE_DIR):
                 verify_pam(installed=False)
                 return
-        if not record['files'] or digests() != record['files']:
-            raise ValueError('package authselect profile changed; preserving it')
+        verify_profile_files(record)
         verify_desktop_references('fedora', directory=PAM_DIR, vendor_directory=VENDOR_PAM)
         if selected:
             run('select', *record['original'])
@@ -576,18 +913,14 @@ def configure(action, *, plasma=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('install', 'remove', 'refresh', 'verify-desktop-removal', 'remove-desktop'))
+    actions = {'install': install, 'remove': partial(configure, 'remove'), 'refresh': refresh,
+               'activate-desktop': activate, 'verify-desktop': verify_desktop,
+               'verify-desktop-removal': verify_desktop_removal, 'remove-desktop': remove_desktop}
+    parser.add_argument('action', choices=tuple(actions))
     arguments = parser.parse_args()
     if os.geteuid() != 0:
         parser.exit(1, 'fedora-pam: must run as root\n')
     try:
-        if arguments.action == 'refresh':
-            refresh()
-        elif arguments.action == 'verify-desktop-removal':
-            verify_desktop_removal()
-        elif arguments.action == 'remove-desktop':
-            remove_desktop()
-        else:
-            configure(arguments.action)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        actions[arguments.action]()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'fedora-pam: {error}\n')

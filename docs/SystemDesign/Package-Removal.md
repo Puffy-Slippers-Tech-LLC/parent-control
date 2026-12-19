@@ -288,7 +288,9 @@ The [shared Plasma installer](../../packaging/plasma.py) checks the recorded
 contents and modes of native locker PAM wrappers, backups and
 [environment scripts](Plasma.md#shared-plasma-installation), together with
 the [Ubuntu adapter's](../../packaging/ubuntu_plasma.py) SDDM configuration
-for the X11 greeter and station tile. Its private records cover both sides of an interrupted
+for the X11 greeter and station tile or the [Fedora adapter's](../../packaging/fedora_pam.py)
+Plasma Login Manager services and station shell link.
+Its private records cover both sides of an interrupted
 replacement. Reinstallation restores missing scripts from the packaged
 templates. Changed owned files block cleanup. Removal
 stops the package's locker socket and workers, retires its live bus rules and
@@ -299,8 +301,11 @@ the common PAM stacks through `pam-auth-update`. Fedora restores the original
 authselect selection and features. Its [native PAM adapter](Plasma.md#native-pam-updates)
 checks the planned restoration against the installed RPM headers and checks
 both PAM directories for remaining references before profile removal.
-Retry and abort-remove use the same ownership
-checks. The display manager selection and administrator settings remain in
+Fedora withdraws live policy before retiring the [SELinux file context](Plasma.md#selinux-and-the-system-bus).
+Retry and abort-remove use the same ownership checks. RPM preflight
+refusal preserves the active desktop. If desktop removal began, abort
+restores policy and PAM before activating the desktop and verifying readiness.
+The display manager selection and administrator settings remain in
 place. On a Plasma-only installation without GNOME Shell or its settings
 schema, removal and rollback omit GNOME extension operations.
 

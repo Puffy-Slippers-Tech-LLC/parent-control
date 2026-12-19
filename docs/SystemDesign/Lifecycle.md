@@ -108,7 +108,7 @@ observed buses; child-local connection failures do not block management for othe
 children. Broker shutdown releases its subscriptions and monitoring resources.
 During system stop, the broker and Plasma expiry units stop before
 AccountsService, logind and polkit, which authorizes child parental-control reads.
-Where SDDM hooks are active, the [Plasma panel worker](Plasma.md#request-station-and-child-panel)
+Where either Plasma manager's hooks are active, the [Plasma panel worker](Plasma.md#request-station-and-child-panel)
 starts after registration. Its success has no bearing on broker readiness.
 Diagnostics-only startup creates neither worker.
 
@@ -116,8 +116,8 @@ Diagnostics-only startup creates neither worker.
 cleanup/registration timestamps. Automatic diagnostics record fixed elapsed phases,
 not invocation IDs, PIDs, bus names or absolute timestamps. Diagnostic-write
 failure does not gate readiness. GDM has no broker-readiness dependency.
-When installed, SDDM's greeter hook can start the broker on demand for its
-[sign-in evidence](Plasma.md#evidence-for-a-return-through-sddm).
+Either Plasma manager's greeter hook can start the broker on demand for
+[sign-in evidence](Plasma.md#shared-greeter-checks).
 
 ### Boot enforcement and recovery
 
@@ -240,8 +240,9 @@ There is no executable inventory/private-view admission mechanism.
 
 On Fedora with the standard targeted SELinux policy active, configuration
 loads the packaged SSH and text-console admission module before activating
-the PAM profile. Erasure
-restores the original PAM profile before removing the module from that
+the PAM profile. The same module supplies the
+[Plasma runtime label](Plasma.md#selinux-and-the-system-bus). Erasure
+retires the runtime policy and restores the original PAM profile before removing the module from that
 same policy store. An interrupted policy change is retried before the
 package records the change as complete. Configuration and erasure
 preserve policy supplied by the administrator.
@@ -377,8 +378,8 @@ grants no permission to remove installed state or test evidence.
 | `/usr/bin/oh-no-parent-control{,-child,-parent}` | Request/overlay and Parent entrypoints |
 | `/usr/libexec/oh-no-parent-control-*` | Fixed broker, usage, PAM, session-gate, migration, provisioning, trust and removal helpers |
 | `/usr/lib/oh-no-parent-control/{broker,parent,kiosk,common}/` | Product modules |
-| `/usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/` | Immutable extension, Wellbeing and shared panel modules, including the Plasma session controller on Ubuntu |
-| `/usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/` | Native Plasma widget on Ubuntu |
+| `/usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/` | Immutable extension, Wellbeing and shared panel modules, including the Plasma session controller |
+| `/usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/` | Native Plasma widget |
 | `/etc/oh-no-parent-control/config.json` | Private machine configuration |
 | `/var/lib/oh-no-parent-control/preferences/` | Authoritative per-user records |
 | `/var/log/oh-no-parent-control/<component>/` | Structured events/rotations |

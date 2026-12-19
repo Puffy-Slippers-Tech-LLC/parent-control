@@ -275,14 +275,23 @@ def prepare_lockers(native_sources, *, refresh=False, vendor_source=None):
     return files
 
 
-def verify_socket(start_deferred):
+def live_systemd(*, required=False):
+    if SYSTEMD.is_dir():
+        return True
+    if required:
+        raise ValueError('Plasma Login Manager requires a running systemd')
+    return False
+
+
+def verify_socket(start_deferred=None, *, require_live=False):
+    online = live_systemd(required=require_live)
     run(['/usr/bin/systemctl', 'is-enabled', '--quiet', LOCKER_SOCKET])
-    if not SYSTEMD.is_dir():
+    if not online:
         return
     try:
         run(['/usr/bin/systemctl', 'is-active', '--quiet', LOCKER_SOCKET])
     except subprocess.CalledProcessError:
-        if start_deferred(LOCKER_SOCKET):
+        if not require_live and start_deferred is not None and start_deferred(LOCKER_SOCKET):
             return
         raise
     info = LOCKER_ENDPOINT.lstat()
@@ -290,7 +299,7 @@ def verify_socket(start_deferred):
         raise ValueError('Plasma locker socket endpoint is unavailable')
 
 
-def verify_lockers(files, start_deferred):
+def verify_lockers(files, start_deferred, *, require_live=False):
     for path, contents, original in files:
         recorded = owned(path, contents, check=True, original=original)
         if contents is None and recorded:
@@ -298,22 +307,27 @@ def verify_lockers(files, start_deferred):
     for name in ('oh-no-parent-control-plasma-locker-auth', 'oh-no-parent-control-plasma-locker-check'):
         if not read(LIBEXEC / name)[0].st_mode & 0o111:
             raise ValueError('Plasma locker executable is unavailable')
-    verify_socket(start_deferred)
+    verify_socket(start_deferred, require_live=require_live)
 
 
-def reload_bus():
-    if SYSTEMD.is_dir():
+def reload_bus(*, require_live=False):
+    if live_systemd(required=require_live):
         run(['/usr/bin/busctl', '--system', 'call', 'org.freedesktop.DBus',
              '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig'])
 
 
-def verify(manager, native_sources, start_deferred, *, vendor_source=None):
+def create_runtime():
+    run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
+
+
+def verify(manager, native_sources, start_deferred=None, *, vendor_source=None):
     marker = final_env(manager)
     if not usable_session():
         if os.path.lexists(marker) or (manager == 'plasmalogin' and os.path.lexists(receipt_for(Path(STATION_SHELL)))):
             raise ValueError('Plasma integration is installed without a usable Plasma session')
         return
-    verify_lockers(locker_files(native_sources, vendor_source=vendor_source), start_deferred)
+    verify_lockers(locker_files(native_sources, vendor_source=vendor_source), start_deferred,
+                   require_live=manager == 'plasmalogin')
     owned(PLASMA_ENV / EARLY_ENV, read(SHARE / 'plasma-env' / EARLY_ENV)[1], check=True)
     owned(marker, read(SHARE / 'plasma-env' / FINAL_ENV)[1], check=True)
     if manager == 'plasmalogin':
@@ -321,22 +335,27 @@ def verify(manager, native_sources, start_deferred, *, vendor_source=None):
 
 
 @contextmanager
-def activation(manager, native_sources, start_socket, start_deferred, *, vendor_source=None):
-    """Prepare common hooks around the adapter's native manager setup."""
+def activation(manager, native_sources, start_socket, start_deferred=None, *, vendor_source=None,
+               prepare_runtime=create_runtime):
+    """Prepare shared hooks. The Plasma Login Manager adapter holds the lifecycle barriers."""
     marker = final_env(manager)
     owned(marker, check=True)
     suspension = admission_suspension(manager) if manager == 'plasmalogin' else None
     if suspension is not None:
         verify_admission_suspension(suspension)
     if not usable_session():
+        if manager == 'plasmalogin':
+            raise ValueError('Plasma Wayland session disappeared during activation')
         files = verify_removal(manager, native_sources, vendor_source=vendor_source)
-        if files or manager == 'plasmalogin':
+        if files:
             remove(manager, files)
-        run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
+        prepare_runtime()
         yield
         reload_bus()
         return
 
+    require_live = manager == 'plasmalogin'
+    online = live_systemd(required=require_live)
     early = PLASMA_ENV / EARLY_ENV
     legacy = PLASMA_ENV / FINAL_ENV
     owned(early, check=True)
@@ -351,21 +370,20 @@ def activation(manager, native_sources, start_socket, start_deferred, *, vendor_
     owned(marker)
     if os.path.lexists(receipt_for(legacy)):
         owned(legacy)
-    run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
+    prepare_runtime()
     PLASMA_ENV.mkdir(mode=0o755, parents=True, exist_ok=True)
     owned(early, early_contents)
     for path, contents, original in lockers:
         owned(path, contents, original=original)
     run(['/usr/bin/systemctl', 'enable', LOCKER_SOCKET])
-    if SYSTEMD.is_dir():
+    if online:
         start_socket(LOCKER_SOCKET)
     yield
-    verify_lockers(lockers, start_deferred)
+    verify_lockers(lockers, start_deferred, require_live=require_live)
     owned(early, early_contents, check=True)
-    reload_bus()
+    reload_bus(require_live=require_live)
     if manager == 'plasmalogin':
-        with lifecycle.barriers():
-            station_shell(enabled=True)
+        station_shell(enabled=True)
     owned(marker, final_contents)
     owned(marker, final_contents, check=True)
     if suspension is not None:
@@ -423,6 +441,7 @@ def removal_files(manager, native_sources, *, vendor_source=None):
 
 def verify_removal(manager, native_sources, *, vendor_source=None):
     if manager == 'plasmalogin':
+        owned(final_env(manager), check=True)
         verify_admission_suspension(admission_suspension(manager))
         station_shell(enabled=False, check=True)
     files = list(removal_files(manager, native_sources, vendor_source=vendor_source))
@@ -431,16 +450,22 @@ def verify_removal(manager, native_sources, *, vendor_source=None):
     return files
 
 
+def runtime_policy():
+    import sys
+    sys.path.extend(('/usr/lib/oh-no-parent-control', '/usr/lib/oh-no-parent-control/broker'))
+    from oh_no_parent_control import plasma_policy
+
+    return plasma_policy
+
+
 def remove_runtime():
     if not RUNTIME.exists() or not SYSTEMD.is_dir():
         return
-    import sys
-    sys.path.extend(('/usr/lib/oh-no-parent-control', '/usr/lib/oh-no-parent-control/broker'))
+    policy = runtime_policy()
     from gi.repository import Gio, GLib
-    from oh_no_parent_control.plasma_policy import PlasmaPolicy
 
     try:
-        PlasmaPolicy(Gio.bus_get_sync(Gio.BusType.SYSTEM, None)).remove()
+        policy.PlasmaPolicy(Gio.bus_get_sync(Gio.BusType.SYSTEM, None)).remove()
     except (RuntimeError, GLib.Error) as error:
         raise ValueError('Plasma system-bus policy could not be removed') from error
 
@@ -450,8 +475,7 @@ def remove(manager, files):
     if suspension is not None:
         verify_admission_suspension(suspension)
         if os.path.lexists(receipt_for(Path(STATION_SHELL))):
-            with lifecycle.barriers():
-                station_shell(enabled=False)
+            station_shell(enabled=False)
     owned_marker = final_env(manager)
     if any(path == owned_marker for path, _ in files):
         erase(owned_marker)  # Retain ownership until the rest of cleanup succeeds.

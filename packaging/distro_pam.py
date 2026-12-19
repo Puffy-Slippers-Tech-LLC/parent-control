@@ -412,13 +412,13 @@ def runtime_ready(distribution, *, state_locked=False):
     original gdm-password/systemd-user, and activates shared profiles first.
     The migration callback already holds the state-directory lock. Standalone
     verification acquires it here before reading the Fedora policy receipt.
-    This checks installed payload, effective shared PAM output and Fedora policy;
-    it supplies no real GDM login, next-exec or administrator-policy proof.
+    This checks installed payload, effective PAM and desktop hooks, and Fedora
+    policy. A live sign-in still exercises the native runtime boundaries.
     """
     verify(distribution, installed=True)
     if distribution == 'fedora':
         with ssh_policy_action('verify', state_locked=state_locked):
-            pass
+            run([str(FEDORA_HELPER), 'verify-desktop'])
     for path, executable in ((MODULES[distribution], False), (LOGIN_CHECK, True), (TIME_CHECK, True)):
         info = path.stat()
         # Distro-owned lib directories may be canonical aliases. Trust their
@@ -489,9 +489,9 @@ if __name__ == '__main__':
     sys.modules.setdefault('distro_pam', sys.modules[__name__])
     try:
         if arguments.action.endswith('-desktop') or arguments.action in ('verify-desktop-removal', 'refresh-lockers'):
-            if arguments.distribution != 'ubuntu':
-                raise ValueError('unsupported desktop transaction')
-            if has_desktop_state():
+            if arguments.distribution == 'fedora':
+                run([str(FEDORA_HELPER), 'refresh' if arguments.action == 'refresh-lockers' else arguments.action])
+            elif has_desktop_state():
                 import ubuntu_plasma
                 {'activate-desktop': ubuntu_plasma.activate, 'remove-desktop': ubuntu_plasma.remove,
                  'refresh-lockers': ubuntu_plasma.refresh_lockers,

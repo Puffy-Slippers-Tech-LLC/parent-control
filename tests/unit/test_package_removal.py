@@ -487,12 +487,17 @@ def test_administrator_mask_is_preserved(machine):
 
 
 def test_prerm_masks_before_stopping_and_clearing_enforcement(machine):
+    machine.write('usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service')
     result = machine.run("prerm", "remove")
     assert result.returncode == 0, result.stderr
     commands = machine.commands
     stop = machine.service_command + " stop oh-no-parent-control-broker.service"
     assert commands.index("systemctl mask") < commands.index(stop)
-    assert commands.index(stop) < commands.index("uninstall --remove")
+    pam = f"distro-pam --distribution {machine.distribution} "
+    assert commands.index(pam + "verify-desktop-removal") < commands.index("session-gate-sync --remove")
+    expiry = commands.index("systemctl stop oh-no-parent-control-plasma-expiry.service")
+    assert commands.index(stop) < expiry < commands.index("uninstall --remove")
+    assert commands.index("prepare-remove") < commands.index(pam + "remove-desktop") < commands.index(pam + "remove\n")
     assert (machine.root / "var/lib/oh-no-parent-control/uninstall-broker-mask").exists()
 
 
@@ -512,12 +517,13 @@ def test_failed_remove_keeps_guard_until_verified_rollback(machine):
     assert not mask.is_symlink()
     assert grant.read_text() == 'saved grant\n'
     assert machine.commands.index("uninstall --restore") < machine.commands.index("systemctl unmask")
-    if machine.distribution == 'ubuntu':
-        commands = [line.rstrip() for line in machine.commands.splitlines()]
-        sync = commands.index("session-gate-sync")
-        activate = commands.index("distro-pam --distribution ubuntu activate-desktop")
-        verify = commands.index("distro-pam --distribution ubuntu verify")
-        assert sync < activate < verify < commands.index("kiosk-lifecycle --distribution ubuntu rollback")
+    commands = [line.rstrip() for line in machine.commands.splitlines()]
+    pam = f"distro-pam --distribution {machine.distribution} "
+    sync = commands.index("session-gate-sync")
+    activate = commands.index(pam + "activate-desktop")
+    verify = commands.index(pam + "verify")
+    assert commands.index(pam + "restore") < sync < activate < verify
+    assert verify < commands.index(f"kiosk-lifecycle --distribution {machine.distribution} rollback")
 
 
 def test_runtime_override_refuses_removal(machine):

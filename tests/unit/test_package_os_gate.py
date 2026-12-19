@@ -10,8 +10,12 @@ def test_gnome_dependencies_do_not_restrict_versions():
     spec = (ROOT / 'rpm/oh-no-parent-control.spec.in').read_text()
     requirements = [line.split(':', 1)[1].strip() for line in spec.splitlines()
                     if line.startswith('Requires:')]
-    for name in ('gdm', 'gnome-kiosk', 'gnome-session', 'gnome-shell'):
+    for name in ('acl', 'gjs', 'gnome-kiosk', 'gnome-session', 'mate-polkit'):
         assert [value for value in requirements if value.split()[0] == name] == [name]
+    assert [value for value in requirements if any(package in value for package in (
+        'gdm', 'gnome-shell', 'plasma-login-manager', 'plasma-workspace', 'layer-shell-qt',
+    ))] == ['((gdm and gnome-shell) or (plasma-login-manager and plasma-workspace))',
+            '(layer-shell-qt if plasma-workspace)']
     control = (ROOT / 'debian/control').read_text()
     dependencies = next(line.removeprefix('Depends: ') for line in control.splitlines()
                         if line.startswith('Depends: ')).split(', ')

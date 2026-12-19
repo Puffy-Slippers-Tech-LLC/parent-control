@@ -19,7 +19,7 @@ if [ "$1" = remove ]; then
         /var/lib/oh-no-parent-control/installed-fapolicyd-fallback
 @execution_policy_check_remove@
 @readiness_check_remove@
-@desktop_check_remove@
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ verify-desktop-removal
     if [ -L /etc/fapolicyd ] || [ -L /etc/fapolicyd/trust.d ] ||
        [ -L /var/lib/oh-no-parent-control/installed-child-extension-trust ]; then
         echo 'oh-no-parent-control: refusing substituted child trust integration' >&2
@@ -49,6 +49,8 @@ if [ "$1" = remove ]; then
             exit 1
         fi
     fi
+    # From the first change onward the RPM failure trap must restore the gate.
+    onpc_erase_stage=gate
     # Remove the desktop session gate first: overrides left without the gate
     # program would stop every non-GNOME desktop for every account. Stop the
     # watch before deleting, so it cannot write them again.
@@ -84,8 +86,9 @@ if [ "$1" = remove ]; then
     /usr/libexec/oh-no-parent-control-uninstall --remove
 
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ prepare-remove
-@desktop_remove@
-@pam_remove@
+    onpc_erase_stage=desktop
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ remove-desktop
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ remove
 fi
 
 #DEBHELPER#

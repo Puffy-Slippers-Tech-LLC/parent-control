@@ -88,9 +88,11 @@ def fedora_machine(tmp_path, monkeypatch):
                 if not directory.exists():
                     directory.mkdir()
                     directory.chmod(0o755)
-            for name in helper.PAM_FILES:
-                (helper.PROFILE_DIR / name).write_text(original)
-            (helper.PROFILE_DIR / 'README').write_text('fixture')
+            # Authselect's profile must not inherit a group-writable test umask.
+            for name in (*helper.PAM_FILES, 'README'):
+                path = helper.PROFILE_DIR / name
+                path.write_text('fixture' if name == 'README' else original)
+                path.chmod(0o644)
         elif arguments[0] == 'select':
             current[:] = arguments[1:]
             for name in helper.PAM_FILES:

@@ -82,10 +82,9 @@ ACTIVATION_MANIFEST_PATHS += $(DATADIR)/oh-no-parent-control/pam/onpc-ssh-accoun
 ACTIVATION_MANIFEST_PATHS += $(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-execution-policy-ready.service
 ACTIVATION_MANIFEST_PATHS += $(DATADIR)/oh-no-parent-control/00-oh-no-parent-control-canary.rules
 ACTIVATION_MANIFEST_PATHS += $(LIBEXECDIR)/oh-no-parent-control-fedora-execution-policy
+ACTIVATION_MANIFEST_PATHS += $(LIBEXECDIR)/oh-no-parent-control-fedora-pam
 endif
 CHILD_DIR := child
-# Opt in only packages with a working manager and native locker adapter.
-PLASMA_ENABLED := $(filter ubuntu,$(PACKAGE_DISTRIBUTION))
 PLASMA_DIR := $(DATADIR)/plasma/plasmoids/com.puffyslippers.ohnoParentControl
 PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
 PLASMA_UI := main.qml Reminder.qml launcher.js request-time-symbolic.svg
@@ -103,7 +102,6 @@ ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
 	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf
 endif
-ifneq ($(PLASMA_ENABLED),)
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
 ACTIVATION_MANIFEST_PATHS += $(DATADIR)/applications/$(PLASMA_PREFERENCES)
 ACTIVATION_MANIFEST_PATHS += \
@@ -114,7 +112,6 @@ ACTIVATION_MANIFEST_PATHS += \
 	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf \
 	$(addprefix $(SYSTEMD_SYSTEM_DIR)/,$(PLASMA_UNITS))
-endif
 EXTENSION_SOURCES := accessibility.js branding.js diagnosticEvents.mjs errorHandler.js indicatorLogic.mjs logger.js remainingTimeIndicator.js sessionPreparationClient.js timeCalculationClient.js timerQuery.js
 EXTENSION_SOURCES += gettext.mjs languages.mjs localization.js applicationUi.js gnomeApplicationUiAdapter.js
 EXTENSION_SOURCES += notificationLogic.mjs remainingTimeNotifications.js reminderBanner.js reminderPreview.js
@@ -696,7 +693,6 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 		done; \
 	done
 endif
-ifneq ($(PLASMA_ENABLED),)
 	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env"
 	install -m 0644 $(PLASMA_ENV) "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env/"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
@@ -707,7 +703,6 @@ ifneq ($(PLASMA_ENABLED),)
 	install -D -m 0644 data/systemd/oh-no-parent-control-broker.service.d/plasma.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf"
 	install -D -m 0644 data/tmpfiles.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf"
 	install -D -m 0644 data/dbus-1/system.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf"
-endif
 	install -m 0644 data/fapolicyd/99-oh-no-parent-control-allow.rules "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	install -m 0644 data/systemd/oh-no-parent-control-broker.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
 	install -D -m 0644 data/systemd/systemd-user-sessions.service.d/oh-no-parent-control.conf \
@@ -734,7 +729,6 @@ endif
 	install -d "$(DESTDIR)$(SYSTEMD_USER_DIR)/default.target.wants" "$(DESTDIR)$(DATADIR)/dbus-1/services"
 	ln -sf ../oh-no-parent-control-wellbeing.service "$(DESTDIR)$(SYSTEMD_USER_DIR)/default.target.wants/oh-no-parent-control-wellbeing.service"
 	install -m 0644 data/dbus-1/services/com.puffyslippers.OhNoParentControl.Wellbeing.service "$(DESTDIR)$(DATADIR)/dbus-1/services/"
-ifneq ($(PLASMA_ENABLED),)
 	# Both panel clients load the very same trusted modules, schema and catalogues.
 	install -m 0644 $(addprefix child/,$(PLASMA_SOURCES)) "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)/"
 	install -m 0644 data/dbus-1/services/$(PLASMA_SERVICE) "$(DESTDIR)$(DATADIR)/dbus-1/services/"
@@ -742,7 +736,6 @@ ifneq ($(PLASMA_ENABLED),)
 	install -m 0644 child/plasma/metadata.json "$(DESTDIR)$(PLASMA_DIR)/"
 	install -m 0644 $(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) "$(DESTDIR)$(PLASMA_DIR)/contents/ui/"
 	install -D -m 0644 data/applications/$(PLASMA_PREFERENCES) "$(DESTDIR)$(DATADIR)/applications/$(PLASMA_PREFERENCES)"
-endif
 	install -m 0644 data/systemd/user/gnome-session@oh-no-parent-control.target.d/session.conf "$(DESTDIR)$(SYSTEMD_USER_DIR)/gnome-session@oh-no-parent-control.target.d/"
 	install -d "$(DESTDIR)$(DATADIR)/gnome-session/sessions" "$(DESTDIR)$(DATADIR)/wayland-sessions" "$(DESTDIR)$(DATADIR)/applications" "$(DESTDIR)$(DATADIR)/icons/hicolor/512x512/apps"
 	install -m 0644 data/gnome-session/sessions/oh-no-parent-control.session "$(DESTDIR)$(DATADIR)/gnome-session/sessions/"

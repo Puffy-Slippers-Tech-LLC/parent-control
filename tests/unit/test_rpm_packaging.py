@@ -1,5 +1,6 @@
 """Shared RPM source/payload contracts; no package install, VM or publication."""
 import configparser
+import fcntl
 import hashlib
 import json
 import os
@@ -67,8 +68,9 @@ def test_fedora_payload_shares_runtime_and_has_native_integrations(fedora_payloa
     assert not (payload / 'etc/apt').exists()
     assert not (payload / 'usr/share/pam-configs').exists()
     assert not (payload / 'usr/lib/oh-no-parent-control/lifecycle/sddm-session').exists()
-    assert not (payload / 'usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket').exists()
-    assert not (payload / 'usr/share/dbus-1/system.d/oh-no-parent-control-plasma.conf').exists()
+    assert not (payload / 'usr/share/sddm').exists()
+    assert not (payload / 'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py').exists()
+    assert not (payload / 'etc/xdg/plasma-workspace/env').exists()
     assert (payload / 'usr/lib64/security/pam_oh_no_parent_control.so').is_file()
     assert (payload / 'usr/libexec/oh-no-parent-control-fedora-pam').is_file()
     assert (payload / 'usr/libexec/oh-no-parent-control-fedora-execution-policy').read_bytes() == (
@@ -117,6 +119,26 @@ def test_fedora_payload_shares_runtime_and_has_native_integrations(fedora_payloa
     assert files['usr/share/oh-no-parent-control/pam/managed-stack']['activation'] == 'none'
     assert files['usr/lib/oh-no-parent-control/lifecycle/plasma.py']['activation'] == 'none'
     assert files['usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker']['activation'] == 'reboot'
+    assert files['usr/libexec/oh-no-parent-control-fedora-pam']['activation'] == 'none'
+    for command in ('auth', 'check'):
+        path = f'usr/libexec/oh-no-parent-control-plasma-locker-{command}'
+        assert files[path]['activation'] == 'none'
+        assert (payload / path).stat().st_mode & 0o7777 == 0o755
+    system = 'usr/lib/systemd/system'
+    assert files[f'{system}/oh-no-parent-control-plasma-locker.socket']['activation'] == 'reboot'
+    assert files[f'{system}/oh-no-parent-control-plasma-locker@.service']['activation'] == 'none'
+    for path in (
+            f'{system}/oh-no-parent-control-broker.service.d/plasma.conf',
+            f'{system}/oh-no-parent-control-plasma-expiry.service',
+            'usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf',
+            'usr/share/dbus-1/system.d/oh-no-parent-control-plasma.conf'):
+        assert files[path]['activation'] == 'process-restart'
+    for path in (
+            'usr/share/oh-no-parent-control/plasma-env/00-oh-no-parent-control.sh',
+            'usr/share/oh-no-parent-control/plasma-env/zz-oh-no-parent-control.sh',
+            'usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service',
+            'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml'):
+        assert files[path]['activation'] == 'session-renewal'
     for relative, entry in files.items():
         assert entry['sha256'] == hashlib.sha256((payload / relative).read_bytes()).hexdigest()
     extension = payload / 'usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com'
@@ -279,7 +301,8 @@ def test_rpm_refreshes_only_for_exact_pam_services_after_the_transaction(tmp_pat
     assert not list(pending.iterdir())
 
 
-def test_fapolicyd_minimum_follows_installing_fedora_release(tmp_path):
+@pytest.fixture
+def rpm_dependencies(tmp_path):
     """Exercise RPM's real dependency checks without installing any package."""
     if not all(shutil.which(tool) for tool in ('rpm', 'rpmbuild', 'rpmspec')):
         pytest.skip('RPM dependency checks require rpm, rpmbuild and rpmspec')
@@ -295,9 +318,7 @@ def test_fapolicyd_minimum_follows_installing_fedora_release(tmp_path):
     # the minimum when installed on Fedora 45 or during a distribution upgrade.
     parsed = run(['rpmspec', '--define', 'fedora 44', '--parse', str(spec)])
     assert parsed.returncode == 0, parsed.stdout + parsed.stderr
-    requirements = '\n'.join(line for line in parsed.stdout.splitlines()
-                             if line.startswith('Requires:') and 'fapolicyd' in line)
-    assert requirements
+    requirements = [line for line in parsed.stdout.splitlines() if line.startswith('Requires:')]
 
     def build(name, dependencies):
         directory = tmp_path / name
@@ -312,23 +333,47 @@ def test_fapolicyd_minimum_follows_installing_fedora_release(tmp_path):
         package, = directory.glob('RPMS/noarch/*.rpm')
         return str(package)
 
-    product = build('dependency-product', requirements)
-    for index, (fedora, fapolicyd, accepted) in enumerate((
+    def check(names, environments):
+        selected = '\n'.join(line for line in requirements if any(name in line for name in names))
+        assert selected
+        product = build('dependency-product', selected)
+        for index, (packages, failure) in enumerate(environments):
+            provides = '\n'.join(f'Provides: {package}' for package in packages)
+            environment = build(f'dependency-environment-{index}', provides)
+            database = tmp_path / f'database-{index}'
+            database.mkdir()
+            result = run(['rpm', '--dbpath', str(database), '--test', '-U', product, environment])
+            assert (result.returncode == 0) == (failure is None), result.stdout + result.stderr
+            if failure:
+                assert failure in result.stderr
+
+    return check
+
+
+def test_rpm_needs_a_complete_desktop_pair_and_reminders_on_plasma(rpm_dependencies):
+    gnome = ('gdm', 'gnome-shell')
+    plasma = ('plasma-login-manager', 'plasma-workspace', 'layer-shell-qt')
+    rpm_dependencies(gnome + plasma, [
+        (gnome, None), (plasma, None), (gnome + plasma, None),
+        (('gdm', 'plasma-workspace', 'layer-shell-qt'), 'gnome-shell'),
+        (('plasma-login-manager', 'gnome-shell'), 'plasma-workspace'),
+        (plasma[:-1], 'layer-shell-qt'),
+    ])
+
+
+def test_fapolicyd_minimum_follows_installing_fedora_release(rpm_dependencies):
+    environments = []
+    for fedora, fapolicyd, accepted in (
             ('44', '2.0.1', True), ('45', '2.0.1', False),
             ('45', '2.0.2', True), ('46', '2.1', True),
-            (None, '2.0.1', True), ('44', None, False))):
+            (None, '2.0.1', True), ('44', None, False)):
         provides = []
         if fedora:
-            provides.append(f'Provides: fedora-release-common = {fedora}')
+            provides.append(f'fedora-release-common = {fedora}')
         if fapolicyd:
-            provides.append(f'Provides: fapolicyd = {fapolicyd}')
-        environment = build(f'dependency-environment-{index}', '\n'.join(provides))
-        database = tmp_path / f'database-{index}'
-        database.mkdir()
-        result = run(['rpm', '--dbpath', str(database), '--test', '-U', product, environment])
-        assert (result.returncode == 0) == accepted, result.stdout + result.stderr
-        if not accepted:
-            assert 'fapolicyd' in result.stderr
+            provides.append(f'fapolicyd = {fapolicyd}')
+        environments.append((provides, None if accepted else 'fapolicyd'))
+    rpm_dependencies(('fapolicyd',), environments)
 
 
 @pytest.mark.parametrize('release', ['../bad', '1;touch bad', '1%{evil}', '1-2', '', 'dev'])
@@ -565,6 +610,12 @@ def test_rpm_preun_refusal_restores_before_releasing_owned_mask(
     assert (machine.root / 'var/lib/oh-no-parent-control/uninstall-broker-mask').exists() == restore_failure
     if not restore_failure:
         assert machine.commands.index('uninstall --restore') < machine.commands.index('systemctl unmask')
+        commands = [line.rstrip() for line in machine.commands.splitlines()]
+        pam = 'distro-pam --distribution fedora '
+        assert (pam + 'restore' in commands) == (failure == 'pam')
+        assert (pam + 'activate-desktop' in commands) == (failure == 'pam')
+        assert commands.index('session-gate-sync') < commands.index(pam + 'verify')
+        assert commands.index(pam + 'verify') < commands.index('kiosk-lifecycle --distribution fedora rollback')
     else:
         assert 'systemctl unmask' not in machine.commands
     retry = machine.run_rpm('preun', 0)
@@ -636,7 +687,18 @@ fi
 printf 'uninstall %s\\n' "$1" >> "$AUDIT_ROOT/commands"
 if [ "$1" = --remove ]; then exit 7; fi
 ''').chmod(0o755)
-    result = machine.run_rpm('preun', 0, KIOSK_ACTIVE='1' if preflight_refuses else '0')
+    if preflight_refuses:
+        lease = machine.write('run/oh-no-parent-control-kiosk-admission.lock')
+        with lease.open('rb') as held:
+            fcntl.flock(held, fcntl.LOCK_SH)
+            result = machine.run_rpm('preun', 0, KIOSK_ACTIVE='1')
+        assert 'sign out of the kiosk session before removal' in result.stderr
+        assert 'session-gate-sync' not in machine.commands
+        assert 'kiosk-lifecycle' not in machine.commands
+        assert [line for line in machine.commands.splitlines() if line.startswith('distro-pam ')] == [
+            'distro-pam --distribution fedora verify-desktop-removal']
+    else:
+        result = machine.run_rpm('preun', 0)
     assert result.returncode == (1 if preflight_refuses else 7), result.stderr
     assert ('uninstall --remove' in machine.commands) == (not preflight_refuses)
     assert 'uninstall --restore' in machine.commands
@@ -678,11 +740,14 @@ def test_fedora_install_refuses_unowned_canary_before_package_effects(machine):
 
 
 @pytest.mark.parametrize('package_machine', ['fedora'], indirect=True)
-@pytest.mark.parametrize('failure', [None, 'migration', 'compile', 'reload', 'readiness', 'broker'])
+@pytest.mark.parametrize('failure', [None, 'migration', 'compile', 'reload', 'readiness', 'desktop', 'broker'])
 def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
     package_machine, tmp_path, failure,
 ):
     root, state, run = package_machine
+    expiry = root / 'usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service'
+    expiry.parent.mkdir(parents=True, exist_ok=True)
+    expiry.touch()
     renderer = runpy.run_path(str(ROOT / 'packaging/render_lifecycle.py'))
     scripts = tmp_path / 'rpm-lifecycle'
     renderer['rpm_scripts'](ROOT, scripts)
@@ -701,17 +766,22 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
                  RULE_COMPILE_STATUS='10' if failure == 'compile' else '0',
                  RULE_RELOAD_STATUS='11' if failure == 'reload' else '0',
                  READINESS_STATUS='9' if failure == 'readiness' else '0',
+                 CONFIGURE_FAILURE='desktop' if failure == 'desktop' else '',
                  BROKER_STATUS='8' if failure == 'broker' else '0')
     if failure:
         assert result.returncode == {'migration': 7, 'compile': 10, 'reload': 11,
-                                     'readiness': 9, 'broker': 1}[failure]
+                                     'readiness': 9, 'desktop': 1, 'broker': 1}[failure]
         assert (state / 'package-activation-pending').exists()
         assert (state / 'previous-package-activation.json').exists()
         # Every pre-activation failure must retain the D-Bus startup exclusion.
         assert (state / 'migration-in-progress').exists() == (failure != 'broker')
-        if failure in ('compile', 'reload', 'readiness'):
+        if failure in ('compile', 'reload', 'readiness', 'desktop'):
             assert 'systemctl --system restart oh-no-parent-control-broker.service' not in (root / 'commands').read_text()
-            if failure != 'readiness':
+            if failure == 'desktop':
+                commands = (root / 'commands').read_text().splitlines()
+                assert 'oh-no-parent-control-fedora-pam activate-desktop' in commands
+                assert 'oh-no-parent-control-kiosk-lifecycle --distribution fedora release' not in commands
+            if failure in ('compile', 'reload'):
                 assert 'systemctl start oh-no-parent-control-execution-policy-ready.service' not in (root / 'commands').read_text()
             retry = run(IMPACTS='process-restart\nreboot')
             assert retry.returncode == 0, retry.stderr
@@ -723,6 +793,7 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
     assert (root / 'etc/fapolicyd/rules.d' / canary).read_bytes() == (ROOT / 'data/fapolicyd' / canary).read_bytes()
     assert (state / 'installed-fapolicyd-canary').read_bytes() == (ROOT / 'data/fapolicyd' / canary).read_bytes()
     pam = 'oh-no-parent-control-distro-pam --distribution fedora install'
+    assert commands.index('systemctl stop oh-no-parent-control-plasma-expiry.service') < commands.index(pam)
     assert commands.index('oh-no-parent-control-migrate-state ') < commands.index(pam)
     assert 'systemd-sysusers malcontent-timer-extension-agent.conf malcontent-timerd.conf malcontent-webd.conf' in commands
     assert 'systemctl enable fapolicyd.service malcontent-timerd.service malcontent-timer-extension-agent.service' in commands
@@ -734,7 +805,10 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
     commit = 'oh-no-parent-control-kiosk-lifecycle --distribution fedora commit'
     release = 'oh-no-parent-control-kiosk-lifecycle --distribution fedora release'
     assert commands.count(commit) == commands.count(release) == 1
-    assert commands.index(readiness) < commands.index(commit) < commands.index(release)
+    sync = 'oh-no-parent-control-session-gate-sync '
+    activate = 'oh-no-parent-control-distro-pam --distribution fedora activate-desktop'
+    assert commands.index(pam) < commands.index(readiness) < commands.index(sync) < commands.index(activate)
+    assert commands.index(activate) < commands.index(commit) < commands.index(release)
     assert commands.index(release) < commands.index('systemctl --system restart oh-no-parent-control-broker.service')
     assert not any('kiosk-confinement-integration' in command for command in commands)
     assert commands.index(readiness) < commands.index('systemctl --system restart oh-no-parent-control-broker.service')

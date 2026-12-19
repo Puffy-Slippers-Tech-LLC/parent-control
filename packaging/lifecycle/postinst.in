@@ -27,13 +27,20 @@ activate_broker() {
     fi
 }
 
-configure_desktops() {
-    # Sync the session choices before publishing the manager's Plasma hook.
+configure_session_gate() {
     systemctl enable oh-no-parent-control-session-gate.service \
         oh-no-parent-control-session-gate.path >/dev/null
     /usr/libexec/oh-no-parent-control-session-gate-sync
     @service_command@ start oh-no-parent-control-session-gate.path >/dev/null
-@desktop_configure@
+}
+
+configure_desktops() {
+    # Sync the session choices before publishing the manager's Plasma hook.
+    configure_session_gate
+    # Plasma caches compiled widget code by file time alone. Packaged times
+    # follow the changelog date, so a rebuild could keep the old widget.
+    touch -cm /usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/*
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ activate-desktop
 }
 
 if [ "$1" = abort-remove ]; then
@@ -41,8 +48,15 @@ if [ "$1" = abort-remove ]; then
     # committed retirement from the earlier erase before restoring this one.
     finish_grant_retirement
     /usr/libexec/oh-no-parent-control-uninstall --restore
-@pam_restore@
-    configure_desktops
+    # RPM supplies the last stage it reached. Never withdraw a working
+    # manager hook when a live station prevented desktop removal.
+    case "${2:-}" in
+        preflight) exit 0 ;;
+        gate) configure_session_gate ;;
+        *)
+            /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ restore
+            configure_desktops ;;
+    esac
     /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ verify
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ rollback
     release_removal_guard
@@ -212,7 +226,7 @@ if [ "$1" = configure ]; then
         /var/lib/oh-no-parent-control/installed-child-extension-trust 0644
 @trust_label@
     /usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ original-pam
-@pam_enable@
+    /usr/libexec/oh-no-parent-control-distro-pam --distribution @kiosk_distribution@ install
     chown root:@admin_group@ \
         /usr/share/applications/com.puffyslippers.OhNoParentControl.Parent.desktop
     chmod 0640 \

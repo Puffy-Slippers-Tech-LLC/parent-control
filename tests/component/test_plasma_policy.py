@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, nullcontext
 from dataclasses import replace
+import errno
 import os
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -29,7 +30,18 @@ def policy_path(tmp_path, monkeypatch):
     path = directory / "limits.conf"
     monkeypatch.setattr(plasma_policy, "POLICY_PATH", path)
     monkeypatch.setattr(plasma_policy, "POLICY_OWNER", os.getuid())
+    monkeypatch.setattr(plasma_policy, "SELINUX_ENFORCE", tmp_path / "enforce")
+    monkeypatch.setattr(plasma_policy, "FEDORA_SELINUX_POLICY", tmp_path / "onpc-ssh-accounts.cil")
     return path
+
+
+@pytest.fixture
+def selinux_label(policy_path, monkeypatch):
+    plasma_policy.SELINUX_ENFORCE.write_text("0\n")
+    plasma_policy.FEDORA_SELINUX_POLICY.touch()
+    label = Mock(return_value=b"system_u:object_r:system_dbusd_var_run_t:s0\0")
+    monkeypatch.setattr(plasma_policy.os, "getxattr", label)
+    return label
 
 
 def test_verified_compositor_requires_a_unique_final_policy_directory(tmp_path, monkeypatch):
@@ -182,6 +194,69 @@ def test_policy_reconciliation_preserves_unowned_rules(tmp_path, policy_path):
         policy.set_enabled(1001, True)
     assert locker.read_bytes() == b"[Daemon]\nAutolock=false\n"
     assert not path.exists()
+
+
+@pytest.mark.parametrize("name", [".", "limits.conf", "system.kdeglobals"])
+def test_wrong_selinux_label_prevents_reusing_plasma_policy(policy_path, selinux_label, name):
+    connection = Mock()
+    policy = plasma_policy.PlasmaPolicy(connection)
+    policy.set_enabled(1001, True)
+    connection.reset_mock()
+    original = policy_path.read_bytes()
+    wrong_inode = (policy_path.parent / name).stat().st_ino
+
+    def label(descriptor, attribute):
+        assert attribute == "security.selinux"
+        if os.fstat(descriptor).st_ino == wrong_inode:
+            return b"system_u:object_r:var_run_t:s0\0"
+        return selinux_label.return_value
+
+    selinux_label.side_effect = label
+    with pytest.raises(RuntimeError, match="unexpected Plasma SELinux label"):
+        policy.set_enabled(1002, True)
+    assert policy_path.read_bytes() == original
+    connection.call_sync.assert_not_called()
+
+
+def test_wrong_selinux_label_prevents_publishing_plasma_policy(policy_path, selinux_label):
+    connection = Mock()
+    policy = plasma_policy.PlasmaPolicy(connection)
+
+    def missing_locker_label(descriptor, attribute):
+        assert attribute == "security.selinux"
+        if os.fstat(descriptor).st_nlink == 0:
+            raise OSError(errno.ENODATA, "missing SELinux context")
+        return selinux_label.return_value
+
+    selinux_label.side_effect = missing_locker_label
+    with pytest.raises(RuntimeError, match=r"Plasma SELinux label could not be read for system\.kdeglobals"):
+        policy.set_enabled(1001, True)
+    assert not list(policy_path.parent.iterdir())
+    connection.call_sync.assert_not_called()
+
+    selinux_label.side_effect = None
+    policy.set_enabled(1001, True)
+    connection.reset_mock()
+    original = policy_path.read_bytes()
+    expected_paths = set(policy_path.parent.iterdir())
+    original_inodes = {path.stat().st_ino for path in {*expected_paths, policy_path.parent}}
+
+    def wrong_replacement_label(descriptor, attribute):
+        assert attribute == "security.selinux"
+        if os.fstat(descriptor).st_ino not in original_inodes:
+            return b"system_u:object_r:var_run_t:s0\0"
+        return selinux_label.return_value
+
+    selinux_label.side_effect = wrong_replacement_label
+    with pytest.raises(RuntimeError, match=r"unexpected Plasma SELinux label for limits\.conf"):
+        policy.set_enabled(1002, True)
+    assert policy_path.read_bytes() == original
+    assert set(policy_path.parent.iterdir()) == expected_paths
+    connection.call_sync.assert_not_called()
+
+    selinux_label.side_effect = None
+    policy.set_enabled(1002, True)
+    assert policy.owned_uids() == {1001, 1002}
 
 
 def test_interrupted_locker_publication_leaves_a_single_link_and_can_be_retried(policy_path):

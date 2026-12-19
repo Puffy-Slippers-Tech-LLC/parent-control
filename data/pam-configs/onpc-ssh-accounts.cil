@@ -8,3 +8,7 @@
     (allow local_login_t accountsd_t (dbus (send_msg)))
     (allow accountsd_t local_login_t (dbus (send_msg)))
 )
+
+; The system bus reads its optional include from this root-owned directory.
+(filecon "/run/oh-no-parent-control-plasma(/.*)?" any
+    (system_u object_r system_dbusd_var_run_t ((s0) (s0))))

@@ -2813,12 +2813,18 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     assert local.read_text() == '[Daemon]\nTimeout=2\n'
 
 
-def test_plasma_publication_waits_for_a_verified_bus_reload(plasma_desktop, monkeypatch):
-    desktop = plasma_desktop
-    plasma = desktop.plasma
+@pytest.fixture
+def live_plasma_desktop(plasma_desktop, monkeypatch):
+    plasma = plasma_desktop.plasma
     plasma.SYSTEMD.mkdir(parents=True)
     endpoint = SimpleNamespace(st_mode=stat.S_IFSOCK | 0o666, st_uid=0)
     monkeypatch.setattr(plasma, 'LOCKER_ENDPOINT', SimpleNamespace(lstat=lambda: endpoint))
+    return plasma_desktop
+
+
+def test_plasma_publication_waits_for_a_verified_bus_reload(live_plasma_desktop, monkeypatch):
+    desktop = live_plasma_desktop
+    plasma = desktop.plasma
     marker = plasma.final_env('sddm')
     run = plasma.run
     commands = []
@@ -2852,8 +2858,8 @@ def test_plasma_publication_waits_for_a_verified_bus_reload(plasma_desktop, monk
     assert start < active < reload
 
 
-def test_plasma_login_station_shell_is_owned_and_retries_under_quarantine(plasma_desktop, monkeypatch):
-    desktop = plasma_desktop
+def test_plasma_login_station_shell_is_owned_and_retries_under_quarantine(live_plasma_desktop, monkeypatch):
+    desktop = live_plasma_desktop
     plasma = desktop.plasma
     lifecycle = plasma.lifecycle
     user = lifecycle.pwd.getpwnam(lifecycle.USER)
@@ -2880,8 +2886,12 @@ def test_plasma_login_station_shell_is_owned_and_retries_under_quarantine(plasma
     monkeypatch.setattr(lifecycle, 'run', usermod)
 
     def configure(manager):
-        with plasma.activation(manager, desktop.locker_sources, desktop.start_socket, desktop.start_deferred):
-            pass
+        with lifecycle.barriers():
+            if not plasma.usable_session():
+                plasma.remove(manager, plasma.verify_removal(manager, desktop.locker_sources))
+                return
+            with plasma.activation(manager, desktop.locker_sources, desktop.start_socket, desktop.start_deferred):
+                pass
 
     configure('sddm')
     assert user.pw_shell == plasma.NATIVE_SHELL and not link.is_symlink()
@@ -3264,6 +3274,12 @@ def _prepared_pam_migration_runtime(root, monkeypatch, distribution, migration, 
     # No Fedora SSH SELinux policy in this fixture; never read the host's.
     monkeypatch.setattr(helper, 'SSH_POLICY_RECEIPT', root / 'no-ssh-policy/selinux-ssh-accounts')
     monkeypatch.setattr(helper, 'ssh_policy_store_active', lambda: False)
+    if distribution == 'fedora':
+        # This fixture has no Plasma desktop. Keep native desktop queries
+        # inside the private fixture, like the SELinux store above.
+        def verify_desktop(arguments):
+            assert arguments == [str(helper.FEDORA_HELPER), 'verify-desktop']
+        monkeypatch.setattr(helper, 'run', verify_desktop)
     payload = root / 'prepared-runtime'
     payload.mkdir()
     module = payload / 'pam_oh_no_parent_control.so'

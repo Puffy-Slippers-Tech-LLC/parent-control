@@ -5,8 +5,8 @@ system D-Bus broker. The broker owns runtime product policy and cross-account
 writes. Operating-system services provide enforcement behind that boundary.
 
 The [specification](Specification.md) identifies the installed acceptance
-baselines. Both use GNOME Shell 50, the version declared by the packaged
-child extension.
+baselines. The GNOME baselines use Shell 50, the version declared by the
+packaged child extension.
 DEB and RPM installation, reinstallation and upgrades have no distribution,
 version or edition gate. The Ubuntu DEB also carries the Kubuntu 26.04
 integration, [qualified](SystemDesign/Plasma.md#kubuntu-qualification-result)
@@ -14,13 +14,13 @@ with SDDM and Plasma Wayland but not yet marked officially supported. The sole r
 is [limited-child Plasma entry](SystemDesign/Plasma.md#login-manager-and-desktop-pairing).
 Fresh sign-in, greeter return and direct unlock require the manager's own
 installed hook and a trusted OS ID. SDDM requires Ubuntu or Kubuntu. Plasma
-Login Manager requires Fedora and remains inactive in the current RPM.
+Login Manager requires Fedora.
 A derivative's `ID_LIKE`, package format and installed hooks cannot establish
 OS identity. Enforcement continues on running desktops.
 Package dependencies and native integration checks still apply.
-The [Fedora Workstation 44 and 45 RPM](Fedora-Packaging.md) provides the
-working GDM and GNOME integration. The [Fedora KDE proposal](SystemDesign/Plasma.md#fedora-kde-44-and-45)
-would extend the same RPM to Plasma Login Manager and Plasma Wayland.
+Each [Fedora 44 and 45 RPM](Fedora-Packaging.md) includes GDM with GNOME
+and Plasma Login Manager with Plasma Wayland.
+[Fedora KDE qualification](SystemDesign/Plasma.md#fedora-kde-qualification) is pending.
 Both package formats share the payload map, lifecycle templates and activation
 classifier.
 The specification owns customer actions and results. This design describes the
@@ -48,7 +48,7 @@ changing approval or commit behavior. A preference schema change needs
 | Localization and personal language | [Localization](SystemDesign/Localization.md) | [Infrastructure](SystemDesign/Localization.md#localization-infrastructure), [settings backend](SystemDesign/Localization.md#language-user-settings-backend), [settings GUI](SystemDesign/Localization.md#language-user-settings-gui), [translation lifecycle](SystemDesign/Localization.md#translation-lifecycle-and-shared-ui) |
 | Saved-data compatibility and upgrades | [Data migration](SystemDesign/Data-Migration.md) | [Package ordering and retries](SystemDesign/Data-Migration.md#package-lifecycle), [adding migrations](SystemDesign/Data-Migration.md#adding-a-preference-migration), [safety](SystemDesign/Data-Migration.md#safety-contract) |
 | Time limits and child sessions | [Screen time](SystemDesign/Screen-Time.md) | [Enablement](SystemDesign/Screen-Time.md#screen-time-model), [calculations and usage](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities), [saved-time transfers](SystemDesign/Screen-Time.md#saved-time-transfers), [countdown/lock/PAM](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement), [session gate](SystemDesign/Screen-Time.md#session-gate) |
-| Plasma desktop support | [Plasma](SystemDesign/Plasma.md) | [Pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing), [admission and return](SystemDesign/Plasma.md#admission-and-retained-sessions), [station and panel](SystemDesign/Plasma.md#request-station-and-child-panel), [Kubuntu 26.04](SystemDesign/Plasma.md#kubuntu-2604-lts), [proposed Fedora KDE 44 and 45](SystemDesign/Plasma.md#fedora-kde-44-and-45), [installed qualification](SystemDesign/Plasma.md#installed-qualification) |
+| Plasma desktop support | [Plasma](SystemDesign/Plasma.md) | [Pairing](SystemDesign/Plasma.md#login-manager-and-desktop-pairing), [admission and return](SystemDesign/Plasma.md#admission-and-retained-sessions), [station and panel](SystemDesign/Plasma.md#request-station-and-child-panel), [Kubuntu 26.04](SystemDesign/Plasma.md#kubuntu-2604-lts), [Fedora KDE 44 and 45](SystemDesign/Plasma.md#fedora-kde-44-and-45), [installed qualification](SystemDesign/Plasma.md#installed-qualification) |
 | Proposed weekly bedtime backend | [Bedtime](SystemDesign/Bedtime.md) | Broker bedtime check over existing Malcontent daily/grant APIs, PAM and child guard; not implemented |
 | Application enforcement | [Application policy](SystemDesign/Applications.md) | [Catalog](SystemDesign/Applications.md#application-policy-and-enforcement), [process matching](SystemDesign/Applications.md#running-application-identity), [execution rules](SystemDesign/Applications.md#live-filter-and-execution-rules), [session reconciliation](SystemDesign/Applications.md#session-entry-reconciliation) |
 | Parent, child overlay, kiosk UI | [Front ends](SystemDesign/Frontends.md) | [Shared form and flows](SystemDesign/Frontends.md#main-flows), [remembered selectors](SystemDesign/Frontends.md#request-selector-state) |
@@ -71,7 +71,7 @@ changing approval or commit behavior. A preference schema change needs
 | Shared UI (`common/oh_no_parent_control_ui/`) | About, legal/help links, accessible control descriptions, duration formatting, rich feedback editor, attachments, diagnostic validation and HTTPS submission |
 | Root broker (`broker/`) | Caller validation, account/catalog discovery, preference storage, time calculations, approval/revocation, app termination, OS adapters and bounded diagnostics |
 | OS integrations | AccountsService live filters/limits/grants, Malcontent usage and PAM checks, fapolicyd native execution rules, GNOME locking/extension activation, Polkit authentication and the restricted kiosk session |
-| [Session gate](SystemDesign/Screen-Time.md#session-gate) (`tools/session_gate.c`, `tools/session_gate_sync.py`, `broker/oh_no_parent_control/desktops.py`) | Children with limits must use the sign-in screen. PAM and the shared session overrides admit GNOME Wayland through GDM and eligible Plasma Wayland through SDDM. |
+| [Session gate](SystemDesign/Screen-Time.md#session-gate) (`tools/session_gate.c`, `tools/session_gate_sync.py`, `broker/oh_no_parent_control/desktops.py`) | Children with limits must use the sign-in screen. PAM and the shared session overrides admit GNOME Wayland through GDM and eligible Plasma Wayland through SDDM or Plasma Login Manager. |
 
 Front ends call the broker over system D-Bus. It derives caller identity from
 bus credentials and revalidates roles, targets, and request inputs before

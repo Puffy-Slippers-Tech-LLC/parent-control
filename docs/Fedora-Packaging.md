@@ -1,11 +1,12 @@
 # Fedora Workstation packaging
 
-The Fedora 44 and 45 RPM serves Workstation through GDM and GNOME. Local builds
-and COPR use the same package sources. The
-[Fedora KDE proposal](SystemDesign/Plasma.md#fedora-kde-44-and-45)
-would add Plasma Login Manager and Plasma Wayland to that RPM. Each Fedora
-release would still have a single build per architecture. The
-[specification](Specification.md) owns the current acceptance baselines.
+Local builds and COPR use the same sources for one RPM per Fedora 44 or
+45 release and architecture. The package requires a complete pair of GDM
+and GNOME Shell or Plasma Login Manager and Plasma Workspace. Both pairs
+can coexist. Plasma Workspace also requires LayerShellQt for reminders.
+The package keeps GNOME Kiosk and its session dependencies on both desktops
+and uses ACL tools for the locker. [Fedora KDE qualification](SystemDesign/Plasma.md#fedora-kde-qualification)
+is pending. The [specification](Specification.md) owns acceptance baselines.
 
 RPM installation does not gate on distribution identity, version or edition.
 GNOME packages have no version constraints. Malcontent still requires
@@ -178,8 +179,8 @@ that verification. See Fedora's
 
 ## Fedora lifecycle
 
-Fedora uses `wheel` for the Parent launcher and broker group, `/etc/gdm` for the
-generated PreSession hook, and `/usr/lib64/security` for x86_64 PAM. The shared
+Fedora uses `wheel` for the Parent launcher and broker group and
+`/usr/lib64/security` for x86_64 PAM. The shared
 launchers retain their private Python tree at `/usr/lib/oh-no-parent-control`.
 Fedora's MATE Polkit agent uses its foreground
 [/usr/libexec executable](https://packages.fedoraproject.org/pkgs/mate-polkit/mate-polkit/fedora-44.html).
@@ -193,7 +194,28 @@ the administrator group substituted. The kiosk gate precedes the session-limit
 profile's account skip rules. It never uses `--force`, replaces local
 PAM edits or disables `without-nullok` to accommodate the passwordless kiosk.
 Modified ownership/profile records and reserved-profile collisions fail visibly.
+Before changing profile files the helper records the old contents,
+expected new digests and active PAM file digests in its private receipt.
+The receipt covers the switch even when the profile name stays the same.
+After interruption, retry or removal checks the selection and profile files.
+If the original rules are still active it restores the prior templates.
+If the switch completed, the active rules must match the new profile's
+`authselect test` output. Unrecognized edits block recovery.
 Removal restores the original profile/features before module deletion.
+
+The [shared installer](SystemDesign/Plasma.md#shared-plasma-installation)
+configures Plasma on a machine with a usable Plasma Wayland session and
+verified native Plasma Login Manager services. This also works with GDM
+selected. A missing manager leaves ordinary GDM available. Fedora never
+configures SDDM. Changed or incomplete native rules block activation.
+Configuration and desktop restoration load the [SELinux policy](SystemDesign/Plasma.md#selinux-and-the-system-bus)
+before creating or reusing the runtime files. They check the effective
+PAM rules, locker socket and system bus reload before publishing the
+manager hook. A failed setup requires successful configuration to open
+entry. [Native RPM triggers](SystemDesign/Plasma.md#native-pam-updates)
+can refresh an existing installation only. Final erase retires the
+desktop hooks and live policy before restoring authselect and removing
+the SELinux module.
 
 RPM `%pretrans` records whether fapolicyd was absent before dependency setup or
 was an inactive, disabled, unchanged stock dependency. The latter classification
@@ -231,9 +253,12 @@ root through the installed script:
 /bin/sh '/usr/share/oh-no-parent-control/lifecycle/postinst' configure
 ```
 
-Final erase runs shared enforcement/PAM cleanup in `%preun`; upgrade removal
+Final erase runs shared enforcement and PAM cleanup in `%preun`. Upgrade removal
 callbacks return immediately. A failed `%preun` attempts shared abort-remove
-restoration and returns failure. `%postun` performs the remaining owned account,
+restoration and returns failure. A refusal during preflight still recovers
+saved-time state but leaves a running station and its desktop hooks alone.
+Rollback restores the gate once teardown starts and rebuilds the desktop
+hooks only if their removal began. `%postun` performs the remaining owned account,
 integration and baseline cleanup after payload erasure and systemd reload.
 Native RPM erase retains preferences/logs. The package also ships the explicit
 `sudo oh-no-parent-control-purge [--yes]` action. It validates trusted cleanup

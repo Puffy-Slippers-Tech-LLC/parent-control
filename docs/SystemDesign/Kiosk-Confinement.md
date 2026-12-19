@@ -15,9 +15,10 @@ policy changes and booting another OS are outside this boundary. Root-planted
 engineering fixtures do not establish a reachable child action.
 
 The trusted base includes the kernel, root-owned package/distribution code, PAM,
-systemd, GDM, AccountsService, Polkit and installed Python/GTK/GI with normal lazy
-loading. Packaging targets Ubuntu 26.04/GNOME 50 and Fedora Workstation 44/GNOME 50;
-the [overview](../System-Design.md) owns release qualification.
+systemd, the [paired login manager](Plasma.md#login-manager-and-desktop-pairing),
+AccountsService, Polkit and installed Python/GTK/GI with normal lazy loading.
+The [specification](../Specification.md#installation-and-startup) lists the
+acceptance baselines.
 
 Usable passwordless entry, genuine approval and ordinary-account continuity are
 requirements. Unrelated software, cosmetic variation and valid host layouts must
@@ -362,7 +363,8 @@ The [shared route](Plasma.md#shared-station-routing) uses native
 passwordless authentication on both SDDM and Plasma Login Manager. A tile
 and a typed account name go through the same checks. The DEB configures
 SDDM's X11 greeter. The station runs on Wayland with either manager.
-Fedora packaging and installed qualification remain pending.
+The RPM keeps Fedora's native greeter. [Installed qualification](Plasma.md#fedora-kde-qualification)
+is pending.
 
 The [PAM module](../../tools/pam_oh_no_parent_control.c) recognizes both
 services even without installed hooks. At the account step, it holds the

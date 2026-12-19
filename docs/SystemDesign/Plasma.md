@@ -9,13 +9,12 @@ verify a sign-in. The distribution determines how to install the hooks.
 | Target | Sign-in and desktop | Package | Status |
 | --- | --- | --- | --- |
 | [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | [Qualified](#kubuntu-qualification-result) on x86_64; not yet marked officially supported |
-| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | Proposed |
+| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | Packaged, [installed qualification](#fedora-kde-qualification) pending |
 
-The [Fedora Workstation RPM](../Fedora-Packaging.md) supports GDM
-and GNOME. The shared entry checks recognize both Plasma managers.
-The RPM does not yet install the Plasma Login Manager hook, so limited
-children still cannot enter through it. Released GNOME installations
-retain their upgrade and removal paths.
+The [Fedora RPM](../Fedora-Packaging.md) activates each complete desktop
+pair without changing the default login manager. Released GNOME installations
+retain their upgrade and removal paths. A Fedora upgrade retaining SDDM
+cannot admit limited children through SDDM.
 
 [Pairing](#login-manager-and-desktop-pairing) · [Sign-in and return](#admission-and-retained-sessions) · [Unlock](#direct-plasma-unlock) · [Usage and expiry](#usage-expiry-and-recovery) · [Station](#request-station-and-child-panel) · [Panel](#child-panel-and-request-form) · [Installation](#distribution-integration) · [Previews](#development-previews)
 
@@ -316,9 +315,10 @@ an interpreter startup failure cannot produce that explanation.
 Plasma Login Manager 6.8.4 [forwards the information](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L321-L344),
 then [reports account refusal as an authentication error](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L232-L243).
 The [greeter's failure handler](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Main.qml#L369-L390)
-overwrites that same message with **Login Failed**. On Fedora the child
-may see only this generic failure. Check the final message on fresh and
-retained entry. A PAM trace alone cannot establish what the child sees.
+can overwrite that message with **Login Failed**. Only SDDM has a
+[message exception](../Specification.md#screen-time-setup-and-enforcement).
+Check that Fedora explains exhaustion on fresh and retained entry before
+qualification. A PAM trace alone cannot establish what the child sees.
 
 ### Direct Plasma unlock
 
@@ -606,14 +606,14 @@ The retained desktop stays locked in the background.
 
 The handoff has a ten-second deadline. Failure is logged and logout still proceeds, so the
 station can close even if the manager is unavailable. The next sign-in
-requires the usual account selection and credentials. This shared exit path
-also covers the proposed Fedora KDE pairing once station entry is available.
+requires the usual account selection and credentials. Fedora KDE uses
+the same exit path.
 
 ### Shared station routing
 
 Both Plasma managers use the Wayland gate to route the station by UID
-before starting the chosen desktop. The DEB activates this route for SDDM.
-Fedora activation and installed qualification are pending. Both managers
+before starting the chosen desktop. The DEB activates this route for SDDM
+and the RPM for Plasma Login Manager. Both managers
 use the reserved account, GNOME Kiosk, graphical MATE Polkit agent and
 shared form. [GDM keeps its native route](Kiosk-Confinement.md#graphical-session-selection).
 
@@ -769,10 +769,10 @@ access checks the running distribution as described in the
 The [shared installer](../../packaging/plasma.py) owns generated files,
 locker composition, socket checks, environment scripts, bus reload and
 removal. [Ubuntu's adapter](../../packaging/ubuntu_plasma.py) supplies dpkg
-checksums, service policy, SDDM setup and PAM checks. The DEB uses this
-installer. The RPM includes the shared installer, locker template and
-[native update handling](#native-pam-updates). Installing the desktop
-services and activating Plasma remain part of [Fedora integration](#fedora-kde-44-and-45).
+checksums, service policy, SDDM setup and PAM checks.
+[Fedora's adapter](../../packaging/fedora_pam.py) supplies RPM digests,
+authselect and Plasma Login Manager checks, SELinux label verification
+and [native update handling](#native-pam-updates).
 
 The [payload map](../../Makefile), package file lists and
 [activation digests](../../packaging/package_activation.py) cover the
@@ -781,8 +781,8 @@ worker and expiry units, broker drop-in, bus include and tmpfiles rule.
 SDDM settings, theme and `pam-auth-update` profiles belong only in the DEB.
 
 1. **Prepare under the existing lifecycle barriers.** Check the manager's
-   native PAM service and the Plasma Wayland entry. Fedora will also need
-   to check its vendor PAM directory. A GNOME-only machine keeps Plasma
+   native PAM service and the Plasma Wayland entry. Fedora also checks
+   its vendor PAM directory. A GNOME-only machine keeps Plasma
    inactive. A mixed machine can configure both routes. If Plasma is added
    later, configure the product again before admitting limited children.
 2. **Configure before publishing.** [Configuration and recovery](../../packaging/lifecycle/postinst.in)
@@ -904,33 +904,35 @@ desktop and the request station stay on Wayland.
 
 ### Fedora KDE 44 and 45
 
-**Proposed.** Add Plasma Login Manager and Plasma Wayland to the
-[Fedora Workstation RPM](../Fedora-Packaging.md#shared-packaging-authority).
-[Build targets](../../tools/build_targets.py) already map the KDE families
-to the same build per release and architecture. Keep the existing
-[Plasma desktop behavior](#component-boundaries) and use the
-[shared installation](#shared-plasma-installation). Fedora needs its own
-PAM ordering, package ownership checks and SELinux labels.
+The [Fedora Workstation RPM](../Fedora-Packaging.md#shared-packaging-authority)
+includes Plasma Login Manager integration and Plasma Wayland support.
+[Build targets](../../tools/build_targets.py) map both desktops to the
+same build per release and architecture. Fedora uses the
+[shared installation](#shared-plasma-installation) with its own PAM
+ordering, package ownership checks and SELinux labels.
 
 [Pairing](#login-manager-and-desktop-pairing) · [Greeter](#shared-greeter-checks) · [Station](#shared-station-routing) · [Locker](#plasma-68-lock-screen) · [PAM](#fedora-account-ordering) · [SELinux](#selinux-and-the-system-bus) · [Stock systems](#fedora-kde-observations) · [Fedora qualification](#fedora-kde-qualification)
 
-In the [RPM spec](../../rpm/oh-no-parent-control.spec.in) require
+The [RPM spec](../../rpm/oh-no-parent-control.spec.in) requires
 `((gdm and gnome-shell) or (plasma-login-manager and plasma-workspace))`.
-Two independent alternatives would admit mismatched halves. Include
+Two independent alternatives would admit mismatched halves. It includes
 `(layer-shell-qt if plasma-workspace)` for reminders and `acl` for
 locker policy. Both guests have the QML module and ACL tools at the
-paths the product uses. Retain GNOME Kiosk, GNOME Session, GJS, MATE
+paths the product uses. Both desktops retain GNOME Kiosk, GNOME Session, GJS, MATE
 Polkit, Malcontent ≥ 0.14 and the Fedora 45 fapolicyd ≥ 2.0.2 floor.
-Connect the [Fedora lifecycle](../../packaging/fedora.inc) to the existing
-[desktop actions](../../packaging/distro_pam.py), including expiry
-shutdown, removal preflight, abort and retry.
+The [Fedora lifecycle](../Fedora-Packaging.md#fedora-lifecycle) uses the
+shared [desktop actions](../../packaging/distro_pam.py) for configuration,
+verification, removal preflight, abort and retry. Reconfiguration withdraws
+the final script before preparing the profile. A native refresh cannot
+reopen entry after an interrupted setup or failed bus reload.
 
 #### Fedora account ordering
 
-The [Fedora PAM helper](../../packaging/fedora_pam.py) can prepare the
-Plasma rules and render the two service adapters for verification. The
-current RPM still selects the ordinary profile without publishing either
-adapter or the manager hook. On both guests `plasmalogin` runs `pam_nologin` then
+The [Fedora PAM helper](../../packaging/fedora_pam.py) prepares the
+Plasma rules and installs the normal and greeter service adapters when
+the native manager and session are available. It verifies the selected
+profile and features before publishing the hook and again at commit.
+On both guests `plasmalogin` runs `pam_nologin` then
 includes `password-auth`, whose native account rule is `required pam_unix.so`.
 A `required` failure can be remembered while PAM keeps executing. Simply
 adding a pairing could start saved time on a retained desktop before an
@@ -1013,7 +1015,9 @@ before committing saved time, including during a return or unlock already
 in progress. A conflict or interruption leaves entry suspended.
 A retry can reopen an active manager only after
 checking the session, the authselect profile and features, the effective
-normal, automatic and greeter rules, and all owned PAM services.
+normal, automatic and greeter rules, and all owned PAM services. Both
+activation and refresh require a running locker socket, correct runtime
+labels and a successful system bus reload on Fedora.
 
 A trigger cannot enroll a new desktop. If the manager disappears, refresh
 withdraws its owned PAM adapters and keeps the locker rules current.
@@ -1045,14 +1049,18 @@ directory was also `system_dbusd_var_run_t`. The login helper lacked read
 access to both types and to shadow. Keep the separately labeled kiosk
 lease and keep greeter checks independent of the Plasma runtime files.
 
-Extend the [owned CIL module](../../data/pam-configs/onpc-ssh-accounts.cil)
-with a file context scoped to `/run/oh-no-parent-control-plasma` and its
-contents. Use `system_dbusd_var_run_t` there. Keep root-only writes and
-the managed-UID read ACL on `system.kdeglobals`. Preserve the module name,
-receipt and existing SSH and console policy. Verify actual contexts after
-tmpfiles creation, reuse, atomic file replacement and reboot. Check the
-directory and `limits.conf` before publishing policy. A missing optional
-include is allowed. An [unreadable include can fail an entire bus reload](https://github.com/bus1/dbus-broker/blob/v37/src/launch/config.c#L1305-L1321).
+The [owned CIL module](../../data/pam-configs/onpc-ssh-accounts.cil)
+assigns `system_dbusd_var_run_t` to `/run/oh-no-parent-control-plasma`
+and its contents, retaining the SSH and console rules and ownership receipt.
+After policy installation the Fedora helper checks the directory and any
+existing `limits.conf` and `system.kdeglobals` before relabeling those
+paths and verifying the result. The [broker](../../broker/oh_no_parent_control/plasma_policy.py)
+checks the labels of open files, including new files before publication.
+The directory belongs to `root:root`. Files created by the Fedora broker
+inherit its `wheel` group. Only root can write and the locker ACL grants
+read access by managed UID. A missing optional include is allowed. An
+[unreadable include can fail an entire bus reload](https://github.com/bus1/dbus-broker/blob/v37/src/launch/config.c#L1305-L1321).
+Verify actual labels after reboot during installed qualification.
 
 Policy queries predict access for the specified contexts. Verify the real
 PAM, broker, worker, child and bus domains with SELinux enforcing. Require

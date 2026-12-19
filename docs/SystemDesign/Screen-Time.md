@@ -1002,8 +1002,8 @@ interface is documented in [pam_systemd](https://github.com/systemd/systemd/blob
 A child with Malcontent session limits must use the sign-in screen and a
 [paired Wayland desktop](Plasma.md#login-manager-and-desktop-pairing).
 GDM admits GNOME. SDDM admits Plasma only on Ubuntu and Kubuntu.
-Plasma Login Manager requires Fedora and its own hook, which the RPM
-does not yet install. The same checks apply on return to a retained desktop
+Plasma Login Manager admits Plasma only on Fedora with its own verified
+hook. The same checks apply on return to a retained desktop
 and on direct unlock through KScreenLocker. All three automatic sign-in
 services refuse limited children. Already running
 sessions retain enforcement, including GNOME sessions started by automatic
@@ -1111,7 +1111,9 @@ picks another desktop again is returned and then picks GNOME. The Parent App
 names the eligible desktop and requires sign-in at the greeter in its note
 under the screen-time switch. SDDM's last choice belongs to the whole
 greeter and is left alone, except that a path to a removed override is
-pointed back to its original.
+pointed back to its original. Plasma Login Manager remembers a desktop
+per account. The package leaves that history intact. A child with a saved
+alternate desktop may need to choose Plasma once.
 
 **Accepted limits.**
 

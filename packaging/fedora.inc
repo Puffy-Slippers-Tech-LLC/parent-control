@@ -25,14 +25,6 @@ prepare_package_notice() { :; }
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
-# @desktop_configure@
-
-# @desktop_check_remove@
-
-# @desktop_remove@
-
-# @desktop_stop_expiry@
-
 # @trust_label@
     restorecon -R /etc/fapolicyd/trust.d
 

@@ -2,7 +2,7 @@
 Name:           oh-no-parent-control
 Version:        @VERSION@
 Release:        @RELEASE@%{?dist}
-Summary:        Administrator controls and a child request station for GNOME
+Summary:        Parental controls and a request station for GNOME and KDE Plasma
 License:        GPL-3.0-only AND BSD-3-Clause AND OFL-1.1
 URL:            https://github.com/Puffy-Slippers-Tech-LLC/parent-control
 Source0:        %{name}-%{version}.tar.xz
@@ -42,6 +42,7 @@ BuildRequires:  redhat-rpm-config
 BuildRequires:  systemd-rpm-macros
 
 Requires:       accountsservice
+Requires:       acl
 Requires:       authselect
 Requires:       dbus
 # Offline child settings use a private session bus. dbus-broker systems do
@@ -49,11 +50,11 @@ Requires:       dbus
 Requires:       /usr/bin/dbus-run-session
 Requires:       fapolicyd
 Requires:       (fapolicyd >= 2.0.2 if fedora-release-common >= 45)
-Requires:       gdm
+Requires:       ((gdm and gnome-shell) or (plasma-login-manager and plasma-workspace))
+Requires:       (layer-shell-qt if plasma-workspace)
 Requires:       gjs
 Requires:       gnome-kiosk
 Requires:       gnome-session
-Requires:       gnome-shell
 Requires:       grep
 Requires:       gstreamer1
 Requires:       gstreamer1-plugins-base
@@ -120,9 +121,9 @@ Requires(postun): util-linux
 %{nil}
 
 %description
-Oh No! Parent Control provides an administrator app, a per-child GNOME Shell
-extension and a kiosk request station backed by shared per-account settings.
-This development package targets Fedora Workstation 44 for local VM testing.
+Oh No! Parent Control provides an administrator app, a GNOME Shell extension,
+a KDE Plasma widget and a kiosk request station backed by shared per-account
+settings.
 
 %prep
 %autosetup
@@ -185,7 +186,10 @@ fi
 %{_datadir}/oh-no-parent-control/
 %{_datadir}/doc/oh-no-parent-control/
 %{_datadir}/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/
+%{_datadir}/plasma/plasmoids/com.puffyslippers.ohnoParentControl/
+%{_datadir}/dbus-1/system.d/oh-no-parent-control-plasma.conf
 %{_datadir}/dbus-1/system-services/com.puffyslippers.OhNoParentControl1.service
+%{_datadir}/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service
 %{_datadir}/dbus-1/services/com.puffyslippers.OhNoParentControl.Wellbeing.service
 %{_datadir}/dbus-1/interfaces/com.puffyslippers.OhNoParentControl1.xml
 %{_datadir}/polkit-1/actions/tech.puffyslippers.com.ohnoparentcontrol.*.policy
@@ -194,9 +198,15 @@ fi
 %{_datadir}/wayland-sessions/oh-no-parent-control.desktop
 %{_datadir}/applications/com.puffyslippers.OhNoParentControl.desktop
 %{_datadir}/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop
+%{_datadir}/applications/com.puffyslippers.OhNoParentControl.ChildPreferences.desktop
 %attr(0640,root,wheel) %{_datadir}/applications/com.puffyslippers.OhNoParentControl.Parent.desktop
 %{_datadir}/icons/hicolor/512x512/apps/com.puffyslippers.OhNoParentControl.png
 %{_unitdir}/oh-no-parent-control-broker.service
+%{_unitdir}/oh-no-parent-control-broker.service.d/
+%{_unitdir}/oh-no-parent-control-plasma-expiry.service
+%{_unitdir}/oh-no-parent-control-plasma-locker.socket
+%{_unitdir}/oh-no-parent-control-plasma-locker@.service
+%{_tmpfilesdir}/oh-no-parent-control-plasma.conf
 %{_unitdir}/oh-no-parent-control-session-gate.service
 %{_unitdir}/oh-no-parent-control-session-gate.path
 %{_unitdir}/oh-no-parent-control-execution-policy-ready.service

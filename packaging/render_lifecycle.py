@@ -48,9 +48,10 @@ def fragments(root: Path, distribution: str) -> dict[str, str]:
     values['confinement_finish_remove'] = embedded_confinement_finish_remove(root)
     values['kiosk_pre_unpack'] = embedded_kiosk_pre_unpack(root)
     values['kiosk_distribution'] = distribution
-    values['pam_enable'] = f'    /usr/libexec/oh-no-parent-control-distro-pam --distribution {distribution} install'
-    values['pam_restore'] = f'    /usr/libexec/oh-no-parent-control-distro-pam --distribution {distribution} restore'
-    values['pam_remove'] = f'    /usr/libexec/oh-no-parent-control-distro-pam --distribution {distribution} remove'
+    values['desktop_stop_expiry'] = """    if [ -d /run/systemd/system ] &&
+       [ -f /usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service ]; then
+        systemctl stop oh-no-parent-control-plasma-expiry.service >/dev/null
+    fi"""
     return values
 
 
@@ -137,8 +138,14 @@ def rpm_scripts(root: Path, output: Path) -> None:
         'posttrans': ('postinst', 'set -- configure\n'),
         'preun': ('prerm', '''if [ "$1" -ne 0 ]; then exit 0; fi
 set -- remove
-# RPM has no abort-remove callback. Restore derived state on preun failure.
-trap 'status=$?; if [ "$status" -ne 0 ]; then /bin/sh /usr/share/oh-no-parent-control/lifecycle/postinst abort-remove || true; fi; exit "$status"' 0
+# RPM has no abort-remove callback. A read-only refusal can still encounter
+# a committed grant retirement from a previous erase.
+onpc_erase_stage=preflight
+trap 'status=$?
+    if [ "$status" -ne 0 ]; then
+        /bin/sh /usr/share/oh-no-parent-control/lifecycle/postinst abort-remove "$onpc_erase_stage" || true
+    fi
+    exit "$status"' 0
 '''),
         'postun': ('postrm', 'if [ "$1" -ne 0 ]; then exit 0; fi\nonpc_rpm_final_erase=1\n' + embedded_purge_phase(root)),
     }

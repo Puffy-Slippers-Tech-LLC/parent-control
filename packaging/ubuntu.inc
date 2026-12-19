@@ -49,23 +49,6 @@ prepare_package_notice() {
             --home-dir "/home/$kiosk_user" --shell /usr/sbin/nologin \
             --password '!' --expiredate -1 "$kiosk_user"
 
-# @desktop_configure@
-    # Plasma caches compiled widget code by file time alone. Packaged times
-    # follow the changelog date, so a rebuild could keep the old widget.
-    touch -cm /usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/*
-    /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu activate-desktop
-
-# @desktop_check_remove@
-    /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu verify-desktop-removal
-
-# @desktop_remove@
-    /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu remove-desktop
-
-# @desktop_stop_expiry@
-    if [ -d /run/systemd/system ] && [ -f /usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service ]; then
-        systemctl stop oh-no-parent-control-plasma-expiry.service >/dev/null
-    fi
-
 # @trust_label@
     child_trust_backend=$(/usr/libexec/oh-no-parent-control-package-activation prepare-child-trust-backend)
     case "$child_trust_backend" in

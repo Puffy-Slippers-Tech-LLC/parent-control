@@ -20,9 +20,10 @@ PHASES = {
     'source': 'Waiting for checkout to become available',
     'disk': 'Waiting for available disk slot',
     'check': 'Checking VM readiness',
-    'create': 'Creating and registering the VM',
+    'create': 'Creating the VM',
     'install-os': 'Installing the guest OS',
     'guest-updates': 'Applying guest updates',
+    'registry': 'Updating the client VM registry',
     'prepare': 'Preparing the baseline and app snapshot',
     'recover': 'Checking for unfinished VM work',
     'refresh-baseline': 'Refreshing the VM baseline',
@@ -69,6 +70,7 @@ WORKER_PREFIXES = (
     (b'newvm: queued for ', 'compute'),
     (b'newvm: installing ', 'install-os'),
     (b'newvm: booting ', 'guest-updates'),
+    (b'newvm: publishing the client registry ', 'registry'),
     (b'newvm: preparing the baseline ', 'prepare'),
 )
 # Reviewed failure categories that explain a failed row; the log keeps the details.

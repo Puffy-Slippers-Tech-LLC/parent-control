@@ -221,6 +221,10 @@ see [the preparation contract](../Approval-Tools.md#one-time-setup).
 and [blank creation](../../tests/integration/Environment.md#creating-a-blank-vm).
 Both define a fresh powered-off VM and register it with the selected profile's
 `enabled` setting. Blank creation leaves the guest off and creates no snapshots.
+The invoking checkout owns registry publication. A remote create at the confirmed
+destination provisions on that host with a private copy of the pending registry
+and publishes the row on the client after the host work. Compute and disk
+admission belong to the VM host for every request.
 One explicit red confirmation per request, covering every selected VM, or `--y`
 for explicitly authorized work, may
 replace existing registry entries, recreate powered-off libvirt VMs and erase

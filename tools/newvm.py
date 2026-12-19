@@ -1,9 +1,10 @@
 """Provision and prepare a desktop VM, or create a powered-off blank VM."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import fcntl
 import base64
+import io
 import json
 import os
 from pathlib import Path
@@ -289,7 +290,7 @@ def format_environment(document):
     return render(document) + '\n'
 
 
-def run_remote(root, host, args, *, output=None, wait=False):
+def run_remote(root, host, args, *, output=None, wait=False, stdin_file=None):
     """Run a newvm worker on an SSH host; Ctrl+C interrupts it unless wait is set.
 
     A waited step completes; its Ctrl+C is honored once its result is recorded.
@@ -301,7 +302,7 @@ def run_remote(root, host, args, *, output=None, wait=False):
     with Control().installed() as control:
         status = RemoteVM(root, host=host).run(control,
             ['/usr/bin/python3', '-IBu', str(root / 'tools/newvm'), *args],
-            env=test_launcher.environment(root), output=output,
+            env=test_launcher.environment(root), output=output, stdin_file=stdin_file,
             stderr_output=lambda data: (sys.stderr.buffer.write(data), sys.stderr.buffer.flush()),
             wait_on_cancel=wait, preserve_exit=wait)
     if control.stopped.is_set():
@@ -520,30 +521,88 @@ def on_vm_host(root, document, owner, host, request):
     return provision(request) if host.name == owner.name else remote_json(root, host, request, wait=True)
 
 
-def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT):
-    """Create one VM; overwrite holds what survey() confirmed may be replaced."""
+@contextmanager
+def registry_writer(root, config):
     import test_source
 
-    config = root / 'config/environment.json'
-    # A directory lock remains stable across atomic registry replacements.
-    with ExitStack() as locks:
-        descriptor = os.open(config.parent, os.O_RDONLY | os.O_DIRECTORY)
-        locks.callback(os.close, descriptor)
+    # The directory lock survives atomic replacement of the registry file.
+    descriptor = os.open(config.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
-        # Other workers may be capturing the registry for remote installation.
-        locks.enter_context(test_source.writer(root))
+        with test_source.writer(root):
+            yield
+    finally:
+        os.close(descriptor)
+
+
+def updated_registry(document, item):
+    profiles = vm_config.vm_profiles(document)
+    if item.existing is not None:
+        group, row = registered_row(document, item.vm.id)
+        group['vms'].remove(row)
+    item.family['vms'].append(item.entry)
+    for group in document['families']:
+        group['vms'].sort(key=lambda row: vm_config.resolve_vm_entry(row, group, profiles)['id'])
+    vm_config.parse_configuration(document)
+    return format_environment(document).encode()
+
+
+@contextmanager
+def registry_stage(config, updated):
+    fd, staging = tempfile.mkstemp(prefix='.environment-', suffix='.json', dir=config.parent)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(updated)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(staging, config.stat().st_mode & 0o777)
+        yield staging
+    finally:
+        if os.path.exists(staging):
+            os.unlink(staging)
+
+
+def publish_registration(root, config, expected, host_name, profile_name):
+    """Merge the confirmed row into the client's latest registry after VM-host work."""
+    with registry_writer(root, config):
         original = config.read_bytes()
         document = vm_config.read_document(config, validate_agent=False)
-        item = plan(document, vm_id, host_name, profile_name)
-        owner = tool_host(root, document)
-        profiles = vm_config.vm_profiles(document)
-        vm, entry, family, existing, host = item.vm, item.entry, item.family, item.existing, item.host
+        current = plan(document, expected.vm.id, host_name, profile_name)
+        if (current.vm, current.existing, current.entry) != (expected.vm, expected.existing, expected.entry):
+            raise ValueError('Registry entry changed during provisioning; VM and disk preserved')
+        updated = updated_registry(document, current)
+        if updated != original:
+            with registry_stage(config, updated) as staging:
+                if config.read_bytes() != original:
+                    raise ValueError('Registry changed during publication; VM and disk preserved')
+                os.replace(staging, config)
+
+
+def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT):
+    """Create one VM; overwrite holds what survey() confirmed may be replaced."""
+    config = root / 'config/environment.json'
+    document = vm_config.read_document(config, validate_agent=False)
+    item = plan(document, vm_id, host_name, profile_name)
+    owner = tool_host(root, document)
+    # The remote worker can install with the confirmed registry in its source
+    # copy. Local work and moves still need the guarded registry transaction.
+    defer_registration = item.vm.host.name != owner.name and displaced_vm(item.vm, item.existing) is None
+    with ExitStack() as locks:
+        if defer_registration:
+            original = format_environment(document).encode()
+        else:
+            locks.enter_context(registry_writer(root, config))
+            original = config.read_bytes()
+            document = vm_config.read_document(config, validate_agent=False)
+            item = plan(document, vm_id, host_name, profile_name)
+            owner = tool_host(root, document)
+        vm, existing, host = item.vm, item.existing, item.host
         if overwrite['registry'] != vm_location(existing) or overwrite['target'] != vm_location(vm):
             raise ValueError(f'VM ID {vm_id} or its destination changed after confirmation; run newvm again')
         previous = displaced_vm(vm, existing)
         if previous is not None and previous.host.name == vm.host.name and previous.disk_anchor == vm.disk_anchor:
             raise ValueError('A replacement with a different VM name requires a separate disk path on the same host')
-        name, host_name = vm.name, vm.host.name
+        name, destination = vm.name, vm.host.name
         enabled = 'true' if vm.enabled else 'false'
         iso = vm.iso if blank else vm.install_iso or vm.iso
         if iso is None or vm.vm_config_xml is None:
@@ -603,66 +662,57 @@ def create(vm_id, host_name, profile_name, *, overwrite, blank=False, root=ROOT)
             request['install'] = target
         request.update(overwrite_uuid=overwrite['resources']['uuid'],
                        overwrite_disk=overwrite['resources']['disk'])
-        if existing is not None:
-            group, row = registered_row(document, vm_id)
-            group['vms'].remove(row)
-        family['vms'].append(entry)
-        for group in document['families']:
-            group['vms'].sort(key=lambda row: vm_config.resolve_vm_entry(row, group, profiles)['id'])
-        updated = format_environment(document).encode()
-        # Reserve registry staging before any external mutation.
-        fd, staging = tempfile.mkstemp(prefix='.environment-', suffix='.json', dir=config.parent)
-        try:
-            with os.fdopen(fd, 'wb') as stream:
-                stream.write(updated)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.chmod(staging, config.stat().st_mode & 0o777)
-            vm_config.registry(Path(staging))
-            if previous is not None:
-                removal = dict(name=previous.name, disk=str(previous.disk_anchor),
-                               overwrite_uuid=overwrite['previous']['uuid'],
-                               overwrite_disk=overwrite['previous']['disk'], remove='check')
-                on_vm_host(root, document, owner, previous.host, removal)
-                removal['remove'] = 'delete'
-                if INTERRUPTED.is_set():
-                    raise KeyboardInterrupt
-            print(f'newvm: creating {name} on {host_name} (registry enabled={enabled})', flush=True)
-            result = on_vm_host(root, document, owner, vm.host, request)
-            if previous is not None:
-                print(f'newvm: created {name} ({identifier}) on {host_name}; checking old VM '
-                      f'{previous.name} on {previous.host.name} for removal', flush=True)
-                if INTERRUPTED.is_set():
-                    raise KeyboardInterrupt
-                if config.read_bytes() != original:
-                    raise ValueError('Registry changed during creation; VM/disk preserved; register manually')
-                removed = on_vm_host(root, document, owner, previous.host, removal)
-                if 'removed' in removed:
-                    print(f'newvm: removed {previous.name} and disk {previous.disk_anchor}', flush=True)
-            print(f'newvm: domain {name} ({identifier}) and disk {result["disk"]} created; '
-                  'publishing registry entry', flush=True)
+        updated = updated_registry(document, item)
+        # Reserve local registry staging before any external mutation.
+        staging = None if defer_registration else locks.enter_context(registry_stage(config, updated))
+        if previous is not None:
+            removal = dict(name=previous.name, disk=str(previous.disk_anchor),
+                           overwrite_uuid=overwrite['previous']['uuid'],
+                           overwrite_disk=overwrite['previous']['disk'], remove='check')
+            on_vm_host(root, document, owner, previous.host, removal)
+            removal['remove'] = 'delete'
+            if INTERRUPTED.is_set():
+                raise KeyboardInterrupt
+        print(f'newvm: creating {name} on {destination} (registry enabled={enabled})', flush=True)
+        result = on_vm_host(root, document, owner, vm.host, request)
+        if previous is not None:
+            print(f'newvm: created {name} ({identifier}) on {destination}; checking old VM '
+                  f'{previous.name} on {previous.host.name} for removal', flush=True)
+            if INTERRUPTED.is_set():
+                raise KeyboardInterrupt
+            if config.read_bytes() != original:
+                raise ValueError('Registry changed during creation; VM/disk preserved; register manually')
+            removed = on_vm_host(root, document, owner, previous.host, removal)
+            if 'removed' in removed:
+                print(f'newvm: removed {previous.name} and disk {previous.disk_anchor}', flush=True)
+        print(f'Created {name}: disk={result["disk"]}, ISO={result["iso"]}, '
+              f'UUID={result["uuid"]}; enabled={enabled}', flush=True)
+        if staging is not None:
             if config.read_bytes() != original:
                 raise ValueError('Registry changed during creation; VM/disk preserved; register manually')
             os.replace(staging, config)
-            print(f'Created {name}: disk={result["disk"]}, ISO={result["iso"]}, '
-                  f'UUID={result["uuid"]}; enabled={enabled}')
-        finally:
-            if os.path.exists(staging):
-                os.unlink(staging)
 
     try:
         if INTERRUPTED.is_set():
             raise KeyboardInterrupt
         if not blank:
-            if host_name == owner.name:
+            if destination == owner.name:
                 install_and_prepare(root, vm, identifier)
+            elif defer_registration:
+                with io.BytesIO(updated) as registry:
+                    run_remote(root, vm.host, ['--install-worker', vm.name, identifier, '--staged-registry'],
+                               stdin_file=registry)
             else:
                 run_remote(root, vm.host, ['--install-worker', vm.name, identifier])
     except BaseException:
         if not blank:
-            print(f'newvm: provisioning incomplete for {name} ({identifier}) on {host_name}; '
-                  'the registered VM and disk were preserved', file=sys.stderr, flush=True)
+            print(f'newvm: provisioning incomplete for {name} ({identifier}) on {destination}; '
+                  'the VM and disk were preserved', file=sys.stderr, flush=True)
         raise
+    finally:
+        if defer_registration and updated != original:
+            print(f'newvm: publishing the client registry entry for {name}', flush=True)
+            publish_registration(root, config, item, host_name, profile_name)
     return result
 
 
@@ -755,11 +805,16 @@ def dispatch():
         request['checkout'] = str(ROOT)
         print(json.dumps(provision(request)), flush=True)
         return 0
-    if len(sys.argv) == 4 and sys.argv[1] == '--install-worker':
+    if (sys.argv[1:2] == ['--install-worker']
+            and (len(sys.argv) == 4 or sys.argv[4:] == ['--staged-registry'])):
         from vm_pool import identity
 
         if vm_config.remote_origin() is None:
             raise ValueError('newvm: transferred source worker only')
+        if len(sys.argv) == 5:
+            # This config belongs to the disposable SSH source copy. The client
+            # publishes the same confirmed row to its own registry separately.
+            (ROOT / 'config/environment.json').write_bytes(sys.stdin.buffer.read())
         vm = vm_config.load(sys.argv[2])
         if vm.host.name != tool_host(ROOT).name:
             raise ValueError('newvm: selected VM belongs to another host')

@@ -271,19 +271,24 @@ disables the gate's units and deletes every
 `/usr/local/share/wayland-sessions/*.desktop` file that carries the
 `X-Oh-No-Parent-Control-Gate=true` marker. This includes RPM's final erase and
 explicit purge. An override left behind without its gate would break that
-desktop for everyone. Unmarked files are never touched. SDDM's remembered
-path to a deleted override is [pointed back](Plasma.md#login-manager-and-desktop-pairing) to
-its original, so the next untouched sign-in keeps that desktop. Abort-remove enables the
-units and runs the sync again.
+desktop for everyone. Unmarked files are never touched. Before deleting
+an override that SDDM remembers, the sync [points the saved choice back](Plasma.md#login-manager-and-desktop-pairing)
+to the original entry. If the write fails, it leaves the override in place
+so a retry can still identify it. Abort-remove enables the units and runs
+the sync again.
 
-The [Ubuntu desktop integration](../../packaging/ubuntu_plasma.py) checks
-the recorded contents and modes of the generated SDDM configuration, session
-command, native locker PAM wrappers and [Plasma environment scripts](Plasma.md#kubuntu-2604-lts)
-before removal. Its private records cover both sides of an interrupted
+The [shared Plasma installer](../../packaging/plasma.py) checks the recorded
+contents and modes of native locker PAM wrappers, backups and
+[environment scripts](Plasma.md#shared-plasma-installation), together with
+the [Ubuntu adapter's](../../packaging/ubuntu_plasma.py) SDDM configuration
+and session command. Its private records cover both sides of an interrupted
 replacement. Reinstallation restores missing scripts from the packaged
 templates. Changed owned files block cleanup. Removal
 stops the package's locker socket and workers, retires its live bus rules and
-runtime locker settings, and removes owned integrations. The distribution's
+runtime locker settings, and removes owned integrations. The Ubuntu adapter
+keeps the station's sign-in time check until it has removed the SDDM settings
+and session command. If removal fails, earlier sign-in helpers still cannot
+open the station during recovery. The distribution's
 `env.sh` and any `/etc/xdg/kscreenlockerrc` remain untouched. The common PAM stacks go
 through `pam-auth-update`. Retry and abort-remove use the same ownership
 checks. The display manager selection and administrator settings remain in

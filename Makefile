@@ -74,8 +74,6 @@ ACTIVATION_MANIFEST_PATHS = \
 	$(DATADIR)/oh-no-parent-control/reminder-frame.svg \
 	$(DATADIR)/oh-no-parent-control/reminder-preferences.svg \
 	$(DATADIR)/oh-no-parent-control/reminder-dismiss.svg \
-	$(DATADIR)/pam-configs/oh-no-parent-control-session-limits \
-	$(DATADIR)/pam-configs/oh-no-parent-control-kiosk-only \
 	$(DATADIR)/polkit-1/rules.d/00-oh-no-parent-control-session.rules
 ifeq ($(PACKAGE_DISTRIBUTION),fedora)
 ACTIVATION_MANIFEST_PATHS += $(DATADIR)/oh-no-parent-control/pam/managed-stack
@@ -85,31 +83,37 @@ ACTIVATION_MANIFEST_PATHS += $(DATADIR)/oh-no-parent-control/00-oh-no-parent-con
 ACTIVATION_MANIFEST_PATHS += $(LIBEXECDIR)/oh-no-parent-control-fedora-execution-policy
 endif
 CHILD_DIR := child
+# Opt in only packages with a working manager and native locker adapter.
+PLASMA_ENABLED := $(filter ubuntu,$(PACKAGE_DISTRIBUTION))
 PLASMA_DIR := $(DATADIR)/plasma/plasmoids/com.puffyslippers.ohnoParentControl
 PLASMA_SERVICE := com.puffyslippers.OhNoParentControl.Plasma.service
 PLASMA_UI := main.qml Reminder.qml launcher.js request-time-symbolic.svg
 PLASMA_PREFERENCES := com.puffyslippers.OhNoParentControl.ChildPreferences.desktop
 PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
 PLASMA_ENV := data/plasma-env/00-oh-no-parent-control.sh data/plasma-env/zz-oh-no-parent-control.sh
+PLASMA_UNITS := oh-no-parent-control-plasma-expiry.service oh-no-parent-control-plasma-locker.socket \
+	oh-no-parent-control-plasma-locker@.service
 SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
+ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir \
+	$(DATADIR)/pam-configs/oh-no-parent-control-session-limits \
+	$(DATADIR)/pam-configs/oh-no-parent-control-kiosk-only \
+	$(DATADIR)/pam-configs/oh-no-parent-control-sddm \
+	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
+	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf
+endif
+ifneq ($(PLASMA_ENABLED),)
 ACTIVATION_MANIFEST_PATHS += $(PLASMA_DIR) $(DATADIR)/dbus-1/services/$(PLASMA_SERVICE)
 ACTIVATION_MANIFEST_PATHS += $(DATADIR)/applications/$(PLASMA_PREFERENCES)
-ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir
 ACTIVATION_MANIFEST_PATHS += \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check \
-	$(DATADIR)/pam-configs/oh-no-parent-control-sddm \
-	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
 	$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker \
 	$(DATADIR)/oh-no-parent-control/plasma-env \
-	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf \
 	$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf \
-	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-expiry.service \
-	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-locker.socket \
-	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-plasma-locker@.service
+	$(addprefix $(SYSTEMD_SYSTEM_DIR)/,$(PLASMA_UNITS))
 endif
 EXTENSION_SOURCES := accessibility.js branding.js diagnosticEvents.mjs errorHandler.js indicatorLogic.mjs logger.js remainingTimeIndicator.js sessionPreparationClient.js timeCalculationClient.js timerQuery.js
 EXTENSION_SOURCES += gettext.mjs languages.mjs localization.js applicationUi.js gnomeApplicationUiAdapter.js
@@ -144,7 +148,7 @@ BROKER_SOURCES := __init__.py adapters.py app_termination.py authorization.py ca
 BROKER_SOURCES += whats_new.py dependency_diagnostics.py
 BROKER_SOURCES += child_bus.py display_config.py execution_refusal_probe.py
 BROKER_SOURCES += snap_identity.py snap_policy.py
-BROKER_SOURCES += greeter_return.py plasma_policy.py plasma_lock.py plasma_expiry.py plasma_panel.py plasma_panel.js
+BROKER_SOURCES += greeter_return.py sddm_gate.py plasma_policy.py plasma_lock.py plasma_expiry.py plasma_panel.py plasma_panel.js
 PRODUCT_USER_SERVICES := oh-no-parent-control-app.service oh-no-parent-control-polkit-agent.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-notifications.service
 PRODUCT_USER_SERVICES += oh-no-parent-control-wellbeing.service
@@ -237,14 +241,14 @@ PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metad
 	data/applications/$(PLASMA_PREFERENCES)
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
-PACKAGE_SOURCE_FILES += tools/sddm_session.c tools/plasma_locker_auth.c tools/plasma_locker_check.py \
-	packaging/ubuntu_plasma.py $(PLASMA_ENV) data/pam-configs/oh-no-parent-control-sddm-greeter \
-	data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-plasma-locker \
-	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir \
+PACKAGE_SOURCE_FILES += tools/sddm_session.c packaging/ubuntu_plasma.py \
+	data/pam-configs/oh-no-parent-control-sddm-greeter data/pam-configs/oh-no-parent-control-sddm \
+	data/sddm.conf.d/90-oh-no-parent-control.conf data/sddm/Login.qml data/sddm/qmldir
+PACKAGE_SOURCE_FILES += packaging/plasma.py tools/plasma_locker_auth.c tools/plasma_locker_check.py \
+	$(PLASMA_ENV) data/pam-configs/oh-no-parent-control-plasma-locker \
 	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	data/tmpfiles.d/oh-no-parent-control-plasma.conf data/systemd/oh-no-parent-control-broker.service.d/plasma.conf \
-	data/systemd/oh-no-parent-control-plasma-expiry.service \
-	data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service
+	$(addprefix data/systemd/,$(PLASMA_UNITS))
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
 	packaging/lifecycle_migration.py packaging/distro_pam.py packaging/fedora_selinux.py
 PACKAGE_SOURCE_FILES += tools/snap_policy.c tools/snap_policy.bpf.c tools/snap_policy.h
@@ -677,9 +681,6 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -m 0644 data/pam-configs/oh-no-parent-control-session-limits data/pam-configs/oh-no-parent-control-kiosk-only \
 		data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-sddm-greeter "$(DESTDIR)$(DATADIR)/pam-configs/"
 	install -m 0644 packaging/ubuntu_plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
-	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env"
-	install -m 0644 $(PLASMA_ENV) "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env/"
-	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
 	install -m 0644 data/sddm.conf.d/90-oh-no-parent-control.conf "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	# Load Background.qml in the original directory so relative wallpapers still resolve.
 	install -d "$(DESTDIR)$(SDDM_THEMES)"
@@ -697,12 +698,18 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	# Only the configured PAM integration publishes the live SDDM entry point.
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
 		-o "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" tools/sddm_session.c
+	chmod 0755 "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session"
+endif
+ifneq ($(PLASMA_ENABLED),)
+	install -m 0644 packaging/plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
+	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env"
+	install -m 0644 $(PLASMA_ENV) "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env/"
+	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
 		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth" tools/plasma_locker_auth.c -lpam
-	chmod 0755 "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/sddm-session" "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth"
+	chmod 0755 "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth"
 	install -m 0755 tools/plasma_locker_check.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check"
-	install -m 0644 data/systemd/oh-no-parent-control-plasma-locker.socket data/systemd/oh-no-parent-control-plasma-locker@.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
-	install -m 0644 data/systemd/oh-no-parent-control-plasma-expiry.service "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
+	install -m 0644 $(addprefix data/systemd/,$(PLASMA_UNITS)) "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
 	install -D -m 0644 data/systemd/oh-no-parent-control-broker.service.d/plasma.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf"
 	install -D -m 0644 data/tmpfiles.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf"
 	install -D -m 0644 data/dbus-1/system.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf"
@@ -733,7 +740,7 @@ endif
 	install -d "$(DESTDIR)$(SYSTEMD_USER_DIR)/default.target.wants" "$(DESTDIR)$(DATADIR)/dbus-1/services"
 	ln -sf ../oh-no-parent-control-wellbeing.service "$(DESTDIR)$(SYSTEMD_USER_DIR)/default.target.wants/oh-no-parent-control-wellbeing.service"
 	install -m 0644 data/dbus-1/services/com.puffyslippers.OhNoParentControl.Wellbeing.service "$(DESTDIR)$(DATADIR)/dbus-1/services/"
-ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
+ifneq ($(PLASMA_ENABLED),)
 	# Both panel clients load the very same trusted modules, schema and catalogues.
 	install -m 0644 $(addprefix child/,$(PLASMA_SOURCES)) "$(DESTDIR)$(SYSTEM_EXTENSION_DIR)/"
 	install -m 0644 data/dbus-1/services/$(PLASMA_SERVICE) "$(DESTDIR)$(DATADIR)/dbus-1/services/"

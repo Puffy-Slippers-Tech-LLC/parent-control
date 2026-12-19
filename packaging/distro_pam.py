@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 PAM = Path('/etc/pam.d')
+VENDOR_PAM = Path('/usr/lib/pam.d')
 BASELINE = Path('/var/lib/oh-no-parent-control/malcontent-pam-before-install')
 LOGIN_CHECK = Path('/usr/libexec/oh-no-parent-control-login-check')
 TIME_CHECK = Path('/usr/libexec/oh-no-parent-control-session-limit-check')
@@ -342,10 +343,10 @@ def verify(distribution, *, installed, directory=None):
     active = '\n'.join(line for stack in files.values() for line in stack)
     if not installed:
         if distribution == 'ubuntu':
-            for name in ('sddm', 'sddm-autologin', 'sddm-greeter', *LOCKER_SERVICES):
-                path = directory / name
-                if os.path.lexists(path):
-                    active += '\n' + '\n'.join(logical_lines(path.read_text()))
+            for name in ('sddm', 'sddm-autologin', 'sddm-greeter', *LOCKER_SERVICES, 'other'):
+                for path in (directory / name, VENDOR_PAM / name):
+                    if os.path.lexists(path):
+                        active += '\n' + '\n'.join(logical_lines(path.read_text()))
         if re.search(r'pam_oh_no_parent_control(?:\.so)?|/usr/libexec/oh-no-parent-control-', active):
             raise ValueError('PAM references remain; preserving the module')
         return

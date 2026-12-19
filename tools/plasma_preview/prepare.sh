@@ -24,8 +24,6 @@ gtk-update-icon-cache --quiet --force "$share/icons/hicolor"
 # The product's commands, running the checkout with sample data.
 ln -s "$preview/app.sh" /usr/bin/oh-no-parent-control-child
 ln -s "$preview/app.sh" /usr/bin/oh-no-parent-control-parent
-# Its presence tells the Parent App that SDDM signs children in to Plasma.
-ln -s /bin/false /usr/libexec/oh-no-parent-control-sddm-session
 
 # Approvals use the development preview's action, which grants nothing.
 sed "s/@PREVIEW_OWNER_UID@/$(id -u onpc-child-jordan)/" /src/config/com.puffyslippers.onpc.preview.policy \
@@ -34,8 +32,10 @@ ln -s /src/config/00-onpc-preview.rules /etc/polkit-1/rules.d/
 install -d -m 1777 /run/onpc-preview/state
 
 ln -s "$preview/desktop.desktop" /etc/xdg/autostart/onpc-preview.desktop
-install -d /etc/xdg/plasma-workspace/env
-ln -s /src/data/plasma-env/*.sh /etc/xdg/plasma-workspace/env/
+plasma_env=/etc/xdg/plasma-workspace/env
+install -d "$plasma_env"
+ln -s /src/data/plasma-env/00-oh-no-parent-control.sh "$plasma_env/"
+ln -s /src/data/plasma-env/zz-oh-no-parent-control.sh "$plasma_env/zz-oh-no-parent-control-sddm.sh"
 
 # Nobody touches the preview while they edit. Keep Plasma from locking it.
 install -d /run/oh-no-parent-control-plasma

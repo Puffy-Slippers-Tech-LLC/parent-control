@@ -89,12 +89,11 @@ Offline setup and gate sync can identify the configured manager even
 when its hooks are missing. This setting never authorizes a live session.
 The two Plasma rows share usage, expiry, cap cleanup, locker and panel
 behavior. SDDM uses `sddm.service`, greeter account `sddm` and
-`/usr/lib/<multiarch>/sddm/sddm-helper`. Its installed hook is still the
-[SDDM session launcher](../../tools/sddm_session.c). Plasma Login Manager
-uses `plasmalogin.service`, account `plasmalogin` and
-`/usr/libexec/plasmalogin-helper`. It requires its own
-[environment hook](#shared-plasma-installation) in
-`/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-plasmalogin.sh`.
+`/usr/lib/<multiarch>/sddm/sddm-helper`. Plasma Login Manager uses
+`plasmalogin.service`, account `plasmalogin` and
+`/usr/libexec/plasmalogin-helper`. Each manager needs its own
+[final environment script](#shared-plasma-installation). The
+[SDDM session launcher](../../tools/sddm_session.c) still routes the station.
 A Fedora upgrade retaining SDDM has
 neither an eligible Plasma pairing nor an SDDM station route. Preserve
 the owner's default manager.
@@ -126,8 +125,10 @@ the owner's default manager.
   sync sets `NoDisplay=true` on its copies of these two GNOME Kiosk examples.
   This also excludes a previously remembered example from the menu. The
   vendor files and dedicated request station stay intact. When the sync
-  deletes a copy, including at removal, SDDM's remembered `Session=` path to
-  that copy is pointed back to the original file of the same session. The
+  deletes a copy, including at removal, the [SDDM adapter](../../broker/oh_no_parent_control/sddm_gate.py)
+  points the remembered `Session=` path back to the matching entry in
+  `/usr/share/wayland-sessions`, even after a change of login manager.
+  Other directories in GDM's search path do not affect that choice. The
   examples, installed through GNOME Kiosk's recommendations, are visible again
   after removal, and the next untouched sign-in still opens Plasma.
 - **Runtime cap.** The same row tells the PAM account step and the broker's
@@ -772,11 +773,12 @@ access checks the running distribution as described in the
 
 ### Shared Plasma installation
 
-**Proposed for the DEB and RPM.** Both packages share the file ownership,
-locker composition, socket, environment, reload, verification and removal
-logic currently in [Ubuntu's Plasma integration](../../packaging/ubuntu_plasma.py).
-The two distribution adapters supply package checksums, service commands,
-manager setup and PAM placement.
+The [shared installer](../../packaging/plasma.py) owns generated files,
+locker composition, socket checks, environment scripts, bus reload and
+removal. [Ubuntu's adapter](../../packaging/ubuntu_plasma.py) supplies dpkg
+checksums, service policy, SDDM setup and PAM checks. The DEB uses this
+installer. The RPM leaves the Plasma payload and activation disabled pending
+[Fedora integration](#fedora-kde-44-and-45).
 
 The [payload map](../../Makefile), package file lists and
 [activation digests](../../packaging/package_activation.py) cover the
@@ -784,42 +786,40 @@ widget and child service, environment scripts, locker executables, socket,
 worker and expiry units, broker drop-in, bus include and tmpfiles rule.
 SDDM settings, theme and `pam-auth-update` profiles belong only in the DEB.
 
-1. **Prepare under the existing lifecycle barriers.** Detect the manager
-   by its native integration, including Fedora's vendor PAM location, and
-   check for a usable Plasma installation. Preflight ownership before
-   replacing anything. A GNOME-only machine keeps the Plasma integration
+1. **Prepare under the existing lifecycle barriers.** Check the manager's
+   native PAM service and the Plasma Wayland entry. Fedora will also need
+   to check its vendor PAM directory. A GNOME-only machine keeps Plasma
    inactive. A mixed machine can configure both routes. If Plasma is added
    later, configure the product again before admitting limited children.
-2. **Configure before publishing.** Install PAM and native security policy,
-   create and label runtime state, prepare the native backups, wrappers,
-   socket and manager hooks, sync gates and verify the bus reload. Preserve
-   the distribution's `env.sh` defaults. Fedora sets its KDE profile when
-   `XDG_CONFIG_DIRS` is unset. Only apply the [early correction](../../data/plasma-env/00-oh-no-parent-control.sh)
-   to the exact inherited value it fixes. Keep the policy directory last
-   and unique in KWin's effective search path.
-3. **Publish one manager's integration last.** Install the shared
+2. **Configure before publishing.** [Configuration and recovery](../../packaging/lifecycle/postinst.in)
+   restore PAM and sync session gates while the station is quarantined.
+   The installer checks ownership before replacement, prepares runtime
+   state, native backups, wrappers, the socket and manager hooks, and
+   verifies the system bus reload. Preserve the distribution's `env.sh`
+   defaults. Fedora sets its KDE profile when `XDG_CONFIG_DIRS` is unset.
+3. **Publish one manager's integration last.** The installer writes the
    [final environment script](../../data/plasma-env/zz-oh-no-parent-control.sh)
-   as `zz-oh-no-parent-control-sddm.sh` or `zz-oh-no-parent-control-plasmalogin.sh`
-   in `/etc/xdg/plasma-workspace/env`. Its manager-specific path replaces
-   the SDDM launcher as the row's installed hook. A common filename alone
-   would enable both rows. Align the [expiry unit](../../data/systemd/oh-no-parent-control-plasma-expiry.service)
-   and [preview](../../tools/plasma_preview/prepare.sh). Verify the result
-   before [releasing quarantine](../../packaging/lifecycle/postinst.in).
-   The broker must still load protections before admitting a child.
+   in `/etc/xdg/plasma-workspace/env` as `zz-oh-no-parent-control-sddm.sh`.
+   Plasma Login Manager requires `zz-oh-no-parent-control-plasmalogin.sh`.
+   The [broker](../../broker/oh_no_parent_control/desktops.py) checks each
+   path separately. The [expiry unit](../../data/systemd/oh-no-parent-control-plasma-expiry.service)
+   accepts either path and the [preview](../../tools/plasma_preview/prepare.sh)
+   uses SDDM's. Verify the result before releasing quarantine. The broker
+   must still load protections before admitting a child.
 4. **Retire by ownership.** Use the existing [removal transaction](Package-Removal.md#generated-integration-ownership)
    even when Plasma or its manager has already gone. Stop expiry and
    protect admission before withdrawing the hook. Restore native PAM
    before deleting its backups. Retire workers, socket, environment,
    runtime policy and owned overrides. Check all
-   common, sign-in, greeter, automatic and locker services for dangling
-   references before erasing the module. Preserve foreign changes, keep
+   common, sign-in, greeter, automatic and locker services, including the
+   `other` fallback, for dangling references before erasing the module.
+   Preserve foreign changes, keep
    interrupted states retryable and cover abort-remove and purge.
 
 ### Kubuntu 26.04 LTS
 
-The following describes the qualified DEB. The proposed
-[station route](#shared-station-routing) and [activation sequence](#shared-plasma-installation)
-replace the locked-password and launcher arrangement together.
+The DEB still uses the locked password and SDDM launcher pending the
+proposed [station route](#shared-station-routing).
 
 Kubuntu already maps to the Ubuntu 26.04 DEB build. One DEB serves both
 desktops. Kubuntu has its own `official_support` flag in the
@@ -838,7 +838,7 @@ integration. [Build target mapping](../../tools/build_targets.py) · [DEB depend
 
 #### Native locker files on Kubuntu
 
-The [Ubuntu installer](../../packaging/ubuntu_plasma.py) references vendor
+The [shared installer](../../packaging/plasma.py) references vendor
 files in `/usr/lib/pam.d` directly. For a KScreenLocker conffile in
 `/etc/pam.d`, it checks the bytes against dpkg's installed checksum and
 saves the rules under `/etc/oh-no-parent-control/pam-<service>` before
@@ -862,8 +862,9 @@ in `/etc/xdg/plasma-workspace/env` with the locker hooks.
 The [first script](../../data/plasma-env/00-oh-no-parent-control.sh) clears
 only the exact profile value `/etc/xdg/xdg-$DESKTOP_SESSION:/etc/xdg`.
 Kubuntu can then supply its own `org.kubuntu.desktop` look and feel.
-The [last script](../../data/plasma-env/zz-oh-no-parent-control.sh) appends
-the locker directory to the resulting path, using `/etc/xdg` as the default.
+The [last script](../../data/plasma-env/zz-oh-no-parent-control.sh) removes
+earlier copies of the locker directory and puts it last, using `/etc/xdg`
+as the default.
 Custom search paths and personal theme choices stay in place.
 These scripts require [session renewal](Lifecycle.md#package-activation-and-session-renewal).
 An existing desktop missing the final directory cannot pass the live locker

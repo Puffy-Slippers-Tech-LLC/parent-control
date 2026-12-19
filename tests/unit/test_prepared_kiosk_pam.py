@@ -794,6 +794,7 @@ def ubuntu(tmp_path, monkeypatch):
     helper = importlib.util.module_from_spec(spec)
     exec(compile(DISTRO_PAM.read_bytes(), str(DISTRO_PAM), 'exec'), helper.__dict__)
     monkeypatch.setattr(helper, 'PAM', tmp_path / 'pam')
+    monkeypatch.setattr(helper, 'VENDOR_PAM', tmp_path / 'usr/lib/pam.d')
     monkeypatch.setattr(helper, 'BASELINE', tmp_path / 'state/baseline')
     helper.PAM.mkdir()
     helper.BASELINE.parent.mkdir(mode=0o700)
@@ -900,11 +901,12 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
         return module
 
     distro = load('distro_pam', DISTRO_PAM)
-    load('lifecycle_migration', ROOT / 'packaging/lifecycle_migration.py')
-    desktop = load('ubuntu_plasma', ROOT / 'packaging/ubuntu_plasma.py')
-    monkeypatch.setattr(desktop, 'PAM', pam)
-    monkeypatch.setattr(desktop, 'read', lambda path: (path.stat(), path.read_bytes()))
     monkeypatch.setattr(distro, 'PAM', pam)
+    monkeypatch.setattr(distro, 'VENDOR_PAM', tmp_path / 'usr/lib/pam.d')
+    load('lifecycle_migration', ROOT / 'packaging/lifecycle_migration.py')
+    load('plasma', ROOT / 'packaging/plasma.py')
+    desktop = load('ubuntu_plasma', ROOT / 'packaging/ubuntu_plasma.py')
+    monkeypatch.setattr(desktop, 'read', lambda path: (path.stat(), path.read_bytes()))
     distro.verify('ubuntu', installed=True)
     desktop.verify_pam()
     for name, rule in (('common-auth', 'session optional pam_systemd.so'),
@@ -1096,6 +1098,7 @@ def distro_profile_machine(tmp_path, monkeypatch, distribution):
     helper = importlib.util.module_from_spec(spec)
     exec(compile(source.read_bytes(), str(source), 'exec'), helper.__dict__)
     monkeypatch.setattr(helper, 'PAM', tmp_path / 'pam')
+    monkeypatch.setattr(helper, 'VENDOR_PAM', tmp_path / 'usr/lib/pam.d')
     helper.PAM.mkdir()
     for name, contents in prepared_pam_output(tmp_path, distribution).items():
         (helper.PAM / name).write_text(contents)
@@ -1238,6 +1241,24 @@ def test_removal_uses_logical_active_references_only(distro_profile_machine, dis
             helper.verify(distribution, installed=False)
     else:
         assert helper.verify(distribution, installed=False) is None
+
+
+@pytest.mark.parametrize('distribution', ['ubuntu'])
+@pytest.mark.parametrize('stack', ['vendor-locker', 'local-other', 'vendor-other'])
+def test_removal_preserves_pam_module_for_a_locker_reference(distro_profile_machine, distribution, stack):
+    helper = distro_profile_machine
+    for name in helper.FILES[distribution]:
+        (helper.PAM / name).write_text('account required pam_unix.so\n')
+    helper.VENDOR_PAM.mkdir(parents=True)
+    path = {'vendor-locker': helper.VENDOR_PAM / 'kde-smartcard',
+            'local-other': helper.PAM / 'other',
+            'vendor-other': helper.VENDOR_PAM / 'other'}[stack]
+    path.write_text('auth required pam_oh_no_parent_control.so\n')
+    with pytest.raises(ValueError, match='PAM references remain'):
+        helper.verify(distribution, installed=False)
+    assert path.read_text() == 'auth required pam_oh_no_parent_control.so\n'
+    path.write_text('auth required pam_sss.so\n')
+    helper.verify(distribution, installed=False)
 
 
 def test_pam_comment_terminates_continuation_and_preserves_wrong_prefix(ubuntu):

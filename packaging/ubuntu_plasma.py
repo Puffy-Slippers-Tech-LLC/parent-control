@@ -1,80 +1,29 @@
-"""Configure the Ubuntu SDDM and Plasma integrations under package ownership."""
+"""Supply Ubuntu's native SDDM and KScreenLocker configuration."""
 
 import hashlib
+from functools import partial
 import os
 from pathlib import Path
 import re
-import stat
 import subprocess
 import time
 
-from distro_pam import (CHECK_MODULE, LOCKER_SERVICES, LOGIN_CHECK, TIME_CHECK, check_autologin_tail,
+from distro_pam import (CHECK_MODULE, LOGIN_CHECK, PAM, TIME_CHECK, check_autologin_tail,
                         logical_lines, reaches, run, sddm_installed, time_policy, verify_session)
-from lifecycle_migration import GROUP, STATE_DIRECTORY, erase, read, write
+from lifecycle_migration import erase, read, write
+import plasma
 
 
-PAM = Path('/etc/pam.d')
-VENDOR_PAM = Path('/usr/lib/pam.d')
-NATIVE_PAM = Path('/etc/oh-no-parent-control')
-SHARE = Path('/usr/share/oh-no-parent-control')
 LIFECYCLE = Path('/usr/lib/oh-no-parent-control/lifecycle')
-LIBEXEC = Path('/usr/libexec')
-LAUNCHER = LIBEXEC / 'oh-no-parent-control-sddm-session'
+LAUNCHER = Path('/usr/libexec/oh-no-parent-control-sddm-session')
 CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 THEMES = Path('/usr/share/sddm/themes')
 NATIVE_SESSION = Path('/etc/sddm/wayland-session')
-PLASMA_SESSION = Path('/usr/share/wayland-sessions/plasma.desktop')
-LOCKER_SOCKET = 'oh-no-parent-control-plasma-locker.socket'
-LOCKER_ENDPOINT = Path('/run/oh-no-parent-control-plasma-locker.sock')
-LOCKER_WORKERS = 'oh-no-parent-control-plasma-locker@*.service'
-SYSTEMD = Path('/run/systemd/system')
 SERVICE_POLICY = Path('/usr/sbin/policy-rc.d')
-RUNTIME = Path('/run/oh-no-parent-control-plasma')
-FENCE = RUNTIME / 'sddm-session-ready'
-PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
-ENV_SCRIPTS = ('00-oh-no-parent-control.sh', 'zz-oh-no-parent-control.sh')
-TMPFILES = '/usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf'
+FENCE = plasma.RUNTIME / 'sddm-session-ready'
 GREETER_SESSION_TEST = 'session [success=1 default=ignore] pam_succeed_if.so quiet service != sddm-greeter'
 COMMON_STACKS = {'common-auth': 'auth', 'common-account': 'account', 'common-session': 'session',
                  'common-session-noninteractive': 'session', 'common-password': 'password'}
-
-
-def receipt_for(path):
-    return STATE_DIRECTORY / ('installed-plasma-' + path.name)
-
-
-def owned(path, contents=None, *, mode=0o644, check=False, original=None):
-    """Journal both possible hashes before replacement and erase the receipt last."""
-    receipt = receipt_for(path)
-    saved = read(receipt, private=True, optional=True)
-    hashes = saved[1].splitlines() if saved else []
-    if saved and (not 1 <= len(hashes) <= 2 or any(not re.fullmatch(rb'[0-9a-f]{64}', value) for value in hashes)):
-        raise ValueError(f'invalid Plasma integration ownership: {path.name}')
-    installed = read(path, optional=True)
-    old_hash = hashlib.sha256(installed[1]).hexdigest().encode() if installed else None
-    if installed and ((old_hash not in hashes and installed[1] != original) or
-                      stat.S_IMODE(installed[0].st_mode) != mode or
-                      (path.parent in (PAM, NATIVE_PAM) and (installed[0].st_gid != GROUP or installed[2]))):
-        raise ValueError(f'preserving unowned or modified Plasma integration: {path.name}')
-    if contents is None:
-        if not check and saved:
-            if original is None:
-                erase(path)
-            elif not installed or installed[1] != original:
-                write(path, original, mode)
-            erase(receipt)
-        return bool(saved)
-    new_hash = hashlib.sha256(contents).hexdigest().encode()
-    if check:
-        if old_hash != new_hash:
-            raise ValueError(f'Plasma integration not installed: {path.name}')
-        return
-    if old_hash != new_hash:
-        pending = [old_hash, new_hash] if old_hash else [new_hash]
-        write(receipt, b'\n'.join(pending) + b'\n')
-        write(path, contents, mode)
-    if hashes != [new_hash]:
-        write(receipt, new_hash + b'\n')
 
 
 def pam_entries(name, kind):
@@ -174,82 +123,17 @@ def locker_conffiles():
     return result
 
 
-def locker_original(path, backup, conffiles):
-    """Accept a pristine distro file or the verified copy behind our wrapper."""
-    recorded = owned(backup, check=True)
-    if path not in conffiles:
-        # A retired conffile must never shadow new vendor rules on removal.
-        return None
+def locker_sources():
+    def matches(checksum, contents):
+        return hashlib.md5(contents, usedforsecurity=False).hexdigest() == checksum
 
-    # dpkg records MD5 for conffiles. Our own receipts always use SHA-256.
-    def pristine(file):
-        return file and hashlib.md5(file[1], usedforsecurity=False).hexdigest() == conffiles[path]
-
-    current = read(path, optional=True)
-    if pristine(current):
-        return current[1]
-    if recorded:
-        saved = read(backup, optional=True)
-        if pristine(saved):
-            return saved[1]
-    # dpkg can keep our wrapper and leave the new native service alongside it.
-    if os.path.lexists(receipt_for(path)):
-        candidate = read(path.with_suffix('.dpkg-dist'), optional=True)
-        if (pristine(candidate) and stat.S_IMODE(candidate[0].st_mode) == 0o644 and
-                candidate[0].st_gid == GROUP and not candidate[2]):
-            return candidate[1]
-    raise ValueError(f'preserving modified or missing Plasma PAM conffile: {path.name}')
-
-
-def native_rules(service):
-    """The rules PAM reads for this service when /etc/pam.d has no copy."""
-    for path in (VENDOR_PAM / service, PAM / 'other', VENDOR_PAM / 'other'):
-        if read(path, optional=True):
-            return path
-    raise ValueError(f'native PAM rules are unavailable: {service}')
-
-
-def locker_integrations(*, refresh=False):
-    # An unwrapped service reaching common-auth refuses limited unlock.
-    # Wrap every factor so it can complete the protected conversation.
-    services = LOCKER_SERVICES
-    if refresh:
-        # A dpkg trigger never enrolls a desktop or touches the SDDM setup.
-        services = [name for name in services if os.path.lexists(receipt_for(PAM / name))]
-        if not services:
-            return
-    elif not any(os.path.lexists(path) for path in (PLASMA_SESSION, VENDOR_PAM / 'kde', PAM / 'kde')):
-        return
-    template = read(SHARE / 'pam/oh-no-parent-control-plasma-locker')[1]
-    conffiles = locker_conffiles()
-    for service in services:
-        path = PAM / service
-        backup = NATIVE_PAM / ('pam-' + service)
-        original = locker_original(path, backup, conffiles)
-        if original is not None:
-            # Publish the readable substack before atomically replacing the service.
-            yield backup, original, None
-        native = backup if original is not None else native_rules(service)
-        yield path, template.replace(b'@NATIVE_SERVICE@', os.fsencode(native)), original
-        if original is None and os.path.lexists(receipt_for(backup)):
-            # Switch the wrapper first, then retire the superseded copy.
-            yield backup, None, None
-    if refresh:
-        return
-    for name in ENV_SCRIPTS:
-        yield PLASMA_ENV / name, read(SHARE / 'plasma-env' / name)[1], None
-
-
-def prepare_lockers(*, refresh=False):
-    files = list(locker_integrations(refresh=refresh))
-    for path, _, original in files:
-        owned(path, check=True, original=original)
-    return files
+    # dpkg can keep our wrapper and leave the new native rules alongside it.
+    return {path: (partial(matches, checksum), path.with_suffix('.dpkg-dist'))
+            for path, checksum in locker_conffiles().items()}
 
 
 def refresh_lockers():
-    for path, contents, original in prepare_lockers(refresh=True):
-        owned(path, contents, original=original)
+    plasma.refresh_lockers(locker_sources)
 
 
 def verify_stock_session():
@@ -257,31 +141,26 @@ def verify_stock_session():
         raise ValueError('Ubuntu SDDM Wayland session command is unavailable')
 
 
-def verify_socket():
-    run(['/usr/bin/systemctl', 'is-enabled', '--quiet', LOCKER_SOCKET])
-    if not SYSTEMD.is_dir():
-        return
-    try:
-        run(['/usr/bin/systemctl', 'is-active', '--quiet', LOCKER_SOCKET])
-    except subprocess.CalledProcessError:
-        if os.access(SERVICE_POLICY, os.X_OK):
-            try:
-                run([str(SERVICE_POLICY), LOCKER_SOCKET, 'start'])
-            except subprocess.CalledProcessError as policy:
-                if policy.returncode == 101:
-                    return
-                raise
-        raise
-    info = LOCKER_ENDPOINT.lstat()
-    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o666:
-        raise ValueError('Plasma locker socket endpoint is unavailable')
+def start_socket(unit):
+    run(['/usr/bin/deb-systemd-invoke', 'start', unit])
+
+
+def start_deferred(unit):
+    if os.access(SERVICE_POLICY, os.X_OK):
+        try:
+            run([str(SERVICE_POLICY), unit, 'start'])
+        except subprocess.CalledProcessError as policy:
+            if policy.returncode == 101:
+                return True
+            raise
+    return False
 
 
 def sddm_config(*, installed):
     """Extend only the selected Breeze theme, leaving other greeters alone."""
     action = '--verify-sddm-configuration' if installed else '--preflight-sddm-configuration'
     name = run([str(LOGIN_CHECK), action]).stdout.strip()
-    contents = read(SHARE / CONFIG.name)[1]
+    contents = read(plasma.SHARE / CONFIG.name)[1]
     if name == 'ubuntu-theme':
         # Ubuntu's default is an alternatives link, not necessarily Breeze.
         if (THEMES / name).resolve() != THEMES / 'breeze':
@@ -296,19 +175,16 @@ def sddm_config(*, installed):
     return contents
 
 
+def verify_manager_files():
+    plasma.owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755, check=True)
+    plasma.owned(CONFIG, sddm_config(installed=True), check=True)
+
+
 def verify():
     verify_pam()
-    owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755, check=True)
-    owned(CONFIG, sddm_config(installed=True), check=True)
     verify_stock_session()
-    active_lockers = list(locker_integrations())
-    for path, contents, original in active_lockers:
-        owned(path, contents, check=True, original=original)
-    if active_lockers:
-        for name in ('oh-no-parent-control-plasma-locker-auth', 'oh-no-parent-control-plasma-locker-check'):
-            if not read(LIBEXEC / name)[0].st_mode & 0o111:
-                raise ValueError('Plasma locker executable is unavailable')
-        verify_socket()
+    verify_manager_files()
+    plasma.verify('sddm', locker_sources, start_deferred)
 
 
 def activate():
@@ -320,85 +196,36 @@ def activate():
     if not CONFIG.parent.exists():
         CONFIG.parent.mkdir(mode=0o755)
     config = sddm_config(installed=False)
-    active_lockers = prepare_lockers()
-    owned(CONFIG, check=True)
-    owned(LAUNCHER, mode=0o755, check=True)
-    run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
-    if active_lockers:
-        PLASMA_ENV.mkdir(mode=0o755, parents=True, exist_ok=True)
-        for path, contents, original in active_lockers:
-            owned(path, contents, original=original)
-        run(['/usr/bin/systemctl', 'enable', LOCKER_SOCKET])
-        if SYSTEMD.is_dir():
-            run(['/usr/bin/deb-systemd-invoke', 'start', LOCKER_SOCKET])
-
-    installed = read(CONFIG, optional=True)
-    owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755)
-    if not installed or installed[1] != config:
-        # If configuration or publication is interrupted, deny passwordless
-        # station auth until a retry has fenced every earlier helper.
-        write(FENCE, b'pending\n')
-    owned(CONFIG, config)
-    fence = read(FENCE, private=True, optional=True)
-    if fence and fence[1] == b'pending\n':
-        write(FENCE, f'{time.clock_gettime_ns(time.CLOCK_BOOTTIME)}\n'.encode())
-    if SYSTEMD.is_dir():
-        run(['/usr/bin/busctl', '--system', 'call', 'org.freedesktop.DBus',
-             '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig'])
-    verify()
-
-
-def removal_files():
-    """Restore each native service before retiring its readable copy."""
-    for path in (CONFIG, LAUNCHER, *(PLASMA_ENV / name for name in ENV_SCRIPTS)):
-        if os.path.lexists(receipt_for(path)):
-            yield path, 0o755 if path == LAUNCHER else 0o644, None
-    conffiles = None
-    for service in LOCKER_SERVICES:
-        path = PAM / service
-        backup = NATIVE_PAM / ('pam-' + service)
-        wrapper = os.path.lexists(receipt_for(path))
-        copy = os.path.lexists(receipt_for(backup))
-        if not wrapper and not copy:
-            continue
-        if conffiles is None:
-            conffiles = locker_conffiles()
-        if wrapper:
-            yield path, 0o644, locker_original(path, backup, conffiles)
-        else:
-            # Removal may have already restored the conffile or erased a
-            # retired wrapper. Never drop the only copy behind a live hook.
-            current = read(path, optional=True)
-            if (not current and path in conffiles) or (current and os.fsencode(backup) in current[1]):
-                raise ValueError(f'missing Plasma integration ownership: {service}')
-        if copy:
-            yield backup, 0o644, None
+    plasma.owned(CONFIG, check=True)
+    plasma.owned(LAUNCHER, mode=0o755, check=True)
+    with plasma.activation('sddm', locker_sources, start_socket, start_deferred):
+        installed = read(CONFIG, optional=True)
+        plasma.owned(LAUNCHER, read(LIFECYCLE / 'sddm-session')[1], mode=0o755)
+        if not installed or installed[1] != config:
+            # If configuration or publication is interrupted, deny passwordless
+            # station auth until a retry has fenced every earlier helper.
+            write(FENCE, b'pending\n')
+        plasma.owned(CONFIG, config)
+        fence = read(FENCE, private=True, optional=True)
+        if fence and fence[1] == b'pending\n':
+            write(FENCE, f'{time.clock_gettime_ns(time.CLOCK_BOOTTIME)}\n'.encode())
+        verify_manager_files()
 
 
 def verify_removal():
     """Preflight every recorded file before the native package can erase it."""
-    files = list(removal_files())
-    for path, mode, original in files:
-        owned(path, mode=mode, check=True, original=original)
-    return files
+    manager_files = [(path, mode) for path, mode in ((CONFIG, 0o644), (LAUNCHER, 0o755))
+                     if os.path.lexists(plasma.receipt_for(path))]
+    for path, mode in manager_files:
+        plasma.owned(path, mode=mode, check=True)
+    return manager_files, plasma.verify_removal('sddm', locker_sources)
 
 
 def remove():
-    files = verify_removal()
-    if any(path.parent == PAM for path, _, _ in files):
-        if SYSTEMD.is_dir():
-            run(['/usr/bin/systemctl', 'stop', LOCKER_SOCKET, LOCKER_WORKERS])
-        run(['/usr/bin/systemctl', 'disable', LOCKER_SOCKET])
-    if RUNTIME.exists() and SYSTEMD.is_dir():
-        import sys
-        sys.path.extend(('/usr/lib/oh-no-parent-control', '/usr/lib/oh-no-parent-control/broker'))
-        from gi.repository import Gio, GLib
-        from oh_no_parent_control.plasma_policy import PlasmaPolicy
-
-        try:
-            PlasmaPolicy(Gio.bus_get_sync(Gio.BusType.SYSTEM, None)).remove()
-        except (RuntimeError, GLib.Error) as error:
-            raise ValueError('Plasma system-bus policy could not be removed') from error
-    for path, mode, original in files:
-        owned(path, mode=mode, original=original)
+    manager_files, files = verify_removal()
+    plasma.remove('sddm', files)
+    for path, mode in manager_files:
+        plasma.owned(path, mode=mode)
+    # An absent fence admits helpers from this boot. Preserve the cutoff
+    # if an interrupted removal leaves the station configuration in place.
     erase(FENCE)

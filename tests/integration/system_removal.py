@@ -48,7 +48,7 @@ PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
 PLASMA_INTEGRATION = ('/etc/sddm.conf.d/90-oh-no-parent-control.conf',
                       '/usr/libexec/oh-no-parent-control-sddm-session',
                       str(PLASMA_ENV / '00-oh-no-parent-control.sh'),
-                      str(PLASMA_ENV / 'zz-oh-no-parent-control.sh'),
+                      str(PLASMA_ENV / 'zz-oh-no-parent-control-sddm.sh'),
                       '/run/oh-no-parent-control-plasma-locker.sock',
                       '/run/oh-no-parent-control-plasma/limits.conf',
                       '/run/oh-no-parent-control-plasma/system.kdeglobals',

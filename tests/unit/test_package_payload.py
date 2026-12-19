@@ -170,6 +170,8 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     entries = {entry['path']: entry for entry in manifest['files']}
     for path, impact in {
         'usr/lib/oh-no-parent-control/lifecycle/sddm-session': 'session-renewal',
+        'usr/lib/oh-no-parent-control/broker/oh_no_parent_control/sddm_gate.py': 'none',
+        'usr/lib/oh-no-parent-control/lifecycle/plasma.py': 'none',
         'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py': 'none',
         'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf': 'reboot',
         'usr/share/oh-no-parent-control/plasma-env/00-oh-no-parent-control.sh': 'session-renewal',
@@ -186,6 +188,8 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
         'usr/share/dbus-1/system.d/oh-no-parent-control-plasma.conf': 'process-restart',
         'usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf': 'process-restart',
         'usr/lib/systemd/system/oh-no-parent-control-broker.service.d/plasma.conf': 'process-restart',
+        'usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service': 'process-restart',
+        'usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service': 'session-renewal',
         'usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/extension.js': 'session-renewal',
         'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml': 'session-renewal',
         'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/Reminder.qml': 'session-renewal',
@@ -193,6 +197,11 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     }.items():
         assert entries[path]['activation'] == impact
         assert entries[path]['sha256'] == hashlib.sha256((root / path).read_bytes()).hexdigest()
+    expiry = (root / 'usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service').read_text()
+    assert {line for line in expiry.splitlines() if line.startswith('ConditionPathExists=') and '=!' not in line} == {
+        f'ConditionPathExists=|/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-{manager}.sh'
+        for manager in ('sddm', 'plasmalogin')
+    }
     config = configparser.ConfigParser(interpolation=None)
     config.read(root / 'usr/share/oh-no-parent-control/90-oh-no-parent-control.conf')
     assert config['General']['DisplayServer'] == 'x11'
@@ -234,6 +243,8 @@ def test_plasma_startup_preserves_distribution_and_custom_paths_before_locker_po
     assert startup('', kubuntu) == defaults + policy
     custom = '/opt/site:' + profile
     assert startup(custom, kubuntu) == custom + policy
+    inherited = '/opt/site' + policy + '/.:' + profile + policy
+    assert startup(inherited, kubuntu) == custom + policy
 
 
 def test_wellbeing_recovery_payload_activates_across_lingering_user_managers(production_payload):

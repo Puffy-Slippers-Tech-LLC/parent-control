@@ -124,6 +124,13 @@ or kiosk executors refuse removal; no process is signalled. The kiosk's original
 native expiry is journaled before quarantine. The shared distro PAM owner removes
 and verifies product references before payload erasure.
 
+Where Plasma Login Manager is configured, the [Plasma installer](../../packaging/plasma.py)
+owns a link from `/usr/libexec/oh-no-parent-control-nologin` to
+`/usr/sbin/nologin`. It checks the ownership record and target before
+cleanup. Under quarantine it restores the native shell on the reserved
+account before retiring the link. A changed link blocks cleanup and stays
+in place for repair. A retry can finish an interrupted removal.
+
 For retained v1.4 state, removal additionally validates the recorded PAM bytes,
 credentials/audit identities, current/pending MAC labels and the old lease/boot
 boundary. Vendor-module-only kiosk denials precede old-policy unload and survive
@@ -281,14 +288,12 @@ The [shared Plasma installer](../../packaging/plasma.py) checks the recorded
 contents and modes of native locker PAM wrappers, backups and
 [environment scripts](Plasma.md#shared-plasma-installation), together with
 the [Ubuntu adapter's](../../packaging/ubuntu_plasma.py) SDDM configuration
-and session command. Its private records cover both sides of an interrupted
+for the X11 greeter and station tile. Its private records cover both sides of an interrupted
 replacement. Reinstallation restores missing scripts from the packaged
 templates. Changed owned files block cleanup. Removal
 stops the package's locker socket and workers, retires its live bus rules and
-runtime locker settings, and removes owned integrations. The Ubuntu adapter
-keeps the station's sign-in time check until it has removed the SDDM settings
-and session command. If removal fails, earlier sign-in helpers still cannot
-open the station during recovery. The distribution's
+runtime locker settings, and removes owned integrations. The station stays
+quarantined during removal. The distribution's Wayland session script,
 `env.sh` and any `/etc/xdg/kscreenlockerrc` remain untouched. The common PAM stacks go
 through `pam-auth-update`. Retry and abort-remove use the same ownership
 checks. The display manager selection and administrator settings remain in

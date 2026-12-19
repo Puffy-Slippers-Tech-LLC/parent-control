@@ -6,11 +6,13 @@ Module-scoped compiler outputs and all helper children stay within pytest scratc
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
+from dataclasses import replace
 import fcntl
 import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import time
@@ -68,7 +70,7 @@ def routing(monkeypatch, tmp_path):
     monkeypatch.setenv('PAM_SERVICE', 'gdm-password')
     monkeypatch.setenv('XDG_SESSION_TYPE', 'wayland')
     monkeypatch.setattr(helper.os, 'geteuid', lambda: 0)
-    monkeypatch.setattr(helper.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_uid=12345))
+    monkeypatch.setattr(helper.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_name=name, pw_uid=12345))
     monkeypatch.setattr(helper.syslog, 'syslog', lambda level, value: state.records.append(value))
 
     def command(arguments, **options):
@@ -136,13 +138,13 @@ def test_invalid_identity_is_unavailable_and_diagnostic_has_no_os_values(routing
         assert name == helper.KIOSK_USER
         if fault is not None:
             raise fault
-        return SimpleNamespace(pw_uid=0)
+        return SimpleNamespace(pw_name=name, pw_uid=0)
     monkeypatch.setattr(helper.pwd, 'getpwnam', account)
     assert helper.main(['--kiosk-account']) == helper.main(['--kiosk-session']) == 2
     assert state.records[-1] == 'onpc.pam kiosk identity stage=session outcome=unavailable reason=account'
     assert 'private-account' not in ''.join(state.records)
     assert state.calls == []
-    monkeypatch.setattr(helper.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_uid=12345))
+    monkeypatch.setattr(helper.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_name=name, pw_uid=12345))
     assert helper.main(['--kiosk-account']) == 0
 
 
@@ -182,35 +184,72 @@ def test_ownership_conflict_rejects_entry_and_restoration_allows_retry(routing, 
 @pytest.fixture
 def sddm_route(routing, monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(ROOT / 'broker'))
-    from oh_no_parent_control import greeter_return
+    from oh_no_parent_control import desktops, greeter_return
 
     helper, _state = routing
     main = tmp_path / 'etc/sddm.conf'
     dropin = main.parent / 'sddm.conf.d/90-oh-no-parent-control.conf'
-    launcher, entry = tmp_path / 'sddm-session', tmp_path / 'kiosk-entry'
+    launcher, entry, gate = (tmp_path / name for name in ('wayland-session', 'kiosk-entry', 'session-gate'))
+    hooks = tmp_path / 'plasma-hook'
+    home, system_profile = tmp_path / 'home', tmp_path / 'system-profile'
     for name, value in [('SDDM_CONFIG', dropin), ('SDDM_MAIN_CONFIG', main),
                         ('SDDM_VENDOR_CONFIG', tmp_path / 'vendor'),
-                        ('SDDM_SESSION_COMMAND', launcher), ('KIOSK_ENTRY', entry)]:
+                        ('SDDM_SESSION_COMMAND', launcher), ('KIOSK_ENTRY', entry), ('GATE', gate),
+                        ('KIOSK_HOME', home), ('SYSTEM_PROFILE', system_profile)]:
         monkeypatch.setattr(helper, name, value)
+    home.mkdir(mode=0o755)
+    profile = home / '.profile'
+    profile.write_text('# Stock useradd profile\n')
+    profile.chmod(0o644)
+    monkeypatch.setattr(helper.pwd, 'getpwnam', lambda name: SimpleNamespace(
+        pw_name=name, pw_uid=os.getuid() or 12345, pw_dir=str(home), pw_shell=str(helper.NOLOGIN)))
+    # The protected home and ownership record represent an ordinary station
+    # UID even when this test happens to run as root.
+    uid = os.getuid() or 12345
+    (helper.OWNERSHIP_ROOT / helper.KIOSK_OWNERSHIP).write_text(f'{uid}\n')
+    for name in ('SDDM', 'PLASMA_LOGIN'):
+        monkeypatch.setattr(desktops, name, replace(getattr(desktops, name), hooks=hooks))
+    overrides, vendor = tmp_path / 'wayland-local', tmp_path / 'wayland-vendor'
+    for path in (overrides, vendor):
+        path.mkdir(mode=0o755)
+    monkeypatch.setattr(greeter_return, 'WAYLAND_SESSION_DIRS', (overrides, vendor))
+    protected = {*tmp_path.parents, tmp_path}
+    lstat = Path.lstat
+
+    def trusted_lstat(path):
+        if path in protected:
+            return SimpleNamespace(st_uid=os.getuid(), st_gid=os.getgid(), st_mode=stat.S_IFDIR | 0o755)
+        if path == home:
+            return SimpleNamespace(st_uid=uid, st_mode=lstat(path).st_mode)
+        return lstat(path)
+
+    monkeypatch.setattr(Path, 'lstat', trusted_lstat)
+    entry_file = overrides / 'plasma.desktop'
+    command = os.fsencode(gate) + b' startplasma-wayland'
+    entry_file.write_bytes(b'[Desktop Entry]\nExec=' + command + b'\nX-Oh-No-Parent-Control-Gate=true\n')
+    entry_file.chmod(0o644)
+    kiosk_file = vendor / 'oh-no-parent-control.desktop'
+    kiosk_file.write_bytes(b'[Desktop Entry]\nExec=' + os.fsencode(entry) + b'\n')
+    kiosk_file.chmod(0o644)
     process = tmp_path / 'sddm-helper'
     process.mkdir(mode=0o755)
     process.chmod(0o755)
     (process / 'cmdline').write_bytes(b'\0'.join((b'sddm-helper', b'--socket', b'/private', b'--id', b'1',
                                                 b'--user', helper.KIOSK_USER.encode(), b'--start',
-                                                b'startplasma-wayland', b'')))
+                                                command, b'')))
     monkeypatch.setattr(greeter_return, '_helper_origin', lambda _manager: (process, 50, 250))
-    monkeypatch.setattr(greeter_return, 'STATION_FENCE', process / 'sddm-session-ready')
-    monkeypatch.setattr(greeter_return, 'STATION_OWNER', os.getuid())
     monkeypatch.setenv('PAM_SERVICE', 'sddm')
-    monkeypatch.setenv('ONPC_PAM_UID', '12345')
+    monkeypatch.setenv('ONPC_PAM_UID', str(uid))
+    monkeypatch.setenv('DESKTOP_SESSION', 'plasma')
+    monkeypatch.setattr(greeter_return.Gio, 'bus_get_sync', lambda *_: SimpleNamespace())
+    monkeypatch.setattr(greeter_return, '_call', lambda *_: ([],))
     # Match installed permissions even on hosts with a group-writable umask.
     main.parent.mkdir(mode=0o755)
     dropin.parent.mkdir(mode=0o755)
     payload = ROOT / 'data/sddm.conf.d/90-oh-no-parent-control.conf'
-    dropin.write_text(payload.read_text().replace('/usr/libexec/oh-no-parent-control-sddm-session',
-                                                  str(launcher)))
+    dropin.write_text(payload.read_text())
     dropin.chmod(0o644)
-    for path in (launcher, entry):
+    for path in (launcher, entry, gate, hooks):
         path.touch(mode=0o755)
         path.chmod(0o755)
     main.write_text('[X11]\nSessionCommand=/vendor/x11-session\n[General]\nDisplayServer=x11\n')
@@ -218,50 +257,104 @@ def sddm_route(routing, monkeypatch, tmp_path):
     return helper, dropin, main
 
 
-@pytest.mark.parametrize('broker_status', ['name-has-no-owner', 'reboot-required'])
-def test_sddm_station_can_open_with_an_unavailable_management_broker(sddm_route, monkeypatch, broker_status):
+@pytest.mark.parametrize('service', ['sddm', 'plasmalogin'])
+def test_plasma_station_can_open_with_only_logind(sddm_route, monkeypatch, service):
     from oh_no_parent_control import greeter_return
 
     helper, _dropin, _main = sddm_route
     calls = []
 
-    def unavailable(*arguments):
-        calls.append(arguments)
-        raise greeter_return.GLib.Error(broker_status)
+    def logind(_connection, destination, path, interface, method, *parameters):
+        assert destination == greeter_return.LOGIN
+        calls.append(method)
+        if method == 'GetAll':
+            return (session,)
+        assert method == 'ListSessions'
+        return ((('42', int(os.environ['ONPC_PAM_UID']), 'station', 'seat0', '/session/42'),),)
 
-    def connect(*arguments):
-        calls.append(arguments)
-        return SimpleNamespace(call_sync=unavailable)
-
-    monkeypatch.setattr(greeter_return.Gio, 'bus_get_sync', connect)
-    for stage in ('auth', 'account', 'session'):
+    session = {'Class': 'manager', 'State': 'active'}
+    monkeypatch.setattr(greeter_return, '_call', logind)
+    monkeypatch.setenv('PAM_SERVICE', service)
+    if service == 'plasmalogin':
+        monkeypatch.setenv('DESKTOP_SESSION', str(greeter_return.WAYLAND_SESSION_DIRS[0] / 'plasma.desktop'))
+    for stage in ('account', 'session'):
         assert helper.main([f'--kiosk-{stage}']) == 0
-    assert calls == []
+    assert calls == ['ListSessions', 'GetAll'] * 2
+    session.update(Class='user')
+    assert helper.main(['--kiosk-account']) != 0
+    session.update(State='closing')
+    assert helper.main(['--kiosk-account']) == 0
 
 
 def test_sddm_route_requires_package_identity_and_effective_wayland_binding(sddm_route, monkeypatch):
+    from oh_no_parent_control import greeter_return
+
     helper, dropin, main = sddm_route
-    assert helper.main(['--kiosk-auth']) == helper.main(['--kiosk-session']) == 0
+    assert helper.main(['--kiosk-account']) == helper.main(['--kiosk-session']) == 0
 
     # SDDM reads a legacy section alias and even snippets without a .conf suffix.
     conflict = dropin.with_name('99-local')
     conflict.write_text('[WaylandDisplay]\nSessionCommand=/vendor/custom-session # local\n')
     conflict.chmod(0o644)
-    assert helper.main(['--kiosk-auth']) != 0
+    assert helper.main(['--kiosk-account']) != 0
     conflict.unlink()
     with main.open('a') as settings:
         settings.write('[Wayland]\nSessionCommand=/vendor/custom-session\n')
     assert helper.main(['--kiosk-session']) != 0
     main.unlink()
     assert helper.main(['--kiosk-account']) == 0
-    monkeypatch.setenv('ONPC_PAM_UID', '23456')
-    assert helper.main(['--kiosk-auth']) != 0
-    monkeypatch.setenv('ONPC_PAM_UID', '12345')
-    monkeypatch.setattr(helper, 'sddm_requests_launch', lambda: False)
-    assert helper.main(['--kiosk-auth']) != 0
-    monkeypatch.setattr(helper, 'sddm_requests_launch', lambda: True)
-    dropin.unlink()
-    assert helper.main(['--kiosk-auth']) != 0
+    with monkeypatch.context() as changes:
+        changes.setenv('ONPC_PAM_UID', '23456')
+        assert helper.main(['--kiosk-account']) != 0
+    with monkeypatch.context() as changes:
+        changes.setattr(greeter_return, 'helper_attempt', lambda *_: (None, 250))
+        assert helper.main(['--kiosk-account']) != 0
+    selected = greeter_return.WAYLAND_SESSION_DIRS[0] / 'plasma.desktop'
+    selected.write_text(selected.read_text().replace('Gate=true', 'Gate=false'))
+    assert helper.main(['--kiosk-session']) != 0
+    selected.write_text(selected.read_text().replace('Gate=false', 'Gate=true').replace('startplasma', 'changed'))
+    assert helper.main(['--kiosk-session']) != 0
+    monkeypatch.setenv('PAM_SERVICE', 'sddm-autologin')
+    assert helper.main(['--kiosk-account']) != 0
+
+
+def test_station_dedicated_entry_and_unsafe_profile(sddm_route, monkeypatch):
+    from oh_no_parent_control import desktops, greeter_return
+
+    helper, _, _ = sddm_route
+    monkeypatch.setattr(greeter_return, 'helper_attempt', lambda *_: (os.fsencode(helper.KIOSK_ENTRY), 250))
+    monkeypatch.setenv('DESKTOP_SESSION', desktops.KIOSK_DESKTOP)
+    assert helper.main(['--kiosk-session']) == 0
+    profile = helper.KIOSK_HOME / '.profile'
+    profile.chmod(0o666)
+    assert helper.main(['--kiosk-account']) != 0
+    profile.chmod(0o644)
+    profile.rename(profile.with_name('saved'))
+    profile.symlink_to('saved')
+    assert helper.main(['--kiosk-account']) != 0
+    profile.unlink()
+    assert helper.main(['--kiosk-account']) == 0
+    desktops.SDDM.hooks.unlink()
+    assert helper.main(['--kiosk-account']) != 0
+
+
+def test_station_rejects_an_old_selection_and_preserves_an_unwrapped_entry(sddm_route, monkeypatch):
+    from oh_no_parent_control import greeter_return
+
+    helper, _, _ = sddm_route
+    monkeypatch.setenv('PAM_SERVICE', 'plasmalogin')
+    overrides, vendor = greeter_return.WAYLAND_SESSION_DIRS
+    monkeypatch.setenv('DESKTOP_SESSION', str(vendor / 'plasma.desktop'))
+    assert helper.main(['--kiosk-session']) != 0
+    selected = overrides / 'plasma.desktop'
+    monkeypatch.setenv('DESKTOP_SESSION', str(selected))
+    assert helper.main(['--kiosk-session']) == 0
+    unwrapped = b'[Desktop Entry]\nExec=startplasma-wayland\n'
+    selected.write_bytes(unwrapped)
+    assert helper.main(['--kiosk-session']) != 0
+    monkeypatch.setattr(greeter_return, 'helper_attempt', lambda *_: (b'startplasma-wayland', 250))
+    assert helper.main(['--kiosk-account']) != 0
+    assert selected.read_bytes() == unwrapped
 
 
 @pytest.mark.parametrize('contents', [
@@ -273,7 +366,7 @@ def test_sddm_route_refuses_overrides_seen_by_qt(sddm_route, contents):
     local = dropin.with_name('99-local')
     local.write_text(contents, encoding='utf-8')
     local.chmod(0o644)
-    assert helper.main(['--kiosk-auth']) != 0
+    assert helper.main(['--kiosk-account']) != 0
 
 
 def test_sddm_route_allows_trusted_group_writes_to_local_config(sddm_route, monkeypatch):
@@ -283,7 +376,7 @@ def test_sddm_route_allows_trusted_group_writes_to_local_config(sddm_route, monk
     theme.chmod(0o664)
     trusted_gid = theme.stat().st_gid
     monkeypatch.setattr(helper, '_OWNER_GID', trusted_gid)
-    assert helper.main(['--kiosk-auth']) == 0
+    assert helper.main(['--kiosk-account']) == 0
     monkeypatch.setattr(helper, '_OWNER_GID', trusted_gid + 1)
     # Changing the trusted group can also affect the separate UID marker's
     # parent directories. Check the refusal of the theme file itself.
@@ -292,9 +385,9 @@ def test_sddm_route_allows_trusted_group_writes_to_local_config(sddm_route, monk
     monkeypatch.setattr(helper, '_OWNER_GID', dropin.parent.stat().st_gid)
     theme.chmod(0o644)
     dropin.parent.chmod(0o775)
-    assert helper.main(['--kiosk-auth']) == 0
+    assert helper.main(['--kiosk-account']) == 0
     dropin.parent.chmod(0o777)
-    assert helper.main(['--kiosk-auth']) != 0
+    assert helper.main(['--kiosk-account']) != 0
 
 
 def test_sddm_install_refuses_to_override_native_greeter_choice(sddm_route):
@@ -326,7 +419,7 @@ def test_sddm_station_theme_selection_preserves_local_overrides(sddm_route, caps
         assert helper.main(['--preflight-sddm-configuration']) == 0
         assert capsys.readouterr().out == ''
         override.unlink()
-    assert helper.main(['--kiosk-auth']) == 0
+    assert helper.main(['--kiosk-account']) == 0
 
 
 def test_sddm_installer_respects_vendor_theme_and_custom_directory(sddm_route, capsys):
@@ -345,7 +438,7 @@ def test_sddm_installer_respects_vendor_theme_and_custom_directory(sddm_route, c
     vendor.write_text('[Theme]\nThemeDir=/other\n')
     assert helper.main(['--preflight-sddm-configuration']) == 0
     assert capsys.readouterr().out == ''
-    assert helper.main(['--kiosk-auth']) == 0
+    assert helper.main(['--kiosk-account']) == 0
 
 
 @pytest.fixture(scope='module')
@@ -355,7 +448,6 @@ def compiled(tmp_path_factory):
     helper = directory / 'helper'
     identities = directory / 'station.c'
     identities.write_text('''#include <pwd.h>
-#include <shadow.h>
 #include <stdlib.h>
 #include <string.h>
 int __real_getpwnam_r(const char *, struct passwd *, char *, size_t, struct passwd **);
@@ -368,23 +460,16 @@ int __wrap_getpwnam_r(const char *name, struct passwd *entry, char *buffer, size
     *result = entry;
     return 0;
 }
-int __wrap_getspnam_r(const char *name, struct spwd *entry, char *buffer, size_t size, struct spwd **result) {
-    (void) buffer;
-    (void) size;
-    entry->sp_namp = (char *) name;
-    entry->sp_pwdp = getenv("TEST_STATION_UNLOCKED") == NULL ? "!" : "password-configured";
-    *result = entry;
-    return 0;
-}
 ''')
     common = ['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror']
     subprocess.run([*common, f'-DLOGIN_CHECK_PATH="{helper}"', f'-DSESSION_LIMIT_CHECK_PATH="{helper}"',
                     '-DKIOSK_ACCOUNT_NAME="kiosk-canary"',
                     f'-DKIOSK_ADMISSION_LOCK="{directory / "admission"}"',
                     f'-DKIOSK_ADMISSION_DISABLED="{directory / "removing"}"',
+                    f'-DKIOSK_UID_MARKER="{directory / "marker"}"',
                     f'-DKIOSK_ADMISSION_LOCK_OWNER={os.getuid()}', '-DKIOSK_LOGIN_TIMEOUT_SECONDS=1',
                     '-DKIOSK_ADMISSION_TIMEOUT_SECONDS=1',
-                    '-Wl,--wrap=getpwnam_r', '-Wl,--wrap=getspnam_r',
+                    '-Wl,--wrap=getpwnam_r',
                     '-o', str(module), str(PAM_MODULE), str(identities), '-lpam'],
                    check=True, capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors())
     subprocess.run([*common, '-o', str(runtime), str(ROOT / 'tests/support/pam_runtime_fixture.c'), '-lpam'],
@@ -410,6 +495,9 @@ def native(compiled, tmp_path):
     (directory / 'status').write_text('0')
     for name in ('admission', 'removing'):
         (directory / name).unlink(missing_ok=True)
+    marker = directory / 'marker'
+    marker.write_text('12345\n')
+    marker.chmod(0o600)
     pam = load_private_pam(directory)
 
     class Conversation(ctypes.Structure):
@@ -482,23 +570,19 @@ def test_plasma_native_factor_stack_supports_an_absolute_vendor_path(native, tmp
         assert native.pam.pam_authenticate(handle, 0) == 0
 
 
-def sddm_station_stack(native, *, ordinary_password='pam_deny.so', auth_prefix='', account_prefix=''):
-    profile = (PROFILES / 'oh-no-parent-control-sddm').read_text()
-    assert 'Auth-Type: Primary\n' in profile
-    station_rule = profile.split('\nAuth:\n', 1)[1].splitlines()[0].strip()
-    # These are the representative Ubuntu primary auth rules followed by
-    # pam-auth-update's fallback and positive accounting entries.
-    return (auth_prefix + 'auth ' + station_rule.replace('success=end', 'success=2').replace(
-                'pam_oh_no_parent_control.so', str(native.module)) + '\n'
-            f'auth [success=1 default=ignore] {ordinary_password}\n'
-            'auth requisite pam_deny.so\n'
-            'auth required pam_permit.so\n'
-            + account_prefix + f'account required {native.module} kiosk\n'
-            f'session required {native.module} kiosk\n')
+def plasma_station_stack(native, *, auth='pam_permit.so'):
+    # Supply the native PAM result independently of the product's hooks.
+    return (f'auth requisite {auth}\n'
+            f'account requisite {native.module} reset\n'
+            f'account requisite {native.runtime} unix\n'
+            f'account required {native.module} kiosk\n'
+            f'session requisite {native.module} kiosk\n'
+            f'session required {native.runtime} register\n')
 
 
-def test_sddm_station_passwordless_entry_registers_confined_wayland_identity(native):
-    with native.transaction(service='sddm', stack=sddm_station_stack(native)) as handle:
+@pytest.mark.parametrize('service', ['sddm', 'plasmalogin'])
+def test_plasma_station_passwordless_entry_registers_confined_wayland_identity(native, service):
+    with native.transaction(service=service, stack=plasma_station_stack(native)) as handle:
         for setting in (b'DESKTOP_SESSION=plasma', b'XDG_SESSION_DESKTOP=KDE', b'XDG_CURRENT_DESKTOP=KDE'):
             assert native.pam.pam_putenv(handle, setting) == 0
         assert native.pam.pam_authenticate(handle, 0) == 0
@@ -509,58 +593,84 @@ def test_sddm_station_passwordless_entry_registers_confined_wayland_identity(nat
         assert native.pam.pam_getenv(handle, b'DESKTOP_SESSION') == b'oh-no-parent-control'
         assert native.pam.pam_getenv(handle, b'XDG_SESSION_DESKTOP') == b'oh-no-parent-control'
         assert native.pam.pam_getenv(handle, b'XDG_CURRENT_DESKTOP') == b'GNOME-Kiosk:GNOME'
+        assert native.pam.pam_getenv(handle, b'ONPC_TEST_REGISTERED') == b'yes'
         with (native.directory / 'admission').open('rb') as lifecycle:
             with pytest.raises(BlockingIOError):
                 fcntl.flock(lifecycle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     assert [arguments for arguments, _env in native.calls()] == [
-        ['--kiosk-auth'], ['--kiosk-account'], ['--kiosk-session']]
+        ['--kiosk-account'], ['--kiosk-session']]
     assert all(env['ONPC_PAM_UID'] == '12345' for _arguments, env in native.calls())
+    assert 'DESKTOP_SESSION' not in native.calls()[0][1]
+    assert native.calls()[1][1]['DESKTOP_SESSION'] == 'plasma'
 
 
 @pytest.mark.parametrize('transport,session_class', [('x11', 'user'), (None, 'user'), ('wayland', 'greeter')])
-def test_sddm_station_cannot_open_another_transport_or_class(native, transport, session_class):
-    with native.transaction(service='sddm', stack=sddm_station_stack(native),
+def test_plasma_station_cannot_open_another_transport_or_class(native, transport, session_class):
+    with native.transaction(service='sddm', stack=plasma_station_stack(native),
                             transport=transport, session_class=session_class) as handle:
         assert native.pam.pam_authenticate(handle, 0) == native.pam.pam_acct_mgmt(handle, 0) == 0
         assert native.pam.pam_setcred(handle, 2) == 0
         assert native.pam.pam_open_session(handle, 0) != 0
-    assert [arguments for arguments, _env in native.calls()] == [['--kiosk-auth'], ['--kiosk-account']]
+        assert native.pam.pam_getenv(handle, b'ONPC_TEST_REGISTERED') is None
+    assert [arguments for arguments, _env in native.calls()] == [['--kiosk-account']]
 
 
-def test_sddm_station_rejects_missing_or_changed_handle_binding(native, monkeypatch):
-    stack = sddm_station_stack(native)
-    with native.transaction(service='sddm', stack=stack) as handle:
-        assert native.pam.pam_acct_mgmt(handle, 0) != 0
+def test_plasma_station_rejects_missing_or_changed_handle_binding(native, monkeypatch):
+    stack = plasma_station_stack(native)
+    # Changing PAM_SERVICE reloads the stack. Give both services the same
+    # real hooks and keep the module's cleanup callbacks loaded until pam_end.
+    with (native.transaction(service='plasmalogin', stack=stack) as other,
+          native.transaction(service='sddm', stack=stack) as handle):
+        assert native.pam.pam_authenticate(other, 0) == 0
         assert native.pam.pam_authenticate(handle, 0) == 0
         assert native.pam.pam_open_session(handle, 0) != 0
         assert native.pam.pam_acct_mgmt(handle, 0) == 0
         monkeypatch.setenv('TEST_STATION_CHANGED_UID', 'true')
         assert native.pam.pam_open_session(handle, 0) != 0
         monkeypatch.delenv('TEST_STATION_CHANGED_UID')
-        assert native.pam.pam_set_item(handle, 2, b'ordinary') == 0  # PAM_USER
+        assert native.pam.pam_acct_mgmt(handle, 0) == 0
+        assert native.pam.pam_set_item(handle, 1, b'plasmalogin') == 0  # PAM_SERVICE
+        assert native.pam.pam_open_session(handle, 0) == 14  # PAM_SESSION_ERR
+        assert native.pam.pam_getenv(handle, b'ONPC_TEST_REGISTERED') is None
+
+
+def test_native_station_respects_denials_and_revokes_proof_on_reset(native):
+    with native.transaction(service='sddm', stack=plasma_station_stack(native, auth='pam_deny.so')) as handle:
+        assert native.pam.pam_authenticate(handle, 0) != 0
+    stack = plasma_station_stack(native)
+    with native.transaction(service='sddm', stack=stack) as handle:
+        assert native.pam.pam_authenticate(handle, 0) == native.pam.pam_acct_mgmt(handle, 0) == 0
+        assert native.pam.pam_putenv(handle, b'ONPC_TEST_FAILURE=unix') == 0
         assert native.pam.pam_acct_mgmt(handle, 0) != 0
         assert native.pam.pam_open_session(handle, 0) != 0
-
-
-def test_sddm_station_bypass_respects_denials_and_never_uses_an_unlocked_password(native, monkeypatch):
-    for kind in ('auth', 'account'):
-        stack = sddm_station_stack(native, **{f'{kind}_prefix': f'{kind} required pam_deny.so\n'})
-        with native.transaction(service='sddm', stack=stack) as handle:
-            if kind == 'auth':
-                assert native.pam.pam_authenticate(handle, 0) != 0
-            else:
-                assert native.pam.pam_authenticate(handle, 0) == 0
-                assert native.pam.pam_acct_mgmt(handle, 0) != 0
-    stack = sddm_station_stack(native, ordinary_password='pam_permit.so')
-    monkeypatch.setenv('TEST_STATION_UNLOCKED', 'true')
-    with native.transaction(service='sddm', stack=stack) as handle:
-        assert native.pam.pam_authenticate(handle, 0) != 0
     with native.transaction(service='sddm', user='ordinary', stack=stack) as handle:
         assert native.pam.pam_authenticate(handle, 0) == native.pam.pam_acct_mgmt(handle, 0) == 0
-    with native.transaction(service='sddm', user='ordinary', stack=sddm_station_stack(native)) as handle:
-        assert native.pam.pam_authenticate(handle, 0) != 0
-    with native.transaction(service='gdm-password', stack=sddm_station_stack(native)) as handle:
-        assert native.pam.pam_authenticate(handle, 0) != 0
+
+
+def test_plasma_station_serializes_admission_with_its_existing_uid_marker(native):
+    stack = plasma_station_stack(native)
+    marker = native.directory / 'marker'
+    marker.unlink()
+    with native.transaction(service='sddm', stack=stack) as handle:
+        assert native.pam.pam_acct_mgmt(handle, 0) != 0
+    marker.write_text('12345\n')
+    marker.chmod(0o600)
+    with native.transaction(service='sddm', stack=stack) as first:
+        assert native.pam.pam_acct_mgmt(first, 0) == 0
+        with native.transaction(service='plasmalogin', stack=stack) as second:
+            assert native.pam.pam_acct_mgmt(second, 0) != 0
+    with native.transaction(service='plasmalogin', stack=stack) as second:
+        assert native.pam.pam_acct_mgmt(second, 0) == 0
+
+
+def test_station_session_cannot_recreate_a_missing_admission_lease(native):
+    with native.transaction(service='plasmalogin', stack=plasma_station_stack(native)) as handle:
+        assert native.pam.pam_acct_mgmt(handle, 0) == 0
+        lease = native.directory / 'admission'
+        lease.unlink()
+        assert native.pam.pam_open_session(handle, 0) != 0
+        assert native.pam.pam_getenv(handle, b'ONPC_TEST_REGISTERED') is None
+        assert not lease.exists()
 
 
 @pytest.mark.parametrize('status,expected', [(1, 6), (2, 4), (99, 4)])
@@ -585,6 +695,7 @@ def test_later_failed_account_check_revokes_handle_session_binding(native):
 @pytest.mark.parametrize('user,service,allowed', [
     ('kiosk-canary', 'systemd-user', True), ('kiosk-canary', 'su-l', False),
     ('kiosk-canary', 'gdm-autologin', True), ('kiosk-canary', 'adjacent-graphical', True),
+    ('kiosk-canary', 'sddm-autologin', False), ('kiosk-canary', 'plasmalogin-autologin', False),
     ('ordinary', 'su-l', True), ('ordinary', 'sshd', True),
     ('ordinary', 'polkit-1', True), ('root', 'sudo', True),
 ])
@@ -886,6 +997,7 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
     for name in (limits, sddm, greeter):
         (installed / name).write_bytes((PROFILES / name).read_bytes())
     update('--enable', limits, kiosk, sddm, greeter)
+    assert 'sddm-station' not in (pam / 'common-auth').read_text()
     native = ('@include common-account\n'
               'session required pam_loginuid.so\n@include common-session\n')
     (pam / 'sddm').write_text('auth requisite pam_nologin.so\n@include common-auth\n' +
@@ -909,6 +1021,14 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
     monkeypatch.setattr(desktop, 'read', lambda path: (path.stat(), path.read_bytes()))
     distro.verify('ubuntu', installed=True)
     desktop.verify_pam()
+    auth = pam / 'common-auth'
+    original = auth.read_text()
+    restricted = original.replace('nullok', '')
+    auth.write_text(restricted)
+    with pytest.raises(ValueError, match='native SDDM common-auth policy'):
+        desktop.verify_pam()
+    assert auth.read_text() == restricted
+    auth.write_text(original)
     for name, rule in (('common-auth', 'session optional pam_systemd.so'),
                        ('common-password', 'account required pam_access.so'),
                        ('common-auth', '@include vendor-stack'),

@@ -165,9 +165,9 @@ LOGIN_MANAGERS = (GDM, SDDM, PLASMA_LOGIN)
 AUTOMATIC_SIGN_IN_SERVICES = frozenset(manager.automatic_service for manager in LOGIN_MANAGERS)
 DISPLAY_MANAGER_UNIT = Path("/etc/systemd/system/display-manager.service")
 
-# Ungated in the shared Wayland override: GDM's desktops and the station.
-# Plasma managers start the gated copy of plasma; the gate admits it there.
-UNGATED_DESKTOPS = GDM.desktops | {KIOSK_DESKTOP}
+# Only GDM exempts its own desktops from the gate. Both Plasma managers
+# need the gate on every entry except the station's own fixed entry.
+GDM_UNGATED_DESKTOPS = GDM.desktops | {KIOSK_DESKTOP}
 
 
 def login_manager(service: str) -> LoginManager | None:

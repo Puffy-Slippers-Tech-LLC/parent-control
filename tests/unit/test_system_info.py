@@ -319,6 +319,7 @@ def test_account_counts_request_only_role_properties(monkeypatch):
         "private-child:x:1002:1002:Secret Name:/private:/bin/bash",
         "private-service:x:1003:1003:Secret Name:/private:/usr/sbin/nologin",
         "private-other:x:1004:1004:Secret Name:/private:/bin/bash",
+        "private-station:x:1005:1005:Secret Name:/private:/usr/libexec/oh-no-parent-control-nologin",
     ])
     monkeypatch.setattr(info, "_bounded_read", lambda _: passwd)
 

@@ -60,11 +60,12 @@ def test_every_desktop_outside_the_allowlist_starts_through_the_gate(dirs):
     assert sorted(p.name for p in (local / "wayland-sessions").iterdir()) == ["plasma.desktop"]
 
 
-def test_sddm_fallback_skips_kiosk_examples_after_plasma_moves_to_local(dirs):
+def test_manager_switches_wrap_gnome_and_only_sddm_hides_kiosk_examples(dirs):
     _, local, system = dirs
     desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.SDDM.unit)
     for identifier, text in KIOSK_EXAMPLES.items():
         session(system, identifier, text)
+    gnome = session(system, "gnome", "[Desktop Entry]\nName=GNOME\nExec=gnome-session\n")
     session(system, "plasma", "[Desktop Entry]\nName=Plasma\nExec=startplasma-wayland\n")
     session(system, "oh-no-parent-control", "[Desktop Entry]\nExec=kiosk-entry\n")
     session(system, "sway", "[Desktop Entry]\nExec=sway\n")
@@ -78,13 +79,23 @@ def test_sddm_fallback_skips_kiosk_examples_after_plasma_moves_to_local(dirs):
         assert entry.count("NoDisplay=") == 1 and "NoDisplay=true\n" in entry
     visible = sorted(path.stem for path in (local / sync.SESSIONS).glob("*.desktop")
                      if "NoDisplay=true" not in path.read_text())
-    assert visible == ["plasma", "sway"]
+    assert visible == ["gnome", "plasma", "sway"]
     assert not override(local, "oh-no-parent-control").exists()
 
     desktops.DISPLAY_MANAGER_UNIT.unlink()
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.PLASMA_LOGIN.unit)
     sync.sync([local, system])
+    assert f"Exec={GATE} gnome-session\n" in override(local, "gnome").read_text()
     assert "NoDisplay=false\n" in override(local, "gnome-kiosk-script-wayland").read_text()
     assert "NoDisplay=" not in override(local, "org.gnome.Kiosk.SearchApp.Session").read_text()
+    assert not override(local, "oh-no-parent-control").exists()
+
+    desktops.DISPLAY_MANAGER_UNIT.unlink()
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.GDM.unit)
+    sync.sync([local, system])
+    assert not override(local, "gnome").exists()
+    assert gnome.read_text() == "[Desktop Entry]\nName=GNOME\nExec=gnome-session\n"
+    assert f"Exec={GATE} startplasma-wayland\n" in override(local, "plasma").read_text()
 
 
 def test_marker_closes_the_main_group_before_actions(dirs):

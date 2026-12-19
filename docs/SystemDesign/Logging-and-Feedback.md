@@ -180,10 +180,11 @@ routing, repair, preparation and removal before the station starts. Stage succes
 does not prove usable entry; routing repair never converts that failed attempt
 into an allowed sign-in.
 
-The current login helper records station identity checks for authentication,
-account, session and service. Only the exact stage, outcome and reason
-combinations from the root helper are accepted. Successful checks are
-informational. A failed SDDM route check remains distinct from an account failure.
+The login helper records station account, session and service checks.
+Only reviewed combinations of stage, outcome and reason from the root helper
+are accepted. Successful checks are informational. For both Plasma managers
+the export distinguishes a failed launch check from an unsafe startup profile
+or account failure. Older SDDM authentication records remain readable.
 
 The [closed parser](../../broker/oh_no_parent_control/dependency_diagnostics.py)
 requires exact reviewed formats and producer provenance. It runs independently

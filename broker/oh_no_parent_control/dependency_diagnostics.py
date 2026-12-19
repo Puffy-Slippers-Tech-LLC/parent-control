@@ -511,11 +511,14 @@ def _admission_marker(item):
     if identifier == 'oh-no-parent-control-login-check':
         identity = re.fullmatch(
             r'onpc\.pam kiosk identity stage=(auth|account|session|service) '
-            r'outcome=(allowed|unavailable|denied) reason=(none|account|sddm-route|service)', message)
+            r'outcome=(allowed|unavailable|denied) reason=([a-z-]+)', message)
         if identity:
             stage, outcome, reason = identity.groups()
             if stage == 'service':
                 if (outcome, reason) != ('denied', 'service'):
+                    return None
+            elif reason in ('plasma-route', 'unsafe-profile'):
+                if stage == 'auth' or outcome != 'unavailable':
                     return None
             elif (outcome, reason) not in (('allowed', 'none'), ('unavailable', 'account'),
                                             ('unavailable', 'sddm-route')):

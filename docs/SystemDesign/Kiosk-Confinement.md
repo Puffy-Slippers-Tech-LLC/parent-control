@@ -51,6 +51,8 @@ time.
 
 [Provisioning](../../tools/provision.py) creates the non-administrative reserved
 account with `/usr/sbin/nologin`, a recorded numeric UID and owned home.
+Where Plasma Login Manager is configured, its [owned shell link](Plasma.md#shared-station-routing)
+keeps the account visible while still running the same noninteractive shell.
 Public AccountsService properties select the dedicated Wayland session and
 visible/saved classification. The station cannot change its own metadata through
 Polkit. Provisioning verifies initial routing; optional artwork cannot veto it.
@@ -66,9 +68,10 @@ and account. The qualified child-run `su-l` route is denied; unfamiliar service
 names use the existing account/session checks. GDM account/session checks
 validate the reserved identity without consulting saved routing or session type.
 Missing/unsafe state and persistent contention deny entry. Shared root-owned no-follow
-admission leases persist through PAM teardown, excluding exclusive lifecycle
-writers but not competing sign-ins. They require read access only because GDM and
-user-manager SELinux write authority can differ.
+admission leases persist through PAM teardown and exclude lifecycle writers.
+They require read access only because GDM and user-manager SELinux write
+authority can differ. The [Plasma station lock](#lease-and-lifecycle-boundary)
+also serializes competing sign-ins.
 
 [Distro PAM integration](../../packaging/distro_pam.py) uses Ubuntu
 `pam-auth-update` and Fedora's owned authselect transaction. It verifies finite
@@ -261,8 +264,9 @@ fabricate a grant or fall back to an unrestricted desktop.
 Native PAM and the sign-in helper validate the reserved NSS identity, not a
 catalogue of familiar services or saved desktop choices. The specific reached
 `su-l` route is denied; unfamiliar service names retain ordinary identity and
-ownership checks. The helper receives user, service and fixed PATH, with bounded
-execution and distinct failure mapping. Missing service and malformed PAM state
+ownership checks. The helper receives user, service and fixed PATH, plus
+the bound UID and session selection for [Plasma entry](#plasma-station-routing).
+Execution is bounded and failures retain distinct results. Missing service and malformed PAM state
 remain operational/API failures, not evidence of an attack.
 After a temporary helper/NSS failure, restore the authoritative dependency and
 retry entry; the failure never substitutes for a successful identity check.
@@ -279,6 +283,10 @@ Native admission opens shared leases read-only and no-follow, retains them throu
 `pam_end`, and rechecks inode, ownership, mode and removal barriers. Fedora GDM
 and user-manager SELinux contexts differ; shared descriptors need no write access.
 Active lifecycle writers exclude admission, and live admissions exclude writers.
+For station entry, the two Plasma managers also take an exclusive lock on
+the package's UID record until `pam_end`. This prevents two sign-ins from
+passing the live-session check before logind registers either one. A busy
+record refuses the second attempt immediately.
 Installation explicitly closes the verified package-owned kiosk session before
 acquiring those writer leases, following the bounded termination route in
 [Lifecycle](Lifecycle.md#startup-sign-in-and-update-lifecycle). Removal continues
@@ -346,40 +354,42 @@ disposition, not denial of a selected alternate executable or a universal fence.
 Do not manufacture reachability with authentication delay, privileged greeter
 selection or saved-routing mutation.
 
-#### SDDM station routing
+<a id="sddm-station-routing"></a>
 
-The [SDDM profile](../../data/pam-configs/oh-no-parent-control-sddm) supplies
-passwordless authentication only for the reserved account on `sddm`. The
-[native module](../../tools/pam_oh_no_parent_control.c) holds the admission
-lease and binds the locked account's UID to the PAM handle. The
-[identity helper](../../tools/oh-no-parent-control-login-check) checks package
-ownership, the SDDM launch attempt and the configured Wayland session command.
-Missing or conflicting routing refuses station entry. Restoring the managed
-setting permits a fresh attempt. Ordinary users continue through native
-authentication and account policy.
+#### Plasma station routing
 
-Before logind registers a new session, the station requires the same handle's
-successful account check and a Wayland user session. PAM sets the session
-desktop to `oh-no-parent-control` even when SDDM remembers Plasma. The
-[session command](../../tools/sddm_session.c) checks the actual UID and
-discards the greeter's command for the station. Only the fixed kiosk entry
-can run. For an ordinary account the distribution's Wayland script receives
-the selected command intact as one argument.
-The [Ubuntu DEB](Plasma.md#kubuntu-2604-lts) configures the X11 greeter
-and Wayland session command under quarantine. A boot-relative cutoff rejects
-helpers started before the command was published. The station and managed
-desktop stay on Wayland. Station entry remains available to show the restart
-notice and diagnostics when policy operations are unavailable pending a
-reboot. Installed qualification remains pending.
+The [shared route](Plasma.md#shared-station-routing) uses native
+passwordless authentication on both SDDM and Plasma Login Manager. A tile
+and a typed account name go through the same checks. The DEB configures
+SDDM's X11 greeter. The station runs on Wayland with either manager.
+Fedora packaging and installed qualification remain pending.
 
-#### Proposed routing for both Plasma login managers
+The [PAM module](../../tools/pam_oh_no_parent_control.c) recognizes both
+services even without installed hooks. At the account step, it holds the
+admission lease and binds the station UID and service to this handle.
+The [identity helper](../../tools/oh-no-parent-control-login-check) checks
+the package's UID record, the manager's installed hook and its root helper's
+actual launch request. Automatic sign-in, a retained return, a conflicting
+live station session or a command outside the station and gate paths
+cannot authorize entry. These checks use local account data and logind.
+The station can still show diagnostics and the restart notice when policy
+operations are unavailable.
 
-The [Plasma design](Plasma.md#shared-station-routing) proposes replacing
-SDDM's session command with the existing Wayland gate on both SDDM and
-Plasma Login Manager. PAM would verify the selected command before entry.
-The gate would discard that command for the reserved UID and start the
-fixed kiosk entry. This would leave GDM's saved selection, the station's
-own entry and the independent UID check in place.
+Before `pam_systemd`, the session check requires the same account decision
+and a Wayland user session. The [effective entry](Plasma.md#shared-greeter-checks)
+must match the full command on the root helper. The dedicated entry starts
+only the [kiosk entry](../../tools/kiosk_entry.c). Every other choice needs
+a trusted, marked override that starts the exact [gate](../../tools/session_gate.c).
+An old selection or an unwrapped local entry refuses this attempt. The
+administrator's file stays intact. The distribution's Wayland script runs
+first, so the station home and sourced profile must be safe from writes
+by other accounts. A fresh sign-in repeats these checks after repair.
+
+PAM sets the station desktop names before logind registration. The gate
+discards the selected arguments for the actual station UID and the kiosk
+entry checks the UID again before starting GNOME Kiosk. An ordinary user
+keeps the selected command and time checks. The [shared exit path](Plasma.md#current-sddm-station)
+returns to account selection with or without a retained desktop.
 
 ### Request-session actions
 

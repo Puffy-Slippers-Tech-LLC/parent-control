@@ -5,11 +5,13 @@ from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
+import pwd
 import re
 import stat
 import subprocess
 
 from distro_pam import LOCKER_SERVICES, PAM, VENDOR_PAM, run
+import lifecycle_migration as lifecycle
 from lifecycle_migration import GROUP, STATE_DIRECTORY, erase, read, write
 
 
@@ -27,6 +29,8 @@ PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
 EARLY_ENV = '00-oh-no-parent-control.sh'
 FINAL_ENV = 'zz-oh-no-parent-control.sh'
 TMPFILES = '/usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf'
+NATIVE_SHELL = '/usr/sbin/nologin'
+STATION_SHELL = '/usr/libexec/oh-no-parent-control-nologin'
 
 
 def receipt_for(path):
@@ -69,6 +73,80 @@ def owned(path, contents=None, *, mode=0o644, check=False, original=None):
 
 def final_env(manager):
     return PLASMA_ENV / f'zz-oh-no-parent-control-{manager}.sh'
+
+
+def station_shell(*, enabled, check=False):
+    """Publish the link before assigning it and retire it after restoring NSS."""
+    link = lifecycle.ROOT / STATION_SHELL.lstrip('/')
+    receipt = receipt_for(link)
+    saved = read(receipt, private=True, optional=True)
+    if not enabled and saved is None:
+        return
+    identity = lifecycle.uid()
+    claim = f'{identity}\n'.encode()
+    if saved is not None and saved[1] != claim:
+        raise ValueError('changed kiosk shell ownership')
+    try:
+        pwd.getpwnam(lifecycle.USER)
+    except KeyError:
+        lifecycle.account(identity, absent=True)
+        if enabled:
+            raise ValueError('kiosk account does not exist')
+        user = None
+    else:
+        user = lifecycle.account(identity, unique=True)
+        if user.pw_shell not in (NATIVE_SHELL, STATION_SHELL):
+            raise ValueError('changed kiosk login shell')
+
+    with lifecycle.directory(link.parent) as parent:
+        try:
+            installed = os.stat(link.name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            installed = None
+        if installed is not None and (
+                saved is None or not stat.S_ISLNK(installed.st_mode) or
+                installed.st_uid != lifecycle.OWNER or installed.st_gid != GROUP or
+                installed.st_nlink != 1 or os.readlink(link.name, dir_fd=parent) != NATIVE_SHELL):
+            raise ValueError('preserving an unowned or changed kiosk shell link')
+        if user is not None:
+            native = (lifecycle.ROOT / NATIVE_SHELL.lstrip('/')).stat()
+            if (not stat.S_ISREG(native.st_mode) or native.st_uid != lifecycle.OWNER or
+                    native.st_mode & 0o022 or not native.st_mode & 0o111):
+                raise ValueError('unsafe native kiosk login shell')
+        if enabled:
+            shells = read(lifecycle.ROOT / 'etc/shells', optional=True)
+            if shells and any(line.partition(b'#')[0].strip() == os.fsencode(STATION_SHELL)
+                              for line in shells[1].splitlines()):
+                raise ValueError('kiosk login shell is listed in /etc/shells')
+            if installed is not None and user.pw_shell == STATION_SHELL:
+                return
+            if check:
+                raise ValueError('kiosk login shell was not configured')
+        if check:
+            return
+        if user is not None:
+            lifecycle.quarantined(identity)
+
+        if enabled:
+            if installed is None:
+                if saved is None:
+                    write(receipt, claim)
+                os.symlink(NATIVE_SHELL, link.name, dir_fd=parent)
+            os.fsync(parent)
+
+        expected = STATION_SHELL if enabled else NATIVE_SHELL
+        if user is not None and user.pw_shell != expected:
+            lifecycle.run(['usermod', '--shell', expected, lifecycle.USER])
+            if lifecycle.account(identity, unique=True).pw_shell != expected:
+                raise ValueError('kiosk login shell change failed verification')
+        if not enabled:
+            if installed is not None:
+                current = os.stat(link.name, dir_fd=parent, follow_symlinks=False)
+                if (current.st_dev, current.st_ino) != (installed.st_dev, installed.st_ino):
+                    raise ValueError('replaced kiosk shell link')
+                os.unlink(link.name, dir_fd=parent)
+            os.fsync(parent)
+            erase(receipt)
 
 
 def usable_session():
@@ -175,12 +253,14 @@ def reload_bus():
 def verify(manager, native_sources, start_deferred):
     marker = final_env(manager)
     if not usable_session():
-        if os.path.lexists(marker):
+        if os.path.lexists(marker) or (manager == 'plasmalogin' and os.path.lexists(receipt_for(Path(STATION_SHELL)))):
             raise ValueError('Plasma integration is installed without a usable Plasma session')
         return
     verify_lockers(locker_files(native_sources), start_deferred)
     owned(PLASMA_ENV / EARLY_ENV, read(SHARE / 'plasma-env' / EARLY_ENV)[1], check=True)
     owned(marker, read(SHARE / 'plasma-env' / FINAL_ENV)[1], check=True)
+    if manager == 'plasmalogin':
+        station_shell(enabled=True, check=True)
 
 
 @contextmanager
@@ -190,7 +270,7 @@ def activation(manager, native_sources, start_socket, start_deferred):
     owned(marker, check=True)
     if not usable_session():
         files = verify_removal(manager, native_sources)
-        if files:
+        if files or manager == 'plasmalogin':
             remove(manager, files)
         run(['/usr/bin/systemd-tmpfiles', '--create', TMPFILES])
         yield
@@ -223,6 +303,9 @@ def activation(manager, native_sources, start_socket, start_deferred):
     verify_lockers(lockers, start_deferred)
     owned(early, early_contents, check=True)
     reload_bus()
+    if manager == 'plasmalogin':
+        with lifecycle.barriers():
+            station_shell(enabled=True)
     owned(marker, final_contents)
     owned(marker, final_contents, check=True)
 
@@ -262,6 +345,8 @@ def removal_files(manager, native_sources):
 
 
 def verify_removal(manager, native_sources):
+    if manager == 'plasmalogin':
+        station_shell(enabled=False, check=True)
     files = list(removal_files(manager, native_sources))
     for path, original in files:
         owned(path, check=True, original=original)
@@ -283,6 +368,9 @@ def remove_runtime():
 
 
 def remove(manager, files):
+    if manager == 'plasmalogin' and os.path.lexists(receipt_for(Path(STATION_SHELL))):
+        with lifecycle.barriers():
+            station_shell(enabled=False)
     owned_marker = final_env(manager)
     if any(path == owned_marker for path, _ in files):
         erase(owned_marker)  # Retain ownership until the rest of cleanup succeeds.

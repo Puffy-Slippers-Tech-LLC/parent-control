@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import os
+from os import fstat
 from pathlib import Path
 import re
 import stat
@@ -23,8 +24,7 @@ DISPLAY_PATH = "/org/freedesktop/DisplayManager"
 BROKER = "com.puffyslippers.OhNoParentControl1"
 BROKER_PATH = "/com/puffyslippers/OhNoParentControl1"
 STATION_ACCOUNT = "oh-no-parent-control"
-STATION_FENCE = Path('/run/oh-no-parent-control-plasma/sddm-session-ready')
-STATION_OWNER = 0
+WAYLAND_SESSION_DIRS = (Path("/usr/local/share/wayland-sessions"), Path("/usr/share/wayland-sessions"))
 REMOVED_MATCH = (f"type='signal',sender='{LOGIN}',path='{LOGIN_PATH}',"
                  f"interface='{LOGIN}.Manager',member='SessionRemoved'")
 OWNER_MATCH = (f"type='signal',sender='{BUS}',path='{BUS_PATH}',"
@@ -96,32 +96,54 @@ def helper_attempt(manager, username) -> tuple[bytes | None, int]:
     return command, started
 
 
-def sddm_requested_launch(username):
-    """Check the root PAM caller has an SDDM launch command for this user."""
-    process, _, started = _helper_origin(desktops.SDDM)
-    return launch_command(process, username) is not None and _after_station_fence(started)
-
-
-def _after_station_fence(started):
-    directory = os.open(STATION_FENCE.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    try:
-        parent = os.fstat(directory)
-        if parent.st_uid != STATION_OWNER or stat.S_IMODE(parent.st_mode) != 0o755:
-            return False
+def wayland_entry(manager, selection, directories=WAYLAND_SESSION_DIRS, *, owner=0):
+    """Read the first entry for the selection from the native Wayland search path."""
+    desktop = os.path.basename(selection).removesuffix(".desktop") if manager.entry_is_path else selection
+    if not desktop or desktop in (".", "..") or "/" in desktop:
+        return None
+    for directory in directories:
+        path = directory / f"{desktop}.desktop"
         try:
-            descriptor = os.open(STATION_FENCE.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
-                                 dir_fd=directory)
+            for parent in reversed((directory, *directory.parents)):
+                info = parent.lstat()
+                if info.st_uid != owner or info.st_mode & 0o022 or not stat.S_ISDIR(info.st_mode):
+                    raise ValueError("untrusted Wayland session directory")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
-            # The fence expires with the old helpers at reboot.
-            return True
-    finally:
-        os.close(directory)
-    with os.fdopen(descriptor, 'rb') as stream:
-        info = os.fstat(stream.fileno())
-        content = stream.read(32)
-        return (stat.S_ISREG(info.st_mode) and info.st_uid == STATION_OWNER and info.st_nlink == 1 and
-                stat.S_IMODE(info.st_mode) == 0o600 and re.fullmatch(rb'[1-9][0-9]{0,19}\n', content) is not None and
-                started > int(content))
+            continue  # The distribution entry may have no gated copy yet.
+        with os.fdopen(fd, "rb") as stream:
+            info = fstat(stream.fileno())
+            if info.st_uid != owner or info.st_mode & 0o022 or not stat.S_ISREG(info.st_mode):
+                raise ValueError("untrusted Wayland session entry")
+            # The first file shadows later entries with the same ID. Compare
+            # the supplied path verbatim, without normalizing links or "..".
+            if manager.entry_is_path and selection != str(path):
+                return None
+            contents = stream.read(65537)
+            if len(contents) > 65536 or b"\0" in contents:
+                raise ValueError("invalid Wayland session entry")
+            entry = GLib.KeyFile()
+            entry.load_from_data(contents.decode("utf-8"), len(contents), GLib.KeyFileFlags.NONE)
+            keys = entry.get_keys("Desktop Entry")
+            if isinstance(keys, tuple):
+                keys, _ = keys
+            if keys.count("Exec") != 1:
+                return None
+            return path, os.fsencode(entry.get_string("Desktop Entry", "Exec")), entry, keys
+    return None
+
+
+def station_session_exists(uid):
+    """Check logind directly, including sessions from other services."""
+    connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    sessions, = _call(connection, LOGIN, LOGIN_PATH, LOGIN + ".Manager", "ListSessions", None, "(a(susso))")
+    for _, session_uid, _, _, path in sessions:
+        if session_uid == uid:
+            properties, = _call(connection, LOGIN, path, PROPERTIES, "GetAll",
+                                GLib.Variant("(s)", (LOGIN + ".Session",)), "(a{sv})")
+            if properties["State"] != "closing" and properties["Class"] not in ("manager", "manager-early"):
+                return True
+    return False
 
 
 def observe_greeter(connection, service, username):

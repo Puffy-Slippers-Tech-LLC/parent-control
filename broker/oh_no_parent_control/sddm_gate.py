@@ -8,7 +8,7 @@ import syslog
 from collections.abc import Collection
 from pathlib import Path
 
-from .desktops import SDDM, default_login_manager
+from .desktops import LoginManager, SDDM
 
 GNOME_KIOSK_EXAMPLES = frozenset({"gnome-kiosk-script-wayland", "org.gnome.Kiosk.SearchApp.Session"})
 STATE = Path("/var/lib/sddm/state.conf")
@@ -16,10 +16,10 @@ MAX_STATE = 64 * 1024
 VENDOR_WAYLAND_SESSIONS = Path("/usr/share/wayland-sessions")
 
 
-def hidden_sessions(available: Collection[str]) -> frozenset[str]:
+def hidden_sessions(manager: LoginManager, available: Collection[str]) -> frozenset[str]:
     # When Plasma moves to a gated copy, the remembered absolute path stops
     # matching. The GNOME Kiosk examples sort ahead of Plasma in the fallback.
-    if not SDDM.desktops.isdisjoint(available) and default_login_manager().unit == SDDM.unit:
+    if manager.unit == SDDM.unit and not manager.desktops.isdisjoint(available):
         return GNOME_KIOSK_EXAMPLES
     return frozenset()
 

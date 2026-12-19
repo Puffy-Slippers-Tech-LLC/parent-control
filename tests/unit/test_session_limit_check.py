@@ -511,7 +511,7 @@ def wayland_entries(monkeypatch, tmp_path):
     def root_fstat(fd):
         return SimpleNamespace(st_uid=0, st_mode=os.fstat(fd).st_mode)
 
-    monkeypatch.setattr(session_limit_check, "fstat", root_fstat)
+    monkeypatch.setattr(greeter_return, "fstat", root_fstat)
     return overrides / "plasma.desktop", vendor / "plasma.desktop"
 
 

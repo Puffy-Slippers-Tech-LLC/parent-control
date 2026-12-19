@@ -92,8 +92,8 @@ behavior. SDDM uses `sddm.service`, greeter account `sddm` and
 `/usr/lib/<multiarch>/sddm/sddm-helper`. Plasma Login Manager uses
 `plasmalogin.service`, account `plasmalogin` and
 `/usr/libexec/plasmalogin-helper`. Each manager needs its own
-[final environment script](#shared-plasma-installation). The
-[SDDM session launcher](../../tools/sddm_session.c) still routes the station.
+[final environment script](#shared-plasma-installation) for both limited
+child entry and the [shared station route](#shared-station-routing).
 A Fedora upgrade retaining SDDM has
 neither an eligible Plasma pairing nor an SDDM station route. Preserve
 the owner's default manager.
@@ -561,8 +561,8 @@ If the password field's parent is no longer a row layout, the theme keeps
 its own controls. Click, Enter or Space submits an empty password through
 the theme's normal login action. Remembering or highlighting the station
 never starts a session. Ordinary accounts and manual username entry use
-the original controls. The station password stays locked and the existing
-PAM checks still apply.
+the original controls. The station uses native passwordless authentication
+and the same account and session checks for either form of entry.
 
 [SDDM's theme API](https://github.com/sddm/sddm/wiki/Theming) provides
 the user model and login request. The
@@ -574,7 +574,7 @@ exiting the station returns to the greeter.
 
 SDDM remembers one session choice for the whole greeter. A child can open the
 station with Plasma still selected, including on first use. The
-[Wayland session hook](../../tools/sddm_session.c) sends the reserved account
+[Wayland gate](../../tools/session_gate.c) sends the reserved account
 directly to the shared [kiosk entry](../../tools/kiosk_entry.c). Ordinary
 accounts keep their chosen command. The same GNOME Kiosk session starts the
 request form and Polkit agent, then returns to the greeter on exit.
@@ -611,10 +611,11 @@ also covers the proposed Fedora KDE pairing once station entry is available.
 
 ### Shared station routing
 
-**Proposed for both Plasma managers.** The existing Wayland gate routes
-the station by UID before starting the chosen desktop. This preserves the
-reserved account, GNOME Kiosk, graphical MATE Polkit agent, shared form
-and [GDM's native route](Kiosk-Confinement.md#graphical-session-selection).
+Both Plasma managers use the Wayland gate to route the station by UID
+before starting the chosen desktop. The DEB activates this route for SDDM.
+Fedora activation and installed qualification are pending. Both managers
+use the reserved account, GNOME Kiosk, graphical MATE Polkit agent and
+shared form. [GDM keeps its native route](Kiosk-Confinement.md#graphical-session-selection).
 
 Plasma Login Manager has [no configurable session command](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/common/mainconfig.kcfg)
 and [remembers the desktop per account](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/GreeterState.qml#L164-L224).
@@ -622,53 +623,45 @@ With no history it can retain the choice on screen. A station must work
 on first use with Plasma selected. Do not edit private greeter state,
 replace the vendor Wayland script or install a custom Fedora greeter.
 
-1. **Make the account visible.** Plasma Login Manager [filters by UID
+1. **Account visibility.** Plasma Login Manager [filters by UID
    and literal shell suffix](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/settings/models/usermodel.cpp#L100-L120).
-   Where its integration is configured, give the package-owned account
+   Where its integration is configured, the package-owned account uses
    `/usr/libexec/oh-no-parent-control-nologin`, a root-owned link to
-   `/usr/sbin/nologin`. Keep it out of `/etc/shells` and treat it as
-   noninteractive in account enumeration and diagnostics. Retain the
-   native shell elsewhere. Preserve [AccountsService provisioning](../../tools/provision.py)
-   for GDM. Restore the native path under quarantine before retiring the link.
-2. **Use native passwordless authentication.** Use the existing GDM
-   deleted-password rule for the reserved UID under the same
+   `/usr/sbin/nologin`. The link stays out of `/etc/shells` and counts as
+   noninteractive in account enumeration and diagnostics. Other installations
+   use the native path. [AccountsService provisioning](../../tools/provision.py)
+   preserves GDM's selection. [Removal](Package-Removal.md#pam-and-kiosk-ownership)
+   restores the native path under quarantine before retiring the link.
+2. **Native passwordless authentication.** Both packages delete the
+   reserved account's password under the same
    [quarantine and lease](Kiosk-Confinement.md#admission-and-account-integrity).
-   Confirm stock PAM permits it without weakening administrator policy.
-   Retain SDDM's station tile and X11 greeter. On Fedora verify that Enter
+   Native PAM policy still decides whether to accept an empty password.
+   SDDM retains its station tile and X11 greeter. On Fedora verify that Enter
    with an empty password opens the station without a wallet prompt.
-3. **Route Wayland choices.** Keep the dedicated [entry](../../data/wayland-sessions/oh-no-parent-control.desktop)
-   intact. With a Plasma manager selected, [gate sync](../../tools/session_gate_sync.py)
+3. **Wayland choices.** The dedicated [entry](../../data/wayland-sessions/oh-no-parent-control.desktop)
+   stays intact. With a Plasma manager selected, [gate sync](../../tools/session_gate_sync.py)
    also wraps GNOME choices so every other stock Wayland entry starts
-   the gate. Reconcile only owned copies at configuration and boot. Restore
+   the gate. It reconciles owned copies at configuration and boot and restores
    GDM's GNOME exemptions when switching back. Plasma stays gated under
-   GDM. Hide the two kiosk examples only for SDDM.
+   GDM. Only SDDM hides the two kiosk examples.
    [Fedora sorts Plasma first](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/settings/models/sessionmodel.cpp#L157-L165).
-4. **Authorize the actual launch.** The [identity check](../../tools/oh-no-parent-control-login-check)
-   must recognize both services even when hooks are missing. At the account step,
-   verify the lease, package UID, installed route and root helper's request
-   for the gate or the kiosk entry. Reject automatic entry, retained
-   returns and conflicting live station sessions. At session open,
-   require the same handle, service and UID, Wayland and a matching
-   effective entry and command. Accept only the fixed kiosk entry or a
-   trusted, marked copy that starts the exact gate executable.
-   Refuse stale or unwrapped alternate choices,
-   preserving local files. Set the kiosk desktop names before `pam_systemd`.
-   Station diagnostics must remain usable without a running policy broker.
-5. **Start only the station.** In the [gate](../../tools/session_gate.c)
-   dispatch the actual station UID before the ordinary time check.
-   Discard all selected arguments and exec the fixed [kiosk entry](../../tools/kiosk_entry.c),
-   which checks the UID again. Uncertain identity must never fall through
-   to an ordinary desktop. An identified ordinary user keeps the selected
-   command and existing checks. Choosing the kiosk as that user exits to
-   the greeter.
+4. **Launch authorization.** The [station checks](Kiosk-Confinement.md#plasma-station-routing)
+   bind the root helper's actual request to the account, PAM handle and
+   effective Wayland selection. Stale or unwrapped commands fail before
+   `pam_systemd`. The station can open diagnostics without the policy broker.
+5. **Execution.** The [gate](../../tools/session_gate.c) dispatches the
+   station UID before the ordinary time check. It discards all selected
+   arguments and runs the fixed [kiosk entry](../../tools/kiosk_entry.c),
+   which checks the UID again. An uncertain identity cannot start a desktop.
+   An ordinary user keeps the selected command and existing checks.
+   Choosing the kiosk as that user exits to the greeter.
 
-This route replaces SDDM's custom session command. The distribution's
-Wayland script runs before the gate on both
+The distribution's Wayland script runs before the gate on both
 [SDDM](https://github.com/sddm/sddm/blob/4fe234b/data/scripts/wayland-session)
 and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/UserSession.cpp#L40-L64).
-Check that sourced profiles cannot introduce a child-controlled command
-in the station. Verify rejection of stale helpers across configuration
-and preserve the [existing SSH, TTY, user-manager and Polkit boundaries](Kiosk-Confinement.md#service-and-routing-boundary).
+The [identity check](../../tools/oh-no-parent-control-login-check) rejects
+child-writable startup profiles. The [SSH, TTY, user-manager and Polkit boundaries](Kiosk-Confinement.md#service-and-routing-boundary)
+remain in force.
 
 Plasma Login Manager [loads its account list at startup](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/settings/models/usermodel.cpp#L12-L18).
 A running greeter can miss a new station or still display a removed one.
@@ -678,9 +671,9 @@ during packaging to refresh the list. Apply the same admission checks to
 a typed name and a tile. A stale tile grants no access.
 
 For [station display layout](../../broker/oh_no_parent_control/core.py),
-derive the desktop from the station's single live pairing. Both Plasma
+the broker uses the station's single live pairing. Both Plasma
 managers read the selected child's KWin layout, even when signed out.
-Keep the existing fallback for missing or ambiguous information.
+Missing or ambiguous information leaves the current display unchanged.
 
 ### Child panel and request form
 
@@ -818,9 +811,6 @@ SDDM settings, theme and `pam-auth-update` profiles belong only in the DEB.
 
 ### Kubuntu 26.04 LTS
 
-The DEB still uses the locked password and SDDM launcher pending the
-proposed [station route](#shared-station-routing).
-
 Kubuntu already maps to the Ubuntu 26.04 DEB build. One DEB serves both
 desktops. Kubuntu has its own `official_support` flag in the
 [environment registry](../../config/environment.json). It stays off until the
@@ -882,20 +872,15 @@ in the running session.
 #### SDDM configuration
 
 The [Ubuntu integration](../../packaging/ubuntu_plasma.py) installs the
-[Wayland configuration](../../data/sddm.conf.d/90-oh-no-parent-control.conf)
+[greeter configuration](../../data/sddm.conf.d/90-oh-no-parent-control.conf)
 under `/etc/sddm.conf.d` and the [PAM profile](../../data/pam-configs/oh-no-parent-control-sddm)
 through `pam-auth-update`. Verify the effective station account check before
 any early local-user success and the session check before `pam_systemd`.
-Keep the package-owned account quarantined while changing routes. Each
-[SDDM helper loads its configuration at startup](https://github.com/sddm/sddm/blob/4fe234b/src/common/ConfigReader.h#L40-L45).
-Before enabling passwordless entry, ensure helpers started with the old
-command can no longer admit the station. Lock the station password for
-SDDM, including on upgrade from a deleted password. Check that
-the [Ubuntu session script](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#SessionCommand=~2)
-is available for ordinary accounts. Publish the executable
-`/usr/libexec/oh-no-parent-control-sddm-session` only once the manager's
-hooks are ready. Preserve the active login manager and administrator settings
-through upgrade and removal.
+The installer keeps the package-owned account quarantined while changing
+routes. It checks the [Ubuntu session script](https://manpages.ubuntu.com/manpages/resolute/man5/sddm.conf.5.html#SessionCommand=~2)
+and leaves SDDM's Wayland command in place. The [shared station route](#shared-station-routing)
+checks the selected command again on each sign-in. Upgrade and removal
+preserve the active login manager and administrator settings.
 
 The same managed drop-in selects the station tile for an available,
 unambiguous Breeze variant. Earlier local settings take precedence over

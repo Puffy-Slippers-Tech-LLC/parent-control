@@ -221,7 +221,8 @@ def local_account_roles(connection, *, excluded_uid=None, deadline=None, limit=N
                 continue
             if (not fields[2].isdigit() or not 1000 <= int(fields[2]) <= 2**32 - 1 or
                     fields[0] == "oh-no-parent-control" or
-                    fields[6] in ("", "/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false")):
+                    fields[6] in ("", "/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false",
+                                  "/usr/libexec/oh-no-parent-control-nologin")):
                 continue
             uid = int(fields[2])
             if uid == excluded_uid or uid in seen:

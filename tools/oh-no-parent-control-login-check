@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Check kiosk identity and SDDM's fixed Wayland route."""
+"""Check kiosk identity and the Plasma sign-in route."""
 import os
 from pathlib import Path
 import pwd
@@ -13,8 +13,17 @@ OWNERSHIP_ROOT = Path('/')
 SDDM_CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 SDDM_MAIN_CONFIG = Path('/etc/sddm.conf')
 SDDM_VENDOR_CONFIG = Path('/usr/lib/sddm/sddm.conf.d')
-SDDM_SESSION_COMMAND = Path('/usr/libexec/oh-no-parent-control-sddm-session')
+SDDM_SESSION_COMMAND = Path('/etc/sddm/wayland-session')
 KIOSK_ENTRY = Path('/usr/libexec/oh-no-parent-control-kiosk-entry')
+GATE = Path('/usr/libexec/oh-no-parent-control-session-gate')
+KIOSK_HOME = Path('/home/oh-no-parent-control')
+NOLOGIN = Path('/usr/sbin/nologin')
+NOLOGIN_ALIAS = Path('/usr/libexec/oh-no-parent-control-nologin')
+SYSTEM_PROFILE = Path('/etc/profile')
+GATE_MARKER = 'X-Oh-No-Parent-Control-Gate'
+# Identify these services independently of whether their product hooks exist.
+PLASMA_SERVICES = ('sddm', 'plasmalogin')
+PLASMA_AUTOMATIC = ('sddm-autologin', 'plasmalogin-autologin')
 MAX_SDDM_CONFIG = 256 * 1024
 # QChar::isSpace follows Unicode White_Space. Python also strips U+001C–U+001F.
 _QT_WHITESPACE = (' \t\n\v\f\r\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004'
@@ -97,17 +106,8 @@ def earlier_snippet(path):
     return path.parent == SDDM_CONFIG.parent and path.name.casefold() < SDDM_CONFIG.name.casefold()
 
 
-def station_theme(local):
+def station_theme(local, vendor):
     """Only extend a known theme when the installed drop-in can select it."""
-    vendor = {}
-    try:
-        if SDDM_VENDOR_CONFIG.is_dir():
-            for path in SDDM_VENDOR_CONFIG.iterdir():
-                if not path.name.startswith('.') and not path.is_dir():
-                    vendor[path] = sddm_settings(path)
-    except (OSError, ValueError):
-        # Optional artwork must never block PAM setup.
-        return None
     if any('ThemeDir' in settings for settings in (*local.values(), *vendor.values())):
         return None
     if any('Current' in settings and not earlier_snippet(path) for path, settings in local.items()):
@@ -122,18 +122,31 @@ def station_theme(local):
 
 
 def verify_sddm_configuration(*, greeter=False, installed=True):
-    """Require the managed setting to win independently of snippet order."""
+    """Keep the stock launch script and verify the installer-owned X11 choice."""
     for directory in (SDDM_CONFIG.parent, SDDM_MAIN_CONFIG.parent):
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or not trusted_writers(info):
             raise ValueError('unsafe SDDM configuration directory')
-    expected = {'SessionCommand': str(SDDM_SESSION_COMMAND)}
-    if greeter:
-        expected['DisplayServer'] = 'x11'
+    vendor = {}
+    if SDDM_VENDOR_CONFIG.is_dir():
+        info = SDDM_VENDOR_CONFIG.lstat()
+        if not stat.S_ISDIR(info.st_mode) or not trusted_writers(info):
+            raise ValueError('unsafe SDDM configuration directory')
+        for path in SDDM_VENDOR_CONFIG.iterdir():
+            if not path.name.startswith('.') and not path.is_dir():
+                vendor[path] = sddm_settings(path)
+
+    def check_command(settings):
+        if settings.get('SessionCommand', str(SDDM_SESSION_COMMAND)) != str(SDDM_SESSION_COMMAND):
+            raise ValueError('conflicting SDDM session binding')
+
+    for settings in vendor.values():
+        check_command(settings)
     if installed:
         settings = sddm_settings(SDDM_CONFIG)
-        if any(settings.get(key) != value for key, value in expected.items()):
-            raise ValueError('missing SDDM session binding')
+        check_command(settings)
+        if settings.get('DisplayServer') != 'x11':
+            raise ValueError('missing SDDM X11 greeter setting')
     # SDDM reads every visible local file, with the main file last. These
     # settings outrank distro snippets. QDir's locale can change file order.
     paths = (path for path in SDDM_CONFIG.parent.iterdir()
@@ -142,18 +155,12 @@ def verify_sddm_configuration(*, greeter=False, installed=True):
 
     def conflicts(path):
         settings = sddm_settings(path)
+        check_command(settings)
         if greeter:
             local[path] = settings
-        for key, value in settings.items():
-            if key not in expected or expected[key] == value:
-                continue
-            # Kubuntu ships an earlier Wayland greeter setting. Its own
-            # snippet survives while our later setting selects X11. A later
-            # local override and the main config still have precedence.
-            if key == 'DisplayServer' and earlier_snippet(path):
-                continue
-            return True
-        return False
+        # Kubuntu's earlier Wayland greeter setting survives while our
+        # later snippet selects X11. Later choices still take precedence.
+        return settings.get('DisplayServer', 'x11') != 'x11' and not earlier_snippet(path)
 
     if any(conflicts(path) for path in paths):
         raise ValueError('conflicting SDDM session binding')
@@ -162,27 +169,102 @@ def verify_sddm_configuration(*, greeter=False, installed=True):
             raise ValueError('conflicting SDDM session binding')
     except FileNotFoundError:
         pass
-    for path in (SDDM_SESSION_COMMAND, KIOSK_ENTRY) if installed else ():
-        info = path.stat()
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != _OWNER_UID or
-                info.st_mode & 0o022 or info.st_mode & 0o111 != 0o111):
-            raise ValueError('missing SDDM session launcher')
     if greeter:
-        name = station_theme(local)
+        name = station_theme(local, vendor)
         if name in ('breeze', 'kubuntu', 'kubuntu-light', 'ubuntu-theme'):
             return name
 
 
-def sddm_requests_launch():
-    # Reuse the root helper identity and argv checks from the child admission
-    # path. The station can open its reboot notice while the broker is limited
-    # to diagnostics.
+def verify_executable(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != _OWNER_UID or
+            info.st_mode & 0o022 or info.st_mode & 0o111 != 0o111):
+        raise ValueError('untrusted session executable')
+
+
+def verify_station_profile(account):
+    """Both stock scripts source /etc/profile and $HOME/.profile for nologin."""
+    if account.pw_dir != str(KIOSK_HOME) or account.pw_shell not in (str(NOLOGIN), str(NOLOGIN_ALIAS)):
+        raise ValueError('unexpected station profile route')
+    if account.pw_shell == str(NOLOGIN_ALIAS):
+        info = NOLOGIN_ALIAS.lstat()
+        if (not stat.S_ISLNK(info.st_mode) or info.st_uid != _OWNER_UID or
+                os.readlink(NOLOGIN_ALIAS) != str(NOLOGIN)):
+            raise ValueError('untrusted station shell link')
+    for parent in reversed(KIOSK_HOME.parents):
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or not trusted_writers(info):
+            raise ValueError('untrusted station home parent')
+    info = KIOSK_HOME.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != account.pw_uid or info.st_mode & 0o022:
+        raise ValueError('untrusted station home')
+    for profile in (SYSTEM_PROFILE, KIOSK_HOME / '.profile'):
+        try:
+            info = profile.lstat()
+        except FileNotFoundError:
+            continue
+        owners = (_OWNER_UID,) if profile == SYSTEM_PROFILE else (_OWNER_UID, account.pw_uid)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid not in owners or
+                info.st_mode & 0o022 or info.st_nlink != 1):
+            raise ValueError('untrusted station profile')
+
+
+def verify_plasma_route(service, stage, account):
+    # The station can show diagnostics while the policy broker is unavailable.
     sys.path.append('/usr/lib/oh-no-parent-control/broker')
-    from oh_no_parent_control.greeter_return import sddm_requested_launch
-    return sddm_requested_launch(KIOSK_USER)
+    from gi.repository import GLib
+    from oh_no_parent_control import desktops, greeter_return
+
+    try:
+        manager = desktops.SDDM if service == 'sddm' else desktops.PLASMA_LOGIN
+        hook = manager.hooks.lstat()
+        if not stat.S_ISREG(hook.st_mode) or hook.st_uid != _OWNER_UID or hook.st_mode & 0o022:
+            raise ValueError('station login integration is not active')
+        if service == 'sddm':
+            verify_sddm_configuration()
+            verify_executable(SDDM_SESSION_COMMAND)
+        verify_executable(KIOSK_ENTRY)
+        command, _ = greeter_return.helper_attempt(manager, KIOSK_USER)
+        if command is None or any(byte < 32 or byte == 127 for byte in command):
+            raise ValueError('missing verified launch command')
+        direct = command == os.fsencode(KIOSK_ENTRY)
+        if not direct:
+            prefix, _, arguments = command.partition(b' ')
+            if prefix != os.fsencode(GATE) or not arguments.strip(b' '):
+                raise ValueError('missing gate command')
+            verify_executable(GATE)
+
+        if stage == 'session':
+            selection = os.environ.get('DESKTOP_SESSION', '')
+            if os.environ.get('XDG_SESSION_TYPE') != desktops.SESSION_TYPE:
+                raise ValueError('unverified session type')
+            directories = greeter_return.WAYLAND_SESSION_DIRS
+            effective = greeter_return.wayland_entry(manager, selection, directories, owner=_OWNER_UID)
+            if effective is None or effective[1] != command:
+                raise ValueError('launch command differs from selected entry')
+            path, _, entry, keys = effective
+            if direct:
+                if path != directories[-1] / f'{desktops.KIOSK_DESKTOP}.desktop':
+                    raise ValueError('not the dedicated station entry')
+            elif (path.parent != directories[0] or path.stem == desktops.KIOSK_DESKTOP or
+                  keys.count(GATE_MARKER) != 1 or
+                  not entry.get_boolean('Desktop Entry', GATE_MARKER)):
+                raise ValueError('not a managed gate entry')
+
+        if greeter_return.station_session_exists(account.pw_uid):
+            raise ValueError('competing station session')
+    except (GLib.Error, OSError, RuntimeError, ValueError):
+        record(stage, 'unavailable', reason='plasma-route')
+        return 2
+    try:
+        verify_station_profile(account)
+    except (OSError, RuntimeError, ValueError):
+        record(stage, 'unavailable', reason='unsafe-profile')
+        return 2
+    return 0
 
 
-def verify_identity(stage, expected_uid=None):
+def verify_identity(stage, service):
     """Saved session defaults cannot attest to GDM's selected executable.
 
     Keep account identity authority without a routing-service admission vote.
@@ -190,22 +272,22 @@ def verify_identity(stage, expected_uid=None):
     """
     try:
         account = pwd.getpwnam(KIOSK_USER)
-        if account.pw_uid == 0:
+        if account.pw_name != KIOSK_USER or account.pw_uid == 0:
             raise ValueError('invalid station identity')
-        if expected_uid is not None and expected_uid != str(account.pw_uid):
+        if service in PLASMA_SERVICES and os.environ.get('ONPC_PAM_UID') != str(account.pw_uid):
             raise ValueError('changed station identity')
         verify_ownership(account.pw_uid)
     except (KeyError, OSError, ValueError):
         record(stage, 'unavailable', reason='account')
         return 2
-    if expected_uid is not None:
+    if service in PLASMA_SERVICES:
         try:
-            if not sddm_requests_launch():
-                raise ValueError('missing SDDM launch')
-            verify_sddm_configuration()
-        except (ImportError, OSError, ValueError):
-            record(stage, 'unavailable', reason='sddm-route')
+            result = verify_plasma_route(service, stage, account)
+        except ImportError:
+            record(stage, 'unavailable', reason='plasma-route')
             return 2
+        if result:
+            return result
     record(stage, 'allowed')
     return 0
 
@@ -221,7 +303,7 @@ def main(arguments=None):
             print(f'oh-no-parent-control: {error}', file=sys.stderr)
             return 2
         return 0
-    if arguments not in ([], ['--kiosk-auth'], ['--kiosk-account'], ['--kiosk-session']):
+    if arguments not in ([], ['--kiosk-account'], ['--kiosk-session']):
         return 2
     if os.environ.get('PAM_USER', '') != KIOSK_USER:
         return 0 if not arguments else 1
@@ -230,7 +312,7 @@ def main(arguments=None):
         return 2
     if service == 'systemd-user':
         return 0 if not arguments else 1
-    if service == 'su-l':
+    if service == 'su-l' or service in PLASMA_AUTOMATIC:
         record('service', 'denied', reason='service')
         return 1
     if not arguments:
@@ -238,9 +320,7 @@ def main(arguments=None):
     if os.geteuid() != 0:
         return 2
     stage = arguments[0].removeprefix('--kiosk-')
-    if service == 'sddm':
-        return verify_identity(stage, os.environ.get('ONPC_PAM_UID', ''))
-    return 1 if stage == 'auth' else verify_identity(stage)
+    return verify_identity(stage, service)
 
 
 if __name__ == '__main__':

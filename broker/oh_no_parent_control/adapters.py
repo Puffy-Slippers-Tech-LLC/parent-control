@@ -41,7 +41,8 @@ ACCOUNTS_USER_INTERFACE = ACCOUNTS_INTERFACE + ".User"
 # The display manager's saved desktop choice. Each has a Set<name> method.
 SAVED_SESSION_PROPERTIES = ("Session", "XSession", "SessionType")
 NONINTERACTIVE_SHELLS = frozenset({"", "/bin/false", "/usr/bin/false",
-                                  "/sbin/nologin", "/usr/sbin/nologin"})
+                                  "/sbin/nologin", "/usr/sbin/nologin",
+                                  "/usr/libexec/oh-no-parent-control-nologin"})
 # systemd reserves this inclusive range for transient display-manager identities:
 # https://systemd.io/UIDS-GIDS/#special-systemd-uid-ranges
 # They are not persistent accounts eligible for child or approver discovery.

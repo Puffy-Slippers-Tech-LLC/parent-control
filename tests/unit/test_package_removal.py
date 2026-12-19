@@ -60,7 +60,8 @@ def test_unpack_verifies_broker_exit_even_when_stop_job_is_canceled(machine, sto
     root = machine.root / 'var/lib/oh-no-parent-control'
     assert (root / 'migration-in-progress').exists()
     assert (root / 'package-activation-pending').exists() == stopped
-    assert 'show --property=ActiveState --value oh-no-parent-control-broker.service' in machine.commands
+    stop = machine.commands.index(machine.service_command + ' stop oh-no-parent-control-broker.service')
+    assert 'show --property=ActiveState --value oh-no-parent-control-broker.service' in machine.commands[stop:]
 
 
 def test_upgrade_captures_product_origin_once_before_unpack(machine):
@@ -83,6 +84,8 @@ def test_fresh_install_has_no_upgrade_origin(machine):
     result = machine.run('preinst', 'install')
     assert result.returncode == 0, result.stderr
     assert not (machine.root / 'var/lib/oh-no-parent-control/previous-product.json').exists()
+    # The unit does not exist yet; stopping it would print a systemd error.
+    assert 'stop oh-no-parent-control-broker.service' not in machine.commands
 
 
 def test_failed_origin_capture_can_retry_without_preserving_partial_json(machine):

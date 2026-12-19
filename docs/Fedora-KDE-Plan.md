@@ -69,7 +69,7 @@ After 018, use the tested RPMs for a final pass.
   before resuming it. Core backend changes require [independent
   review](../AGENTS.md#product-boundaries).
   After the last build-affecting edit in each task, run
-  `tools/build_package.py` in its default queue for the affected targets.
+  `tools/build_package.py` for the affected targets.
   Keep the [design owners](System-Design.md) current as each change lands.
 - Use the [VM mandate](Mandates/VM-Mandate.MD) and
   [installed runner](../tests/integration/README.md). Keep SELinux enforcing.

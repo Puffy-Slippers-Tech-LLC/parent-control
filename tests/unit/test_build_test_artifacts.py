@@ -305,7 +305,7 @@ def test_rpm_build_uses_frozen_source_and_records_exact_artifact(tmp_path, monke
     monkeypatch.setattr(artifacts.package_inputs, 'digest', lambda *_: 'digest')
     monkeypatch.setattr(artifacts, '_metadata', lambda *_: metadata)
     calls = []
-    def rpm(source, output, *, container_image, **_lifetime):
+    def rpm(source, output, *, container_image, **_options):
         assert source != ROOT and (source / 'README.md').read_bytes() == (ROOT / 'README.md').read_bytes()
         assert container_image == image_id
         calls.append(source)

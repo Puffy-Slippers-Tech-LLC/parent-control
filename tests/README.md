@@ -432,14 +432,13 @@ Use `--reload` for an earlier source refresh.
 
 Expensive disk stages additionally share the host-wide
 [FIFO disk queue](../docs/Mandates/VM-Mandate.MD#host-disk-queue).
-Package builds, guest product transactions, snapshot creation/restoration and
-VM disaster-recovery copies share each host's configured `disk_concurrency`
+Guest product transactions, snapshot creation/restoration, publishing package
+validation and VM disaster-recovery copies share each host's configured `disk_concurrency`
 across users and checkouts (default 1).
 This limit applies separately to each physical host; different hosts do not
 throttle each other. Admission lives on the host performing the disk operation.
 Other work retains its existing parallel scheduling and resource admission.
-The portable COPR RPM backend remains independent of local development helpers;
-its host-facing Make, artifact and publishing callers own disk admission.
+The portable COPR RPM backend remains independent of local development helpers.
 
 `host-builds` remains a compatibility alias for `host`. Its `--serial-builds`
 option runs publishing/builds after the host join for scheduling comparisons.

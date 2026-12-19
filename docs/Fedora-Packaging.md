@@ -75,8 +75,7 @@ builder and publishing support before configuring it.
 Ubuntu 26.04, Ubuntu 26.10, Fedora 44 and Fedora 45, all x86_64. Workers share one frozen source
 generation and use separate working copies and output directories. Native builds
 require the exact distro, release and architecture; other targets use prepared
-containers (or the matching Fedora Mock chroot). Automated builds use
-`tools/build_package.py` with queued disk admission.
+containers (or the matching Fedora Mock chroot).
 `PACKAGE_FORMAT=deb|rpm|both` overrides the default for both
 `make build` and `make updateversion`; `rpm` builds both Fedora targets. Outputs
 live under `output/FORMAT/BUILD_TARGET/ARCHITECTURE/`, for example

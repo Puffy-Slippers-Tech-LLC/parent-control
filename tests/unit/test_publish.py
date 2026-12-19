@@ -77,7 +77,7 @@ def test_publish_prepares_an_unprepared_product_before_external_work(repository,
     monkeypatch.setattr(publish, 'prepare', lambda *args: pytest.fail('external work started'))
     with pytest.raises(ValueError, match='stop before external work'):
         publish.publish(repository)
-    assert len(builds) == 1 and len(builds[0]) == 1  # Default queued build, both formats.
+    assert len(builds) == 1 and len(builds[0]) == 1  # Default build, both formats.
     assert git(repository, 'status', '--porcelain') == ''
     assert json.loads(git(repository, 'show', 'HEAD:data/app.json'))['version'] == '1.1'
     before = (repository / 'debian/changelog').read_bytes()

@@ -400,7 +400,7 @@ def commit_release_inputs(root, state=None):
 
 
 def update_version(root):
-    """Run updateversion's preparation and build with automated disk admission."""
+    """Run updateversion's preparation and build."""
     require_idle_git(root, 'release checkout')
     if (root / HISTORY).is_symlink():
         raise ValueError('VersionHistory.md must be a regular file')

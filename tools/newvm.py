@@ -820,19 +820,20 @@ def dispatch():
             raise ValueError('newvm: selected VM belongs to another host')
         install_and_prepare(ROOT, vm, identity(sys.argv[3]))
         return 0
-    from vm_selection import SELECTOR_HELP, host_selector
+    from vm_selection import SELECTOR_HELP
 
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--vm', metavar='SELECTOR',
                         help='Recreate registered VMs as a batch, each with its registered profile and '
-                             'host (no --vmconfig or --vmhost): ' + SELECTOR_HELP.replace(' (default)', ''))
+                             'host (no --vmconfig): ' + SELECTOR_HELP.replace(' (default)', ''))
     target.add_argument('--id', metavar='IDS', type=vm_ids,
                         help='Positive decimal VM ID used to resolve the VM name from its profile; '
                              'a range such as 401-409 or a list such as 401,402,403 creates a batch '
                              'that runs concurrently and shows one live line per VM')
     parser.add_argument(vm_config.VMHOST_OPTION, metavar='HOST',
-                        help='Override the host inherited from the VM profile')
+                        help='With --id, the one host to create the VMs on, overriding the VM profile. '
+                             'With --vm, ' + vm_config.host_help())
     parser.add_argument('--vmconfig', metavar='PROFILE',
                         help='VM profile in config/environment.json that determines the VM family; '
                              'required with --id')
@@ -843,12 +844,16 @@ def dispatch():
                              'use for authorized launcher/session work')
     # A batch worker receives the overwrites its parent already confirmed.
     parser.add_argument('--confirmed-overwrite', type=json.loads, help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    argv = sys.argv[1:]
+    if vm_config.extract_selector(argv)[1] is not None:
+        # With --vm, --vmhost is the shared selection filter, consumed here.
+        # With --id, argparse keeps it as the one host to create the VMs on.
+        argv = vm_config.host_arguments(argv, use_defaults=True)
+    args = parser.parse_args(argv)
     if args.vm is not None:
-        if args.vmconfig is not None or args.vmhost is not None:
-            parser.error('--vm uses the registered profile and host of each VM; '
-                         'omit --vmconfig and --vmhost')
-        _, vms = vm_config.execution(host_selector(args.vm, use_defaults=True))
+        if args.vmconfig is not None:
+            parser.error('--vm uses the registered profile of each VM; omit --vmconfig')
+        _, vms = vm_config.execution(args.vm)
         args.id = [vm.id for vm in vms]
     elif args.vmconfig is None and args.confirmed_overwrite is None:
         parser.error('--id requires --vmconfig')

@@ -29,20 +29,20 @@ def pull_checkout(root, ssh, *, dry_run):
     print(shlex.join(command), flush=True)
     if dry_run:
         return
-    result = subprocess.run(command, stderr=subprocess.PIPE, text=True, errors='replace',
-                            env=dict(os.environ, LC_ALL='C'))
-    if result.stderr:
-        print(result.stderr, end='', file=sys.stderr, flush=True)
+    # Git reports refusals on stderr and conflicts on stdout.
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            errors='replace', env=dict(os.environ, LC_ALL='C'))
+    print(result.stdout, end='', flush=True)
     if result.returncode == 0:
         return
-    from launcher_source_sync import local_changes_block_merge, recover_overwritten_pull
-    if not local_changes_block_merge(result.stderr):
+    from launcher_source_sync import pull_recovery_profile, recover_standalone_pull
+    if pull_recovery_profile(result.stdout) is None:
         result.check_returncode()
     if ssh:
         helper = shlex.join([str(root / 'tools/gitpull'), '--recover'])
-        subprocess.run([*ssh, helper], input=result.stderr, text=True, check=True)
+        subprocess.run([*ssh, helper], input=result.stdout, text=True, check=True)
     else:
-        recover_overwritten_pull(root, result.stderr, profile_root=ROOT)
+        recover_standalone_pull(root, result.stdout, profile_root=ROOT)
 
 
 if __name__ == '__main__':
@@ -53,8 +53,8 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         if args.recover:
-            from launcher_source_sync import recover_overwritten_pull
-            recover_overwritten_pull(ROOT, sys.stdin.read(), profile_root=ROOT)
+            from launcher_source_sync import recover_standalone_pull
+            recover_standalone_pull(ROOT, sys.stdin.read(), profile_root=ROOT)
         else:
             for root, ssh in checkouts():
                 pull_checkout(root, ssh, dry_run=args.dry_run)

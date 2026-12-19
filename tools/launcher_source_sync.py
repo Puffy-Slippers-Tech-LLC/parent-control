@@ -87,38 +87,58 @@ def pull(root, *, recovery=False, frozen=False, descriptors=(),
     _check(_run(root, ['pull', '--no-autostash', *strategy], descriptors))
 
 
-def local_changes_block_merge(diagnostic):
-    """Recognize the tracked-work refusal, separate from an in-progress merge."""
-    return ('error: Your local changes to the following files would be overwritten by merge:'
-            in diagnostic.splitlines())
+def pull_recovery_profile(diagnostic):
+    """Name the profile that can finish this failed pull; None for any other failure.
+
+    Git's own messages distinguish this pull's conflict from a merge that was
+    already unfinished, which belongs to its owner.
+    """
+    lines = diagnostic.splitlines()
+    if 'error: Your local changes to the following files would be overwritten by merge:' in lines:
+        return 'gitpull'
+    if 'Automatic merge failed; fix conflicts and then commit the result.' in lines:
+        return 'conflict_resolver'
+    return None
 
 
-def recover_overwritten_pull(root, diagnostic, *, profile_root):
-    """Finish a refused standalone pull while keeping the original checkout's work."""
+def recover_standalone_pull(root, diagnostic, *, profile_root):
+    """Finish a refused or conflicted pull while keeping the original checkout's work."""
     from agent_adapter import resolve_profile, resolve_selection
     from launcher_git import git_output, validate_pull_identity
     from launcher_worktrees import active_snapshot, verify_restored
 
-    if not local_changes_block_merge(diagnostic):
-        raise SyncError('recovery requires Git\'s local-changes-overwritten-by-merge error')
+    tier = pull_recovery_profile(diagnostic)
+    if tier is None:
+        raise SyncError('recovery requires a merge conflict or Git\'s local-changes-overwritten-by-merge error')
+    conflicted = tier == 'conflict_resolver'
     root = root.resolve()
     with _git_transaction(root) as transaction:
         fcntl.flock(transaction, fcntl.LOCK_EX)
-        _check_pull_complete(root)
+        if not conflicted:
+            _check_pull_complete(root)
+        elif not _merge_conflicted(root):
+            raise SyncError('the reported merge conflict is no longer in the checkout')
         identity, head = validate_pull_identity(root, {})
         require_checkout(root, identity['branch'])
         upstream = git(root, 'rev-parse', '--verify', '@{upstream}')
         active = active_snapshot(git_output, root)
         selection = resolve_selection(profile_root)
-        profile = resolve_profile('gitpull', selection=selection)
-        print(f'Git: starting bargain pull recovery in {root}.', flush=True)
-        recover_pull(root, diagnostic, selection, profile, descriptors=(transaction,), standalone=True)
+        profile = resolve_profile(tier, selection=selection)
+        print(f'Git: starting {tier} pull recovery in {root}.', flush=True)
+        recover_pull(root, diagnostic, selection, profile, descriptors=(transaction,),
+                     standalone=True, tier=tier)
         _, merged_head = validate_pull_identity(root, {'pull_intent': identity})
         for commit in (head, upstream):
             if git_output(root, 'merge-base', '--is-ancestor', commit, merged_head, check=False).returncode:
                 raise SyncError(f'pull recovery did not retain expected commit {commit} in HEAD')
-        verify_restored(git_output, root, dict(head=head, merged_head=merged_head, active=active))
+        verify_restored(git_output, root, dict(head=head, merged_head=merged_head, active=active),
+                        reviewed=conflicted)
         print(f'Git: pull recovery complete in {root}.', flush=True)
+
+
+def _merge_conflicted(root):
+    return ((root / git(root, 'rev-parse', '--git-path', 'MERGE_HEAD')).exists()
+            and bool(git(root, 'diff', '--name-only', '--diff-filter=U')))
 
 
 def _check_pull_complete(root):
@@ -130,7 +150,7 @@ def _check_pull_complete(root):
 
 
 def recover_pull(root, diagnostic, selection, profile, *, descriptors=(), boundary=False,
-                 standalone=False):
+                 standalone=False, tier='conflict_resolver'):
     """Resolve one pull failure and confirm the checkout contains its upstream."""
     from tempfile import TemporaryDirectory
     from agent_adapter import Delegation, SessionRequest, prepare_session
@@ -145,7 +165,7 @@ def recover_pull(root, diagnostic, selection, profile, *, descriptors=(), bounda
         'Do not reset, clean, discard work, push, change Git configuration, retry denied '
         'authentication, run jobs/tests/setup, or edit unrelated files. If safe recovery '
         'is impossible, report the blocker and stop.')
-    if standalone:
+    if tier == 'gitpull':
         prompt += ('\nGit refused before merging. Follow the destination snapshot procedure in '
                    'docs/Approval-Tools.md. Stash the blocking tracked changes and include other '
                    'staged changes only if the merge requires a clean index. Finish the pull '
@@ -167,7 +187,7 @@ def recover_pull(root, diagnostic, selection, profile, *, descriptors=(), bounda
             environment.update((name, settings[name]) for name in BOUNDARY_AGENT_ENV_KEYS if name in settings)
         session = prepare_session(SessionRequest(root=root, model=model, effort=effort,
             run=run, schema=schema, selection=selection,
-            logical_tier='gitpull' if standalone else 'conflict_resolver',
+            logical_tier=tier,
             delegation=Delegation(enabled=False), standard_speed=True), environment)
         session.preflight()
         def present(events):
@@ -304,8 +324,7 @@ def synchronize_checkout(root, branch, *, previous_runs=(), retained_start=False
                                      'ownership, edits and checkpoints were preserved: ' + str(error)) from error
                 if not pull_attempted:
                     raise
-                if (not (root / git(root, 'rev-parse', '--git-path', 'MERGE_HEAD')).exists()
-                        or not git(root, 'diff', '--name-only', '--diff-filter=U')):
+                if not _merge_conflicted(root):
                     raise
                 if profile_error is not None:
                     raise SyncError(f'{error}; cannot start conflict resolution: {profile_error}') from error

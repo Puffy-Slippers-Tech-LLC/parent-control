@@ -178,9 +178,7 @@ def ordinary_state():
         path = resolve(account)
         fields = shlex.split(guest.run(['busctl', '--system', 'get-property',
             'org.freedesktop.Accounts', path, INTERFACE, 'IconFile']))
-        allowed_icons = {str(ICON.parent / name),
-                         '/usr/share/pixmaps/onpc-baseline-' + name + '.png'}
-        guest.require(len(fields) == 2 and fields[0] == 's' and fields[1] in allowed_icons,
+        guest.require(fields == ['s', str(ICON.parent / name)],
                       'kiosk-accounts:ordinary-icon-route:' + role)
         result[role] = {'uid': account.pw_uid, 'cache': fingerprint(CACHE.parent / name),
                         'icon_path': fields[1], 'icon': fingerprint(Path(fields[1]))}

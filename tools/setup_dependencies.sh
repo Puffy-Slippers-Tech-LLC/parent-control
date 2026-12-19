@@ -95,6 +95,11 @@ if [[ $mode == --headless ]]; then
     # Keep existing authentication policy and host keys. Validate before enabling
     # the service; sshd's configuration check requires its runtime directory.
     install -d -m 0755 '/run/sshd'
+    # A VM batch opens one connection per VM at once; OpenSSH's default starts
+    # dropping new connections while 10 are still authenticating.
+    printf '%s\n' '# Managed by ./setup.sh --server' 'MaxStartups 200' \
+        > '/etc/ssh/sshd_config.d/10-onpc-maxstartups.conf'
+    chmod 0644 '/etc/ssh/sshd_config.d/10-onpc-maxstartups.conf'
     /usr/sbin/sshd -t
     ssh_configuration=$(/usr/sbin/sshd -T)
     # Do not enable a firewall or change unrelated rules. Honor custom SSH ports
@@ -110,6 +115,7 @@ if [[ $mode == --headless ]]; then
         fi
     fi
     systemctl enable --now 'ssh.service'
+    systemctl reload 'ssh.service'
     systemctl is-active --quiet 'ssh.service'
     # A desktop laptop used as a server must stay available after idle/lid sleep
     # requests. These persistent masks also apply before anyone logs in.

@@ -862,6 +862,9 @@ def test_spec_hashes_final_payload_and_copr_does_not_publish():
     assert 'Requires(postun): fapolicyd' in spec
     assert 'BuildRequires:  systemd-rpm-macros' in spec
     assert '%{_unitdir}/accounts-daemon.service.d/oh-no-parent-control.conf\n' in spec
+    # Configuration touches the widget, so rpm --verify must ignore only its file times.
+    assert ('\n%verify(not mtime) %{_datadir}/plasma/plasmoids/'
+            'com.puffyslippers.ohnoParentControl/\n') in spec
     copr = (ROOT / '.copr/Makefile').read_text()
     assert '--srpm --output "$(outdir)"' in copr
     assert 'copr-cli' not in copr

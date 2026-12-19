@@ -92,6 +92,7 @@ class LoginManager:
     hooks: Path | None = None          # final environment script that enables the row
     requires_child_extension: bool = True
     limited_desktop_os_ids: frozenset[str] | None = None
+    supports_admission_suspension: bool = False
 
     def signs_in(self, service: str) -> bool:
         return (service != self.greeter_service
@@ -102,8 +103,21 @@ class LoginManager:
         return self.hooks is None or self.hooks.is_file()
 
     def admits_limited_desktop(self) -> bool:
-        """Whether this OS can admit a limited child through the pairing."""
-        return self.limited_desktop_os_ids is None or _running_os_id() in self.limited_desktop_os_ids
+        """Whether this pairing can admit a limited child now."""
+        if self.limited_desktop_os_ids is not None and _running_os_id() not in self.limited_desktop_os_ids:
+            return False
+        if self.supports_admission_suspension and self.hooks is not None:
+            # Any entry at this path closes admission, including a substituted
+            # link. The live pairing still owns usage, expiry and protection.
+            try:
+                lstat(self.hooks.with_suffix(".disabled"))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                return False
+            else:
+                return False
+        return True
 
 
 GNOME_WAYLAND = frozenset({"gnome", "gnome-wayland", "gnome-classic", "gnome-classic-wayland",
@@ -127,7 +141,8 @@ GDM = LoginManager(
 
 
 def _plasma_login_manager(service: str, *, helper: Path,
-                          os_ids: frozenset[str], entry_is_path: bool = False) -> LoginManager:
+                          os_ids: frozenset[str], entry_is_path: bool = False,
+                          supports_admission_suspension: bool = False) -> LoginManager:
     return LoginManager(
         unit=f"{service}.service",
         services=(service,),  # greeter and autologin are separate services
@@ -147,6 +162,7 @@ def _plasma_login_manager(service: str, *, helper: Path,
         hooks=PLASMA_ENV_DIR / f"zz-oh-no-parent-control-{service}.sh",
         requires_child_extension=False,
         limited_desktop_os_ids=os_ids,
+        supports_admission_suspension=supports_admission_suspension,
     )
 
 
@@ -160,6 +176,7 @@ PLASMA_LOGIN = _plasma_login_manager(
     helper=Path("/usr/libexec/plasmalogin-helper"),
     os_ids=frozenset({"fedora"}),
     entry_is_path=True,
+    supports_admission_suspension=True,
 )
 LOGIN_MANAGERS = (GDM, SDDM, PLASMA_LOGIN)
 AUTOMATIC_SIGN_IN_SERVICES = frozenset(manager.automatic_service for manager in LOGIN_MANAGERS)

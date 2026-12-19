@@ -783,6 +783,26 @@ def test_unwrapped_locker_requires_a_confirmed_exemption(locker_route, entry_che
         assert entry_check.calls == [f"unrestricted kde {user}"]
 
 
+def test_fedora_wrapper_delegates_to_native_auth_and_account_once(
+        fedora_stack, locker_route, pam_modules, entry_check, tmp_path):
+    serve, _, finished_auth = locker_route
+    common = (fedora_stack / "system-auth").read_text()
+    (tmp_path / "system-auth").write_text(common.replace(str(pam_modules[0]), str(tmp_path / "locker.so"))
+                                         .replace("ingroup wheel", "ingroup onpc-fixture-missing"))
+    (tmp_path / "onpc-native-kde").write_text("auth include system-auth\naccount include system-auth\n")
+    username = pwd.getpwuid(os.getuid()).pw_name
+    messages = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(serve)
+        with pam_transaction(tmp_path, "kde", username=username, password=b"private-fixture-token",
+                             messages=messages) as (pam, handle):
+            assert pam.pam_authenticate(handle, 0) == 0
+        worker.result()
+    assert [text for _, text in messages] == ["locker-password"]
+    assert finished_auth.read_text() == "kde"
+    assert entry_check.calls == [f"unrestricted kde {username}"]
+
+
 @pytest.mark.parametrize("limited,password,expected", [
     (False, b"private-fixture-token", 0), (True, b"private-fixture-token", PAM_PERM_DENIED),
     (False, b"wrong", PAM_AUTH_ERR),

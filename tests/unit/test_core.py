@@ -4990,6 +4990,30 @@ def test_a_record_the_child_sends_itself_does_not_hide_the_open_stretch(plasma):
     assert daily_left(state) == 80
 
 
+def test_fedora_update_keeps_charging_and_locks_the_child_after_restart(
+        plasma, sddm_hooks, plasmalogin_hooks):
+    from oh_no_parent_control import desktops
+
+    state = plasma
+    sddm_hooks.unlink()
+    plasmalogin_hooks.touch()
+    state.logind.update(state.path, service="plasmalogin")
+    manager = desktops.login_manager("plasmalogin")
+    assert manager.admits_limited_desktop()
+    assert state.broker.apply_usable_time() == 120
+    state.sleep(30)
+    plasmalogin_hooks.with_suffix(".disabled").touch()
+    assert not manager.admits_limited_desktop()
+    state.restart()
+    assert desktops.needs_logind_protection()
+    assert state.broker.apply_usable_time() == 90
+    state.sleep(90)
+    state.broker.apply_usable_time()
+    assert state.logind.sessions[state.path].locked
+    state.broker.apply_usable_time()
+    assert state.records == [(state.epoch, state.epoch + 120)]
+
+
 def test_the_desktop_locks_when_usable_time_runs_out(plasma, saved_time_events):
     state, logind = plasma, plasma.logind
     # An administrator and a child without limits share the computer.
@@ -8353,6 +8377,32 @@ def test_stale_native_locker_rolls_back_a_provisional_saved_grant(redemption, sd
     with pytest.raises(AccessDenied, match="locked session changed"):
         state.broker.enter_desktop(0, 1001, session.service, session.session_id, session.started_monotonic,
                                    locked_peer_pid=12345)
+    assert state.record().intent is None and state.record().saved == saved
+    assert state.accounts.extension == (0, 0)
+    assert [event[2] for event in state.accounts.events if event[0] == "set_extension"] == [(state.epoch, 420), (0, 0)]
+
+
+@pytest.mark.parametrize("unlock", [True, False], ids=["locker", "greeter"])
+def test_fedora_update_during_entry_preserves_saved_time(redemption, plasmalogin_hooks, monkeypatch, unlock):
+    state = redemption
+    plasmalogin_hooks.touch()
+    saved = SavedBalance(300)
+    seed_record(state.store, saved=saved)
+    state.accounts.filter = (False, STRICT)
+    session = replace(state.child, service="plasmalogin", desktop="KDE", locked=True,
+                      active=unlock, state="active" if unlock else "online")
+    state.sessions.locker_session.return_value = state.sessions.resolve.return_value = session
+    write_extension = state.accounts.set_extension
+
+    def publish(uid, grant, **bounds):
+        write_extension(uid, grant, **bounds)
+        if grant == (state.epoch, 420):
+            plasmalogin_hooks.with_suffix(".disabled").touch()
+
+    monkeypatch.setattr(state.accounts, "set_extension", publish)
+    with pytest.raises(AccessDenied):
+        state.broker.enter_desktop(0, 1001, session.service, session.session_id, session.started_monotonic,
+                                   locked_peer_pid=12345 if unlock else None)
     assert state.record().intent is None and state.record().saved == saved
     assert state.accounts.extension == (0, 0)
     assert [event[2] for event in state.accounts.events if event[0] == "set_extension"] == [(state.epoch, 420), (0, 0)]

@@ -26,6 +26,7 @@ from tests.support.package_scripts import (
     selected_pam_transactions, use_real_account_lifecycle, use_real_state_migration,
 )
 from tests.support.modules import load_module
+from tests.support.pam import prepare_locker_directories
 from tests.support.shell import relocate_system_paths
 from tools.test_storage import scratch_descriptors
 
@@ -2717,7 +2718,7 @@ def plasma_desktop(tmp_path, plasma_integration):
     for name in ('SHARE', 'SYSTEMD', 'RUNTIME', 'PAM', 'VENDOR_PAM', 'NATIVE_PAM',
                  'PLASMA_SESSION', 'PLASMA_COMMAND', 'PLASMA_ENV', 'LIBEXEC'):
         setattr(plasma, name, tmp_path / getattr(plasma, name).relative_to('/'))
-    plasma.NATIVE_PAM.mkdir()
+    prepare_locker_directories(tmp_path)
     plasma.PLASMA_SESSION.parent.mkdir(parents=True)
     plasma.PLASMA_COMMAND.parent.mkdir(parents=True)
     plasma.write(plasma.PLASMA_SESSION, b'[Desktop Entry]\nExec=/usr/bin/startplasma-wayland\n', 0o644)
@@ -2762,7 +2763,7 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     theme = desktop.THEMES / '.oh-no-parent-control/breeze'
     # Kubuntu ships no face or U2F rules; PAM would use `other` for them.
     for service in ('kde', 'kde-fingerprint', 'kde-smartcard'):
-        (plasma.VENDOR_PAM / service).touch(mode=0o644)
+        plasma.write(plasma.VENDOR_PAM / service, b'', 0o644)
     local = tmp_path / 'etc/xdg/kscreenlockerrc'
     local.parent.mkdir()
     local.write_text('[Daemon]\nTimeout=2\n')
@@ -3039,7 +3040,29 @@ def test_locker_follows_distro_moves_between_vendor_and_conffile_layouts(plasma_
     assert native.read_bytes() == desktop.conffiles[kde]
     assert candidate.read_bytes() == desktop.conffiles[kde]
     del desktop.conffiles[kde]
-    plasma.write(vendor, b'auth required pam_unix.so\n', 0o644)
+    plasma.write(vendor, b'auth required pam_unix.so\n', 0o600)
+    for action in (desktop.refresh_lockers, desktop.remove):
+        with pytest.raises(ValueError):
+            action()
+        assert kde.read_text() == f'auth substack {native}'
+        assert native.read_bytes() == candidate.read_bytes()
+        assert stat.S_IMODE(vendor.stat().st_mode) == 0o600
+    vendor.chmod(0o644)
+    read = plasma.read
+
+    def restricted_vendor(path, **kwargs):
+        result = read(path, **kwargs)
+        if path == vendor:
+            info, contents, attributes = result
+            return info, contents, {**attributes, 'system.posix_acl_access': b'restricted'}
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plasma, 'read', restricted_vendor)
+        with pytest.raises(ValueError, match='not readable'):
+            desktop.refresh_lockers()
+        assert kde.read_text() == f'auth substack {native}'
+        assert native.read_bytes() == candidate.read_bytes()
     desktop.refresh_lockers()
     desktop.verify()
     assert kde.read_text() == f'auth substack {vendor}'

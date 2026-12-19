@@ -294,8 +294,12 @@ templates. Changed owned files block cleanup. Removal
 stops the package's locker socket and workers, retires its live bus rules and
 runtime locker settings, and removes owned integrations. The station stays
 quarantined during removal. The distribution's Wayland session script,
-`env.sh` and any `/etc/xdg/kscreenlockerrc` remain untouched. The common PAM stacks go
-through `pam-auth-update`. Retry and abort-remove use the same ownership
+`env.sh` and any `/etc/xdg/kscreenlockerrc` remain untouched. Ubuntu manages
+the common PAM stacks through `pam-auth-update`. Fedora restores the original
+authselect selection and features. Its [native PAM adapter](Plasma.md#native-pam-updates)
+checks the planned restoration against the installed RPM headers and checks
+both PAM directories for remaining references before profile removal.
+Retry and abort-remove use the same ownership
 checks. The display manager selection and administrator settings remain in
 place. On a Plasma-only installation without GNOME Shell or its settings
 schema, removal and rollback omit GNOME extension operations.

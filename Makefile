@@ -25,6 +25,7 @@ ACTIVATION_MANIFEST_PATHS = \
 	$(LIBEXECDIR)/oh-no-parent-control-kiosk-packages \
 	$(LIBEXECDIR)/oh-no-parent-control-kiosk-lifecycle \
 	$(LIBEXECDIR)/oh-no-parent-control-distro-pam \
+	$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker \
 	$(PRODUCT_LIBDIR)/lifecycle \
 	$(SYSTEMD_SYSTEM_DIR)/accounts-daemon.service.d/oh-no-parent-control.conf \
 	$(LIBEXECDIR)/oh-no-parent-control-execution-policy-ready \
@@ -108,7 +109,6 @@ ACTIVATION_MANIFEST_PATHS += $(DATADIR)/applications/$(PLASMA_PREFERENCES)
 ACTIVATION_MANIFEST_PATHS += \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth \
 	$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check \
-	$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker \
 	$(DATADIR)/oh-no-parent-control/plasma-env \
 	$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
@@ -609,7 +609,8 @@ endif
 	install -m 0755 tools/oh-no-parent-control-kiosk-lifecycle "$(DESTDIR)$(LIBEXECDIR)/"
 	install -m 0755 packaging/distro_pam.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-distro-pam"
 	install -d "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle"
-	install -m 0644 packaging/lifecycle_migration.py packaging/distro_pam.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
+	install -m 0644 packaging/lifecycle_migration.py packaging/distro_pam.py packaging/plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
+	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
 ifeq ($(PACKAGE_DISTRIBUTION),fedora)
 	install -m 0644 packaging/fedora_selinux.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
 endif
@@ -697,10 +698,8 @@ ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	done
 endif
 ifneq ($(PLASMA_ENABLED),)
-	install -m 0644 packaging/plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
 	install -d "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env"
 	install -m 0644 $(PLASMA_ENV) "$(DESTDIR)$(DATADIR)/oh-no-parent-control/plasma-env/"
-	install -D -m 0644 data/pam-configs/oh-no-parent-control-plasma-locker "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror $(LDFLAGS) \
 		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth" tools/plasma_locker_auth.c -lpam
 	chmod 0755 "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth"

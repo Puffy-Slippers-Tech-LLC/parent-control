@@ -43,9 +43,15 @@ ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}
 PROFILES = ('oh-no-parent-control-session-limits', 'oh-no-parent-control-kiosk-only')
 # Every PAM service KScreenLocker uses. Plasma 6.8 added face and U2F.
 LOCKER_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard', 'kde-face', 'kde-u2f')
+PLASMA_LOGIN_SERVICES = ('plasmalogin', 'plasmalogin-autologin', 'plasmalogin-greeter')
+PLASMA_RECEIPT_PREFIX = 'installed-plasma-'
 SDDM_PROFILES = ('oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter')
 CHECK_MODULE = 'pam_oh_no_parent_control.so'
 SESSION_CHECK = f'session requisite {CHECK_MODULE} kiosk'
+PRODUCT_PAM_REFERENCE = re.compile(
+    r'pam_oh_no_parent_control(?:\.so)?|/usr/libexec/oh-no-parent-control-|'
+    r'/etc/oh-no-parent-control/pam-|/etc/authselect/custom/oh-no-parent-control/'
+)
 
 
 def run(arguments, *, input=None):
@@ -331,7 +337,43 @@ def verify_time_policy(distribution, files):
                 raise ValueError('PAM time policy was not activated; preserving local configuration')
 
 
-def verify(distribution, *, installed, directory=None):
+def verify_searchable_pam_directory(directory, *, publishing=False):
+    mode = directory.lstat().st_mode
+    attributes = os.listxattr(directory, follow_symlinks=False)
+    search = stat.S_IXGRP | stat.S_IXOTH
+    if not stat.S_ISDIR(mode) or mode & search != search or 'system.posix_acl_access' in attributes:
+        raise ValueError(f'locker authentication directory is not searchable: {directory}')
+    if publishing and 'system.posix_acl_default' in attributes:
+        raise ValueError(f'locker authentication directory has a default ACL: {directory}')
+
+
+def verify_desktop_references(distribution, *, directory, vendor_directory, restored=None):
+    """Refuse dangling PAM references, including those in shadowed vendor services."""
+    services = ('sddm', 'sddm-autologin', 'sddm-greeter') if distribution == 'ubuntu' else (
+        *PLASMA_LOGIN_SERVICES, 'gdm-password', 'gdm-autologin', 'gdm-fingerprint',
+        'gdm-smartcard', 'gdm-launch-environment', 'systemd-user'
+    )
+    restored = {} if restored is None else restored
+    paths = [root / name for name in (*services, *LOCKER_SERVICES, 'other')
+             for root in (directory, vendor_directory)]
+    # Local common stacks still run during desktop withdrawal. Check those
+    # after restoring the native profile and check shadowed copies up front.
+    paths.extend(vendor_directory / name for name in FILES[distribution])
+    for path in paths:
+        if path in restored:
+            contents = restored[path]
+            if contents is None:
+                continue
+            rules = contents.decode()
+        elif os.path.lexists(path):
+            rules = path.read_text()
+        else:
+            continue
+        if any(PRODUCT_PAM_REFERENCE.search(line) for line in logical_lines(rules)):
+            raise ValueError(f'PAM references remain in {path}; preserving the module')
+
+
+def verify(distribution, *, installed, directory=None, vendor_directory=None):
     """Verify our direct required entries, accepting unrelated native content.
 
     This checks effective distro output, not the staged input profiles. It is
@@ -342,12 +384,11 @@ def verify(distribution, *, installed, directory=None):
     files = {name: logical_lines((directory / name).read_text()) for name in FILES[distribution]}
     active = '\n'.join(line for stack in files.values() for line in stack)
     if not installed:
-        if distribution == 'ubuntu':
-            for name in ('sddm', 'sddm-autologin', 'sddm-greeter', *LOCKER_SERVICES, 'other'):
-                for path in (directory / name, VENDOR_PAM / name):
-                    if os.path.lexists(path):
-                        active += '\n' + '\n'.join(logical_lines(path.read_text()))
-        if re.search(r'pam_oh_no_parent_control(?:\.so)?|/usr/libexec/oh-no-parent-control-', active):
+        verify_desktop_references(
+            distribution, directory=directory,
+            vendor_directory=VENDOR_PAM if vendor_directory is None else vendor_directory,
+        )
+        if PRODUCT_PAM_REFERENCE.search(active):
             raise ValueError('PAM references remain; preserving the module')
         return
     groups = ([files['common-auth']], [files['common-account']],

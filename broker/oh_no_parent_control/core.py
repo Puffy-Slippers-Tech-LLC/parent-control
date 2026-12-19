@@ -3436,6 +3436,8 @@ class Broker:
                 except Exception as error:
                     raise BackendFailure("desktop session manager could not be verified") from error
 
+            limited_entry = False
+
             def check_handoff():
                 if locked_peer_pid is not None:
                     self._check_locked_entry(sessions, target_uid, service, session_id,
@@ -3453,6 +3455,9 @@ class Broker:
                         raise AccessDenied("the sign-in service no longer has its desktop hooks")
                 if check_attempt is not None:
                     check_attempt()
+                if (limited_entry and manager is not None and manager.supports_admission_suspension
+                        and not manager.admits_limited_desktop()):
+                    raise AccessDenied("desktop admission is no longer available")
 
             check_handoff()
             try:
@@ -3487,6 +3492,7 @@ class Broker:
                     return True
             if manager is not None and not manager.admits_limited_desktop():
                 raise AccessDenied("the running distribution does not support this desktop pairing")
+            limited_entry = True
             if self._plasma_policy is not None:
                 self._prepare_entry_logind_policy(target.uid, protects_logind=protects_logind, limited=True)
                 self._check_grant_account(self._load_config(), target)

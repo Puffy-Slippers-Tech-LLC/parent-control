@@ -1,18 +1,22 @@
 """Authselect ownership and restoration with private paths and command doubles."""
 from contextlib import contextmanager
+from dataclasses import replace
 import fcntl
 import hashlib
 import importlib.util
 import json
 import os
+from pathlib import Path
 import stat
 import sys
 from types import SimpleNamespace
 
 import pytest
 
+from tests.support.modules import load_module
+from tests.support.package_scripts import prepared_lifecycle_machine
+from tests.support.pam import fedora_machine, plasma_vendor, prepare_locker_directories
 from tests.support.paths import ROOT
-from tests.support.pam import fedora_machine, plasma_vendor
 
 
 pam_machine = pytest.fixture(name='pam_machine')(fedora_machine)
@@ -105,6 +109,306 @@ def test_plasma_preparation_keeps_vendor_services_and_original_selection(pam_mac
     assert current == original
 
 
+@pytest.fixture
+def fedora_desktop(pam_machine, tmp_path, monkeypatch):
+    """Use real PAM files, authselect output and receipts with private RPM headers."""
+    from oh_no_parent_control import desktops
+
+    helper, current, _commands = pam_machine
+    current[:] = ['local', 'with-silent-lastlog', 'with-mdns4']
+    plasma_vendor(helper)
+    machine = prepared_lifecycle_machine(tmp_path, monkeypatch, 'selinux', installed=False)
+    monkeypatch.setitem(sys.modules, 'lifecycle_migration', machine.migration)
+    plasma = load_module('fixture_plasma', ROOT / 'packaging/plasma.py')
+    monkeypatch.setitem(sys.modules, 'plasma', plasma)
+    for name in ('NATIVE_PAM', 'SHARE', 'PLASMA_ENV', 'SYSTEMD', 'RUNTIME', 'PLASMA_SESSION', 'PLASMA_COMMAND'):
+        setattr(plasma, name, tmp_path / getattr(plasma, name).relative_to('/'))
+    plasma.run = machine.migration.run
+    prepare_locker_directories(tmp_path)
+    plasma.PLASMA_ENV.mkdir(parents=True)
+    plasma.PLASMA_SESSION.parent.mkdir(parents=True)
+    plasma.PLASMA_COMMAND.parent.mkdir(parents=True)
+    plasma.write(plasma.PLASMA_SESSION, b'[Desktop Entry]\nExec=/usr/bin/startplasma-wayland\n', 0o644)
+    plasma.write(plasma.PLASMA_COMMAND, b'startplasma', 0o755)
+    template = 'oh-no-parent-control-plasma-locker'
+    plasma.write(plasma.SHARE / 'pam' / template, (ROOT / 'data/pam-configs' / template).read_bytes(), 0o644)
+
+    headers = {}
+
+    def ship(path, data, owner='plasma-workspace', algorithm=8):
+        digest = hashlib.new({8: 'sha256', 10: 'sha512'}[algorithm], data).hexdigest()
+        headers[path] = dict(name=owner, filenames=['/unrelated', str(path)],
+                             filedigestalgo=algorithm, filedigests=['0' * len(digest), digest])
+        return data
+
+    def owners(index, name):
+        assert index == 'installed' and Path(name).is_relative_to(tmp_path)
+        header = headers.get(Path(name))
+        return iter([header] if header else [])
+
+    database = SimpleNamespace(openDB=lambda: 0, dbMatch=owners)
+    monkeypatch.setitem(sys.modules, 'rpm', SimpleNamespace(RPMDBI_INSTFILENAMES='installed',
+                                                            TransactionSet=lambda: database))
+    for path in helper.VENDOR_PAM.glob('plasmalogin*'):
+        path.chmod(0o644)
+        ship(path, path.read_bytes(), 'plasma-login-manager')
+    other = helper.PAM_DIR / 'other'
+    plasma.write(other, ship(other, b'auth required pam_deny.so\n', 'pam'), 0o644)
+    kde = helper.PAM_DIR / 'kde'
+    plasma.write(kde, ship(kde, b'auth include system-auth\naccount include system-auth\n'), 0o644)
+    helper.refresh()
+    assert not list(helper.STATE.parent.glob('installed-plasma-*'))
+    for name, contents in helper.configure('install', plasma=True).items():
+        plasma.owned(helper.PAM_DIR / name, contents.encode())
+    plasma.apply_lockers(plasma.prepare_lockers(helper.locker_sources, vendor_source=helper.locker_vendor_rules))
+    marker = plasma.final_env('plasmalogin')
+    plasma.owned(marker, b'# active manager\n')
+    manager = replace(desktops.PLASMA_LOGIN, hooks=marker)
+    monkeypatch.setattr(desktops, '_read_os_release', lambda: 'ID=fedora\n')
+    assert manager.active and manager.admits_limited_desktop()
+    return SimpleNamespace(helper=helper, plasma=plasma, kde=kde, backup=plasma.NATIVE_PAM / 'pam-kde',
+                           other=other, headers=headers, ship=ship, marker=marker, current=current, manager=manager)
+
+
+def test_fedora_conffile_refresh_and_withdrawal_require_current_vendor_bytes(fedora_desktop):
+    desktop = fedora_desktop
+    helper, kde, backup = desktop.helper, desktop.kde, desktop.backup
+    wrapper, native = kde.read_bytes(), backup.read_bytes()
+    assert f'auth substack {backup}\n' in wrapper.decode()
+    update = kde.with_suffix('.rpmnew')
+    shipped = desktop.ship(kde, b'# updated\n' + native, algorithm=10)
+    update.write_bytes(native)
+    update.chmod(0o644)
+    with pytest.raises(ValueError):
+        helper.refresh()
+    assert kde.read_bytes() == wrapper and backup.read_bytes() == native
+    assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    update.write_bytes(shipped)
+    desktop.headers[kde]['filedigestalgo'] = 8  # Digest length alone is not authority.
+    with pytest.raises(ValueError):
+        helper.remove_desktop()
+    assert kde.read_bytes() == wrapper and backup.read_bytes() == native
+    desktop.headers[kde]['filedigestalgo'] = 10
+    desktop.headers[kde]['name'] = 'unrelated-package'
+    with pytest.raises(ValueError, match='ownership'):
+        helper.refresh()
+    desktop.headers[kde]['name'] = 'plasma-workspace'
+    helper.refresh()
+    assert desktop.manager.active and desktop.manager.admits_limited_desktop()
+    assert kde.read_bytes() == wrapper and backup.read_bytes() == update.read_bytes() == shipped
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o644
+    backup.write_bytes(b'local changes\n')
+    with pytest.raises(ValueError):
+        helper.remove_desktop()
+    assert backup.read_bytes() == b'local changes\n' and kde.read_bytes() == wrapper
+    backup.write_bytes(shipped)
+    helper.remove_desktop()
+    helper.remove_desktop()
+    assert not desktop.marker.exists() and not desktop.marker.with_suffix('.disabled').exists()
+    assert kde.read_bytes() == shipped and not backup.exists()
+    assert not list(helper.STATE.parent.glob('installed-plasma-*'))
+    helper.configure('remove')
+    assert desktop.current == ['local', 'with-silent-lastlog', 'with-mdns4']
+
+
+def test_fedora_rpm_replacement_and_retirement_survive_interruption(fedora_desktop, monkeypatch):
+    desktop = fedora_desktop
+    helper, plasma = desktop.helper, desktop.plasma
+    kde, backup = desktop.kde, desktop.backup
+    saved = kde.with_suffix('.rpmsave')
+    wrapper = kde.read_bytes()
+    kde.rename(saved)
+    shipped = desktop.ship(kde, b'# replacement\n' + backup.read_bytes())
+    plasma.write(kde, shipped, 0o644)
+    write = plasma.write
+
+    def before_switch(path, data, mode=0o600):
+        if path == kde:
+            assert backup.read_bytes() == shipped and stat.S_IMODE(backup.stat().st_mode) == 0o644
+            raise OSError('interrupted before switching PAM')
+        write(path, data, mode)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plasma, 'write', before_switch)
+        with pytest.raises(OSError, match='interrupted before switching'):
+            helper.refresh()
+    assert kde.read_bytes() == shipped and not saved.exists()
+    assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    helper.refresh()
+    assert desktop.manager.admits_limited_desktop()
+    assert kde.read_bytes() == wrapper and backup.read_bytes() == shipped
+    del desktop.headers[kde]
+    saved.write_bytes(b'local saved file\n')
+    fallback = desktop.other.read_bytes()
+    desktop.other.write_bytes(b'auth required pam_permit.so\n')
+    with pytest.raises(ValueError):
+        helper.refresh()
+    assert kde.read_bytes() == wrapper and backup.read_bytes() == shipped
+    desktop.other.write_bytes(fallback)
+    with monkeypatch.context() as patch:
+        patch.setattr(plasma, 'write', before_switch)
+        with pytest.raises(OSError, match='interrupted before switching'):
+            helper.refresh()
+    assert kde.read_bytes() == wrapper and backup.read_bytes() == shipped
+    helper.refresh()
+    assert f'auth substack {desktop.other}\n' in kde.read_text() and not backup.exists()
+    helper.remove_desktop()
+    assert not kde.exists() and saved.read_bytes() == b'local saved file\n'
+
+
+def test_first_refresh_write_suspends_entry_and_a_foreign_guard_stays_closed(fedora_desktop, monkeypatch):
+    desktop = fedora_desktop
+    suspension = desktop.marker.with_suffix('.disabled')
+    write = desktop.plasma.write
+
+    def interrupt(path, data, mode=0o600):
+        write(path, data, mode)
+        raise OSError('stopped after first write')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(desktop.plasma, 'write', interrupt)
+        with pytest.raises(OSError, match='stopped after first write'):
+            desktop.helper.refresh()
+    assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    original = suspension.read_bytes()
+    suspension.write_bytes(b'local rules\n')
+    with pytest.raises(ValueError):
+        desktop.helper.refresh()
+    assert not desktop.manager.admits_limited_desktop() and suspension.read_bytes() == b'local rules\n'
+    suspension.write_bytes(original)
+    desktop.helper.refresh()
+    assert desktop.manager.admits_limited_desktop() and not suspension.exists()
+
+
+@pytest.mark.parametrize('conflict', ['vendor-group', 'private-parent'])
+def test_fedora_retirement_waits_for_readable_vendor_rules(fedora_desktop, conflict):
+    desktop = fedora_desktop
+    helper = desktop.helper
+    wrapper, native = desktop.kde.read_bytes(), desktop.backup.read_bytes()
+    del desktop.headers[desktop.kde]
+    vendor = helper.VENDOR_PAM / 'kde'
+    desktop.plasma.write(vendor, desktop.ship(vendor, b'# moved\n' + native), 0o644)
+    if conflict == 'vendor-group':
+        # Exercise the locker path even when there are no manager rules to check.
+        for path in helper.VENDOR_PAM.glob('plasmalogin*'):
+            del desktop.headers[path]
+            path.unlink()
+    directory = vendor.parent if conflict == 'vendor-group' else vendor.parent.parent
+    directory.chmod(0o705 if conflict == 'vendor-group' else 0o700)
+    for action in (helper.refresh, helper.remove_desktop):
+        with pytest.raises(ValueError):
+            action()
+        assert desktop.kde.read_bytes() == wrapper and desktop.backup.read_bytes() == native
+        assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    directory.chmod(0o755)
+    helper.refresh()
+    assert f'auth substack {vendor}\n' in desktop.kde.read_text() and not desktop.backup.exists()
+    assert desktop.manager.admits_limited_desktop() == (conflict != 'vendor-group')
+
+
+def test_inherited_acl_stops_wrapper_replacement_and_native_restoration(fedora_desktop, monkeypatch):
+    desktop = fedora_desktop
+    helper = desktop.helper
+    wrapper, native = desktop.kde.read_bytes(), desktop.backup.read_bytes()
+    template = desktop.plasma.SHARE / 'pam/oh-no-parent-control-plasma-locker'
+    template.write_bytes(b'# updated\n' + template.read_bytes())
+    attributes = os.listxattr
+
+    def with_default_acl(path, **kwargs):
+        if path == helper.PAM_DIR:
+            return ['system.posix_acl_default']
+        return attributes(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'listxattr', with_default_acl)
+        for action in (helper.refresh, helper.remove_desktop):
+            with pytest.raises(ValueError):
+                action()
+            assert desktop.kde.read_bytes() == wrapper and desktop.backup.read_bytes() == native
+            assert not desktop.manager.admits_limited_desktop()
+    helper.refresh()
+    assert desktop.kde.read_bytes() == b'# updated\n' + wrapper
+    helper.remove_desktop()
+    assert desktop.kde.read_bytes() == native and not desktop.backup.exists()
+
+
+@pytest.mark.parametrize('conflict', ['script', 'receipt', 'private-file', 'private-directory', 'private-backup-dir'])
+def test_fedora_conflicts_suspend_entry_without_disabling_a_live_desktop(fedora_desktop, conflict):
+    desktop = fedora_desktop
+    helper = desktop.helper
+    copy = helper.PROFILE_DIR / 'locker-system-auth'
+    if conflict in ('script', 'receipt'):
+        path = desktop.marker if conflict == 'script' else desktop.plasma.receipt_for(desktop.marker)
+        original = path.read_bytes()
+        path.write_bytes(b'# local replacement\n')
+    else:
+        path = {'private-file': copy, 'private-directory': copy.parent,
+                'private-backup-dir': desktop.backup.parent}[conflict]
+        mode = stat.S_IMODE(path.stat().st_mode)
+        path.chmod(mode & 0o700)
+    with pytest.raises(ValueError):
+        helper.refresh()
+    assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    if conflict in ('script', 'receipt'):
+        assert path.read_bytes() == b'# local replacement\n'
+        path.write_bytes(original)
+    else:
+        assert stat.S_IMODE(path.stat().st_mode) == mode & 0o700
+        path.chmod(mode)
+    helper.refresh()
+    assert desktop.manager.admits_limited_desktop()
+
+
+def test_fedora_refresh_rechecks_manager_vendor_and_effective_stacks(fedora_desktop):
+    desktop = fedora_desktop
+    helper = desktop.helper
+    greeter = helper.PAM_DIR / 'plasmalogin-greeter'
+    adapter = greeter.read_bytes()
+    assert helper.configure('install', plasma=True)[greeter.name].encode() == adapter
+    greeter.unlink()
+    helper.refresh()
+    assert greeter.read_bytes() == adapter and desktop.marker.is_file()
+    greeter.write_bytes(b'# administrator override\n')
+    with pytest.raises(ValueError, match='preserving unowned or modified'):
+        helper.refresh()
+    with pytest.raises(ValueError):
+        helper.configure('install', plasma=True)
+    assert greeter.read_bytes() == b'# administrator override\n'
+    assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    greeter.write_bytes(adapter)
+    normal = helper.VENDOR_PAM / 'plasmalogin'
+    original = normal.read_bytes()
+    normal.write_bytes(b'# local edit\n' + original)
+    with pytest.raises(ValueError):
+        helper.refresh()
+    assert normal.read_bytes() == b'# local edit\n' + original
+    normal.write_bytes(original)
+    for name, rule in [('plasmalogin', b'account required pam_access.so\n'),
+                       ('plasmalogin-autologin', b'account sufficient pam_permit.so\n'),
+                       ('plasmalogin-greeter', b'session include system-auth\n')]:
+        path = helper.VENDOR_PAM / name
+        previous = path.read_bytes()
+        path.write_bytes(desktop.ship(path, rule + previous, 'plasma-login-manager'))
+        with pytest.raises(ValueError):
+            helper.refresh()
+        assert path.read_bytes() == rule + previous
+        path.write_bytes(desktop.ship(path, previous, 'plasma-login-manager'))
+    helper.refresh()
+    desktop.current.append('with-faillock')
+    with pytest.raises(ValueError):
+        helper.refresh()
+    assert desktop.current[-1] == 'with-faillock'
+    desktop.current.pop()
+    for path in helper.VENDOR_PAM.glob('plasmalogin*'):
+        del desktop.headers[path]
+        path.unlink()
+    helper.refresh()
+    assert desktop.manager.active and not desktop.manager.admits_limited_desktop()
+    assert f'auth substack {desktop.backup}\n' in desktop.kde.read_text()
+    assert not (helper.PAM_DIR / 'plasmalogin').exists()
+    assert not (helper.PAM_DIR / 'plasmalogin-greeter').exists()
+
+
 @pytest.mark.parametrize('installed', [False, True])
 @pytest.mark.parametrize('conflict', ['profile', 'account', 'vendor-account', 'session', 'autologin', 'greeter', 'local'])
 def test_unsafe_plasma_path_stays_unpublished_without_replacing_policy(pam_machine, conflict, installed):
@@ -153,6 +457,44 @@ def test_autologin_cannot_reset_a_managed_refusal(pam_machine, common):
         helper.configure('install', plasma=True)
     assert path.read_text() == changed and current[0] == 'local'
     assert not helper.STATE.exists() and not helper.PROFILE_DIR.exists()
+
+
+@pytest.mark.parametrize('profile', ['existing', 'private-parent', 'new', 'remove-new'])
+def test_private_pam_directory_can_be_corrected_before_plasma_retry(pam_machine, monkeypatch, profile):
+    helper, current, _commands = pam_machine
+    plasma_vendor(helper)
+    directory = helper.PROFILE_DIR
+    if profile == 'existing':
+        helper.configure('install')
+        before = helper.digests()
+    elif profile == 'private-parent':
+        directory = helper.PROFILE_DIR.parent
+        directory.mkdir(parents=True)
+        directory.parent.chmod(0o755)
+    selected = current.copy()
+    with monkeypatch.context() as patch:
+        if profile in ('new', 'remove-new'):
+            run = helper.run
+
+            def private_profile(*args, **kwargs):
+                result = run(*args, **kwargs)
+                if args[0] == 'create-profile':
+                    directory.chmod(0o700)
+                return result
+
+            patch.setattr(helper, 'run', private_profile)
+        else:
+            directory.chmod(0o700)
+        with pytest.raises(ValueError):
+            helper.configure('install', plasma=True)
+    assert current == selected and stat.S_IMODE(directory.stat().st_mode) == 0o700
+    if profile == 'existing':
+        assert helper.digests() == before
+    if profile != 'remove-new':
+        directory.chmod(0o755)
+        assert 'plasmalogin' in helper.configure('install', plasma=True)
+    helper.configure('remove')
+    assert current[0] == 'local' and not helper.PROFILE_DIR.exists()
 
 
 @pytest.mark.parametrize('unsupported', ['', 'auth include vendor-stack\n'])
@@ -239,6 +581,7 @@ def prepared_fedora(pam_machine, monkeypatch):
     prepared = importlib.util.module_from_spec(spec)
     exec(compile(source.read_bytes(), str(source), 'exec'), prepared.__dict__)
     monkeypatch.setattr(prepared, 'PAM', authselect.PAM_DIR)
+    monkeypatch.setattr(prepared, 'VENDOR_PAM', authselect.VENDOR_PAM)
     monkeypatch.setattr(prepared, 'SSH_POLICY', authselect.STACK.with_name('onpc-ssh-accounts.cil'))
     monkeypatch.setattr(prepared, 'SSH_POLICY_RECEIPT', authselect.STATE.with_name('ssh-policy.json'))
     prepared.SSH_POLICY.write_bytes((ROOT / 'data/pam-configs/onpc-ssh-accounts.cil').read_bytes())

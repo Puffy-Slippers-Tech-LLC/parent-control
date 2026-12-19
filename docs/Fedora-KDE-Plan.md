@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **007 — [Keep the screen lock protected through Fedora updates](Fedora-KDE-Tasks/007.md)**.
+Next task: **008 — [Install Plasma support with the Fedora package](Fedora-KDE-Tasks/008.md)**.
 
 Add Plasma Login Manager and Plasma Wayland to the existing Fedora 44 and
 45 RPMs on x86_64. Share Plasma behavior with Kubuntu and each RPM with

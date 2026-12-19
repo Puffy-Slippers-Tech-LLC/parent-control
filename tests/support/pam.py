@@ -36,6 +36,13 @@ def load_private_pam(directory):
     return ctypes.CDLL('libpam.so.0')
 
 
+def prepare_locker_directories(root):
+    """Model system directory permissions inside the private lifecycle tree."""
+    (root / 'etc/oh-no-parent-control').mkdir()
+    for name in ('etc', 'etc/pam.d', 'etc/oh-no-parent-control', 'usr', 'usr/lib', 'usr/lib/pam.d'):
+        (root / name).chmod(0o755)
+
+
 def fedora_machine(tmp_path, monkeypatch):
     """Render the packaged profiles with private paths and an authselect double."""
     monkeypatch.setitem(sys.modules, 'distro_pam', load_module('fixture_distro_pam', ROOT / 'packaging/distro_pam.py'))
@@ -48,9 +55,13 @@ def fedora_machine(tmp_path, monkeypatch):
         ('VENDOR_PAM', 'usr/lib/pam.d'),
     ):
         monkeypatch.setattr(helper, key, tmp_path / relative)
+    distro = sys.modules['distro_pam']
+    monkeypatch.setattr(distro, 'PAM', helper.PAM_DIR)
+    monkeypatch.setattr(distro, 'VENDOR_PAM', helper.VENDOR_PAM)
     helper.STATE.parent.mkdir(parents=True)
     helper.STACK.parent.mkdir(parents=True)
     helper.PAM_DIR.mkdir(parents=True)
+    helper.PAM_DIR.parent.chmod(0o755)
     stage = load_module('fixture_pam_stage', ROOT / 'packaging/stage_distribution.py')
     helper.STACK.write_text(stage.pam_stack(ROOT))
     original = ('auth sufficient pam_unix.so nullok\nauth required pam_deny.so\n'
@@ -73,7 +84,10 @@ def fedora_machine(tmp_path, monkeypatch):
         if arguments[0] == 'current':
             return SimpleNamespace(stdout=' '.join(current) + '\n')
         if arguments[0] == 'create-profile':
-            helper.PROFILE_DIR.mkdir(parents=True)
+            for directory in (helper.PROFILE_DIR.parents[1], helper.PROFILE_DIR.parent, helper.PROFILE_DIR):
+                if not directory.exists():
+                    directory.mkdir()
+                    directory.chmod(0o755)
             for name in helper.PAM_FILES:
                 (helper.PROFILE_DIR / name).write_text(original)
             (helper.PROFILE_DIR / 'README').write_text('fixture')

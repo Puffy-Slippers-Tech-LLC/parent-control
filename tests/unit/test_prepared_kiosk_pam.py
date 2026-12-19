@@ -1363,14 +1363,22 @@ def test_removal_uses_logical_active_references_only(distro_profile_machine, dis
         assert helper.verify(distribution, installed=False) is None
 
 
-@pytest.mark.parametrize('distribution', ['ubuntu'])
-@pytest.mark.parametrize('stack', ['vendor-locker', 'local-other', 'vendor-other'])
+@pytest.mark.parametrize('distribution,stack', [
+    ('ubuntu', 'vendor-locker'), ('ubuntu', 'local-other'), ('ubuntu', 'vendor-other'),
+    ('fedora', 'local-greeter'), ('fedora', 'vendor-auto'), ('fedora', 'local-locker'),
+    ('fedora', 'vendor-common'), ('fedora', 'local-factor'),
+])
 def test_removal_preserves_pam_module_for_a_locker_reference(distro_profile_machine, distribution, stack):
     helper = distro_profile_machine
     for name in helper.FILES[distribution]:
         (helper.PAM / name).write_text('account required pam_unix.so\n')
     helper.VENDOR_PAM.mkdir(parents=True)
-    path = {'vendor-locker': helper.VENDOR_PAM / 'kde-smartcard',
+    path = {'local-greeter': helper.PAM / 'plasmalogin-greeter',
+            'vendor-common': helper.VENDOR_PAM / 'system-auth',
+            'local-factor': helper.PAM / 'gdm-fingerprint',
+            'vendor-auto': helper.VENDOR_PAM / 'plasmalogin-autologin',
+            'local-locker': helper.PAM / 'kde-u2f',
+            'vendor-locker': helper.VENDOR_PAM / 'kde-smartcard',
             'local-other': helper.PAM / 'other',
             'vendor-other': helper.VENDOR_PAM / 'other'}[stack]
     path.write_text('auth required pam_oh_no_parent_control.so\n')

@@ -329,7 +329,7 @@ and from Plasma 6.8 `kde-face` and `kde-u2f`) with the
 [locker hooks](../../data/pam-configs/oh-no-parent-control-plasma-locker).
 Resolve each service's native rules separately. The package owns the
 wrapper and any saved copy. See [Kubuntu's dpkg handling](#kubuntu-2604-lts)
-and the proposed [Fedora RPM handling](#native-pam-updates).
+and [Fedora's RPM handling](#native-pam-updates).
 
 A service the system ships no rules for wraps PAM's `other` rules, which PAM
 would use for it anyway. If an unwrapped locker reaches common authentication,
@@ -770,8 +770,9 @@ The [shared installer](../../packaging/plasma.py) owns generated files,
 locker composition, socket checks, environment scripts, bus reload and
 removal. [Ubuntu's adapter](../../packaging/ubuntu_plasma.py) supplies dpkg
 checksums, service policy, SDDM setup and PAM checks. The DEB uses this
-installer. The RPM leaves the Plasma payload and activation disabled pending
-[Fedora integration](#fedora-kde-44-and-45).
+installer. The RPM includes the shared installer, locker template and
+[native update handling](#native-pam-updates). Installing the desktop
+services and activating Plasma remain part of [Fedora integration](#fedora-kde-44-and-45).
 
 The [payload map](../../Makefile), package file lists and
 [activation digests](../../packaging/package_activation.py) cover the
@@ -978,23 +979,47 @@ requires installed verification.
 
 #### Native PAM updates
 
-Apply the [locker rules](#direct-plasma-unlock) to all five services.
+The [locker rules](#direct-plasma-unlock) cover all five services.
 The native fallback `other` denies access on both Fedora guests. The
 module checks `wheel` on Fedora and `sudo` on Ubuntu.
 
-Keep the existing old/new digest receipts. The RPM adapter reads file
-ownership, digest algorithm and digest from the installed RPM database
-inside the package transaction. Accept a native file, saved copy or
-`.rpmnew` only against the current vendor digest. Preserve local edits.
-When RPM moves an owned wrapper to `.rpmsave`, match its receipt before
-handling it. Never restore an obsolete native service.
+The [RPM triggers](../../rpm/oh-no-parent-control.spec.in) match exact
+locker, login manager, shared authentication and fallback service names
+in both PAM directories. [RPM supplies removed filenames only before
+the transaction](https://rpm.org/docs/6.0.x/manual/file_triggers.html).
+An empty directory in `/run` carries a matching removal to the final
+callbacks. The [Fedora helper](../../packaging/fedora_pam.py) refreshes
+only recorded integrations. An ordinary GNOME installation stays unchanged.
 
-Use RPM transaction file triggers on the PAM directories, filtered to
-the exact service names. Reconcile installation, replacement and retirement
-against the final package state, including login-manager updates. Refresh
-only owned integrations, as the [DEB trigger](../../debian/triggers) does.
-Publish a readable native copy before switching a wrapper. Switch to the
-native fallback before dropping a retired copy.
+Inside the transaction the helper reads the final installed RPM headers
+for each path. It verifies the owner, digest algorithm and digest of native
+rules, including the vendor login services and the locker's fallback.
+The [shared installer](../../packaging/plasma.py) accepts a current native
+file, recorded copy or `.rpmnew` with matching bytes. It checks that the
+locker can reach the selected rules and that new files will keep their
+permissions. It publishes the readable copy before switching the wrapper.
+On retirement it switches
+to the verified fallback before dropping the obsolete copy. A saved
+`.rpmsave` is removed only while the old or new wrapper receipt still
+identifies it. Administrator edits and unrelated saved files stay in place.
+
+Refresh suspends limited sign-in and unlock through Plasma Login Manager
+with one atomic write beside its final environment script. The private
+`.disabled` file doubles as the ownership record. Any file at that path
+closes entry, and only the package's own record can be removed.
+The script stays in place so the broker still counts time and locks a running
+child session at expiry, even after a restart. The broker rechecks entry
+before committing saved time, including during a return or unlock already
+in progress. A conflict or interruption leaves entry suspended.
+A retry can reopen an active manager only after
+checking the session, the authselect profile and features, the effective
+normal, automatic and greeter rules, and all owned PAM services.
+
+A trigger cannot enroll a new desktop. If the manager disappears, refresh
+withdraws its owned PAM adapters and keeps the locker rules current.
+Configuration or removal retires the remaining runtime protections and
+the [station's shell link](Package-Removal.md#pam-and-kiosk-ownership)
+under quarantine.
 
 Verify the effective PAM path through RPM upgrades and interrupted refresh.
 If a native locker reaches common authentication without its wrapper,
@@ -1005,10 +1030,10 @@ unprotected unlock.
 
 The prepared Fedora profile runs the locker's native authentication in a
 PAM substack so an early success still reaches the exemption check after
-the prompt. It keeps the effective native rules inside the owned profile
-and verifies the jump past their originals after selection. Other services
-continue through the original rules. The dedicated wrapper still owns
-the final check when present.
+the prompt. It keeps the effective native rules inside the owned profile,
+checks that the locker can read them and verifies the jump past their
+originals after selection. Other services continue through the original
+rules. The dedicated wrapper still owns the final check when present.
 
 #### SELinux and the system bus
 

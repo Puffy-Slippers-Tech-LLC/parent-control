@@ -471,10 +471,10 @@ remains listener-free and Watch remains read-only. Refresh existing baselines
 through the preparation route to apply these prerequisites.
 On Plasma, KWin shows Wayland copies to X11 apps such as `spice-vdagent` only
 while an X11 window has focus, and the agent has no Wayland support yet.
-Preparation of an SDDM guest therefore installs `xclip` and an autostart
-bridge that copies new text from Plasma's clipboard service (Klipper's D-Bus
-API, the same in every Plasma 6 release) to the X11 clipboard each second.
-Copying from the guest to the host then works as it does on GNOME.
+Plasma guest preparation installs an autostart bridge that listens for
+Klipper's D-Bus notifications with `gdbus` and forwards new clipboard text to
+X11 with `xclip`. This lets SPICE announce a copy while the console still has
+focus, even when switching quickly to a host window.
 The watch panels remain read-only; clipboard sharing is available through the
 interactive VM console.
 

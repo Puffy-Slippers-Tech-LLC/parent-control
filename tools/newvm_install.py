@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ import xml.etree.ElementTree as ET
 
 from guest_updates import PROVISIONING_USER
 from test_account_password import read_password
-from vm_config import snap_is_healthy
+from vm_config import URI, snap_is_healthy
 
 ROOT = Path(__file__).resolve().parents[1]
 GUEST = '/var/lib/onpc-newvm'
@@ -25,6 +26,7 @@ TIMEZONE = 'America/Los_Angeles'
 REAL_NAME = 'Puffy Slippers Tech LLC'
 SETUP = '/usr/local/libexec/onpc-setup'
 BOOT_TIMEOUT = 90 * 60
+SERIAL_TAIL = 128 * 1024
 
 
 def command(*args, input=None, pass_fds=()):
@@ -36,7 +38,7 @@ def command(*args, input=None, pass_fds=()):
 
 
 def virsh(*args, input=None):
-    return command('virsh', '-c', 'qemu:///system', *args, input=input)
+    return command('virsh', '-c', URI, *args, input=input)
 
 
 def check_host():
@@ -261,34 +263,77 @@ def configure_install(boot, stage, seed, options):
     ET.SubElement(drive, 'readonly')
 
 
-def boot_and_wait(identifier, xml, log, witness, phase):
+def boot_and_wait(identifier, xml, output, log, witness, phase):
+    import libvirt
+
+    if xml.findtext('uuid') != identifier:
+        raise ValueError(f'{phase}: unexpected VM UUID')
     deadline = time.monotonic() + BOOT_TIMEOUT
     # Anaconda's console can put cursor controls immediately before the marker.
     marker = re.compile(rb'(?:\x1b\[[0-?]*[ -/]*[@-~])*' + re.escape(witness.encode('ascii')))
-    # Start the inactive persistent domain with one-time XML. A later ordinary
-    # start must never inherit the unattended installer or its answer media.
+    tail = bytearray()
+    offset = log.tell()
+    dirty = False
+
+    def read_serial():
+        nonlocal dirty
+        try:
+            data = os.read(output, 65536)
+        except BlockingIOError:
+            return False
+        tail.extend(data)
+        del tail[:-SERIAL_TAIL]
+        dirty = True
+        return bool(data)
+
+    def save_tail():
+        nonlocal dirty
+        if not dirty:
+            return
+        # Overwrite only this boot's growing tail, even during a long install.
+        try:
+            log.seek(offset)
+            if log.write(tail) != len(tail):
+                raise OSError('short write')
+        except OSError as error:
+            print(f'newvm: {phase}: could not save serial output: {error}', file=sys.stderr)
+        dirty = False
+
+    # Bind only this one-time boot to this connection. Release the returned
+    # domain handle immediately so it cannot keep the connection alive on error.
+    flags = libvirt.VIR_DOMAIN_START_VALIDATE | libvirt.VIR_DOMAIN_START_AUTODESTROY
     try:
-        virsh('create', '/dev/stdin', '--validate', input=ET.tostring(xml, encoding='unicode'))
-        while time.monotonic() < deadline:
-            state = virsh('domstate', identifier, '--reason').strip()
-            if state.startswith('shut off'):
-                if state != 'shut off (shutdown)':
-                    raise ValueError(f'{phase}: unexpected power-off reason: {state}')
-                with log.open('rb') as stream:
-                    stream.seek(max(0, os.fstat(stream.fileno()).st_size - 131072))
-                    if not any(marker.fullmatch(line) for line in stream.read().splitlines()):
-                        raise ValueError(f'{phase}: guest shut down without confirming success')
-                return
-            time.sleep(min(5, max(0, deadline - time.monotonic())))
-    except KeyboardInterrupt:
-        # Ctrl+C stops the one-time boot too; the disk is preserved for inspection.
-        if virsh('domstate', identifier).strip() != 'shut off':
-            virsh('destroy', identifier)
-        raise
-    raise ValueError(f'{phase}: guest did not shut down within {BOOT_TIMEOUT // 60} minutes')
+        with libvirt.open(URI) as connection:
+            connection.createXML(ET.tostring(xml, encoding='unicode'), flags)
+            while time.monotonic() < deadline:
+                state = virsh('domstate', identifier, '--reason').strip()
+                if state.startswith('shut off'):
+                    break
+                next_check = min(deadline, time.monotonic() + 5)
+                while (wait := next_check - time.monotonic()) > 0:
+                    if not select.select([output], [], [], wait)[0]:
+                        break
+                    read_serial()
+                save_tail()
+            else:
+                raise ValueError(f'{phase}: guest did not shut down within {BOOT_TIMEOUT // 60} minutes')
+    except libvirt.libvirtError as error:
+        raise ValueError(f'{phase}: {error}') from error
+    finally:
+        # Collect bytes queued during the final state query, including failures.
+        try:
+            while read_serial():
+                pass
+        except OSError as error:
+            print(f'newvm: {phase}: could not drain serial output: {error}', file=sys.stderr)
+        save_tail()
+    if state != 'shut off (shutdown)':
+        raise ValueError(f'{phase}: unexpected power-off reason: {state}')
+    if not any(marker.fullmatch(line) for line in tail.splitlines()):
+        raise ValueError(f'{phase}: guest shut down without confirming success')
 
 
-STAGING_FILES = ('vmlinuz', 'initrd', 'seed.iso', 'serial.log')
+STAGING_FILES = ('vmlinuz', 'initrd', 'seed.iso', 'serial.log', 'serial.in', 'serial.out')
 
 
 def orphaned_staging(directory, identifiers):
@@ -304,23 +349,33 @@ def remove_staging(directory, identifier):
             raise ValueError(f'Installation files must not be a symlink: {stage}')
         for name in STAGING_FILES:
             (stage / name).unlink(missing_ok=True)
+        for path in stage.iterdir():
+            if re.fullmatch(r'serial\.log\.[0-9]+', path.name):
+                path.unlink()
         stage.rmdir()
 
 
 @contextmanager
 def staging(disk, identifier):
-    # These files are directly opened by system QEMU. Stage only its per-VM
-    # media beside the disk; credentials in the seed remain mode 0600.
+    # System QEMU opens its per-VM media and serial pipes beside the disk.
+    # Only this launcher opens the diagnostic log, so libvirt cannot rotate it.
     stage = Path(tempfile.mkdtemp(prefix=f'.newvm-{identifier}-', dir=disk.parent))
     stage.chmod(0o711)
     try:
-        yield stage
+        log = stage / 'serial.log'
+        log.touch(mode=0o600, exist_ok=False)
+        for name in ('serial.in', 'serial.out'):
+            os.mkfifo(stage / name, 0o600)
+        # Keep the pipe open across boots even when QEMU owns its pathname.
+        with os.fdopen(os.open(stage / 'serial.out', os.O_RDWR | os.O_NONBLOCK), 'rb') as output, \
+                log.open('wb', buffering=0) as stream:
+            yield stage, output.fileno(), stream
     except BaseException:
         print(f'newvm: preserved provisioning files for {identifier} at {stage}',
               file=sys.stderr, flush=True)
         raise
     else:
-        for name in ('vmlinuz', 'initrd', 'serial.log'):
+        for name in ('vmlinuz', 'initrd', 'serial.log', 'serial.in', 'serial.out'):
             (stage / name).unlink()
         stage.rmdir()
 
@@ -350,13 +405,11 @@ def install(vm, identifier):
     mac = interface_mac.get('address', '') if interface_mac is not None else ''
     if re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', mac) is None:
         raise ValueError('Missing or invalid VM MAC address')
-    with staging(vm.disk_anchor, identifier) as stage:
+    with staging(vm.disk_anchor, identifier) as (stage, output, log):
         for member, name in zip(options[:2], ('vmlinuz', 'initrd'), strict=True):
             command('xorriso', '-indev', str(iso), '-osirrox', 'on', '-extract',
                     member, str(stage / name))
         seed = make_seed(stage, vm, distribution, version, desktop, mac, identifier)
-        log = stage / 'serial.log'
-        log.touch(mode=0o600, exist_ok=False)
         boot = copy.deepcopy(original)
         reboot = boot.find('on_reboot')
         if reboot is None:
@@ -366,10 +419,10 @@ def install(vm, identifier):
         for device in (*devices.findall('filesystem'), *devices.findall('console')):
             devices.remove(device)
         serial = devices.find('serial')
-        serial.set('type', 'file')
+        serial.set('type', 'pipe')
         for child in serial.findall('source'):
             serial.remove(child)
-        ET.SubElement(serial, 'source', path=str(log), append='on')
+        ET.SubElement(serial, 'source', path=str(stage / 'serial'))
 
         def eject(xml):
             drive = xml.find('./devices/disk[@device="cdrom"]')
@@ -383,7 +436,8 @@ def install(vm, identifier):
         installer = copy.deepcopy(boot)
         configure_install(installer, stage, seed, options)
         print(f'newvm: installing {distribution} {version} with {desktop} on {vm.name}', flush=True)
-        boot_and_wait(identifier, installer, log, 'ONPC-NEWVM-INSTALLED ' + identifier, 'OS installation')
+        boot_and_wait(identifier, installer, output, log, 'ONPC-NEWVM-INSTALLED ' + identifier,
+                      'OS installation')
         require_off()
         eject(original)
         virsh('define', '/dev/stdin', '--validate', input=ET.tostring(original, encoding='unicode'))
@@ -392,10 +446,10 @@ def install(vm, identifier):
         print(f'newvm: booting {vm.name} from disk and applying updates', flush=True)
         cleanup_kernels = distribution == 'ubuntu'
         if cleanup_kernels:
-            boot_and_wait(identifier, boot, log, 'ONPC-NEWVM-UPDATES-APPLIED ' + identifier,
+            boot_and_wait(identifier, boot, output, log, 'ONPC-NEWVM-UPDATES-APPLIED ' + identifier,
                           'First-boot updates')
             print(f'newvm: booting {vm.name} again to clean up unused kernels', flush=True)
-        boot_and_wait(identifier, boot, log, 'ONPC-NEWVM-UPDATED ' + identifier,
+        boot_and_wait(identifier, boot, output, log, 'ONPC-NEWVM-UPDATED ' + identifier,
                       'Kernel cleanup' if cleanup_kernels else 'First-boot updates')
         actual = ET.fromstring(virsh('dumpxml', identifier, '--inactive'))
         if actual.find('./devices/disk[@device="cdrom"]/source') is not None:

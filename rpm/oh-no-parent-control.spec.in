@@ -154,6 +154,7 @@ for script in rpm-lifecycle/rpm-*; do /bin/sh -n "$script"; done
 # Read the entire list so RPM can finish writing the trigger input.
 %global onpc_pam_files /(etc|usr/lib)/pam[.]d/(kde(-fingerprint|-smartcard|-face|-u2f)?|plasmalogin(-autologin|-greeter)?|other|(system|password|fingerprint|smartcard)-auth)
 %global onpc_pam_pending /run/oh-no-parent-control-pam-refresh
+%global onpc_plasma_session /usr/share/wayland-sessions/plasma[.]desktop
 
 # RPM supplies the erased paths only before the transaction. Carry the
 # decision to the final callbacks without recording any paths or PAM data.
@@ -162,10 +163,16 @@ if grep -Ex '%{onpc_pam_files}' >/dev/null; then
     mkdir -p -m 0700 %{onpc_pam_pending}
 fi
 
-%transfiletriggerin -- /etc/pam.d /usr/lib/pam.d
-if grep -Ex '%{onpc_pam_files}' >/dev/null || [ -d %{onpc_pam_pending} ]; then
+%transfiletriggerin -- /etc/pam.d /usr/lib/pam.d /usr/share/wayland-sessions
+if grep -Ex '%{onpc_pam_files}|%{onpc_plasma_session}' >/dev/null || [ -d %{onpc_pam_pending} ]; then
     if [ -d %{onpc_pam_pending} ]; then rmdir %{onpc_pam_pending} || exit 1; fi
-    %{_libexecdir}/oh-no-parent-control-fedora-pam refresh
+    if setup=$(%{_libexecdir}/oh-no-parent-control-fedora-pam desktop-setup-needed) && [ "$setup" = yes ]; then
+        # Plasma and its login manager arrived after the last configuration.
+        # Configure again, so that the new sign-in screen admits children with limits.
+        /bin/sh %{_datadir}/oh-no-parent-control/lifecycle/postinst configure
+    else
+        %{_libexecdir}/oh-no-parent-control-fedora-pam refresh
+    fi
 fi
 
 %transfiletriggerpostun -- /etc/pam.d /usr/lib/pam.d

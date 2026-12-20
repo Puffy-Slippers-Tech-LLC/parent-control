@@ -235,7 +235,7 @@ def fedora_desktop(fedora_desktop_machine):
     return desktop
 
 
-def test_fedora_activation_reload_failure_stays_closed_until_reconfiguration(fedora_desktop, monkeypatch):
+def test_fedora_activation_reload_failure_stays_closed_until_reconfiguration(fedora_desktop, monkeypatch, capsys):
     desktop = fedora_desktop
     helper, plasma = desktop.helper, desktop.plasma
     native_gdm = helper.PAM_DIR / 'gdm-password'
@@ -255,6 +255,9 @@ def test_fedora_activation_reload_failure_stays_closed_until_reconfiguration(fed
         patch.setattr(plasma, 'run', fail_reload)
         with pytest.raises(subprocess.CalledProcessError):
             helper.activate()
+    # An interrupted setup is retried by configuration, never from a trigger.
+    helper.desktop_setup_needed()
+    assert capsys.readouterr().out == 'no\n'
     helper.refresh()
     assert not desktop.manager.admits_limited_desktop()
     with pytest.raises(ValueError, match='suspended'):
@@ -323,6 +326,30 @@ def test_fedora_reconfigure_with_no_plasma_session_retires_integration(fedora_de
     assert not any((helper.PAM_DIR / name).exists() for name in helper.ADAPTERS)
 
 
+def test_fedora_trigger_asks_for_one_setup_when_plasma_arrives_later(fedora_desktop_machine, capsys):
+    desktop = fedora_desktop_machine
+    helper, plasma = desktop.helper, desktop.plasma
+
+    def answer():
+        helper.desktop_setup_needed()
+        return capsys.readouterr().out
+
+    session = plasma.PLASMA_SESSION.read_bytes()
+    plasma.PLASMA_SESSION.unlink()
+    helper.install()  # Workstation alone.
+    helper.activate()
+    assert answer() == 'no\n'
+    plasma.write(plasma.PLASMA_SESSION, session, 0o644)
+    assert answer() == 'yes\n'
+    guard = plasma.STATE_DIRECTORY / 'migration-in-progress'
+    guard.touch()  # A configuration is already under way.
+    assert answer() == 'no\n'
+    guard.unlink()
+    helper.install()
+    helper.activate()
+    assert desktop.manager.active and answer() == 'no\n'
+
+
 def test_fedora_does_not_enroll_sddm_without_plasma_login_manager(fedora_desktop_machine):
     desktop = fedora_desktop_machine
     helper, plasma = desktop.helper, desktop.plasma
@@ -340,6 +367,7 @@ def test_fedora_does_not_enroll_sddm_without_plasma_login_manager(fedora_desktop
     sddm = helper.PAM_DIR / 'sddm'
     native = b'auth include password-auth\n'
     plasma.write(sddm, native, 0o644)
+    assert not plasma.setup_needed(helper.MANAGER, helper.manager_installed)
     plasma.SYSTEMD.rmdir()
     helper.install()
     helper.activate()

@@ -199,6 +199,21 @@ def usable_session():
     return bool(command) and desktop.get('Desktop Entry', 'Hidden', fallback='false') != 'true'
 
 
+def setup_needed(manager, pair_installed):
+    """Whether a usable Plasma pair arrived after the last product configuration.
+
+    Package triggers ask this when another package changes the native files.
+    SDDM's theme can be configured before Plasma arrives. Only the final
+    environment script and its receipt mark desktop activation. A missing
+    owned script needs repair, not a new setup. Interrupted configuration
+    keeps its migration guard until the package manager retries it.
+    """
+    marker = final_env(manager)
+    return (not os.path.lexists(marker) and not os.path.lexists(receipt_for(marker))
+            and not os.path.lexists(STATE_DIRECTORY / 'migration-in-progress')
+            and usable_session() and pair_installed())
+
+
 def locker_original(path, backup, source):
     """Accept a native file verified by the adapter, or its preserved copy."""
     recorded = owned(backup, check=True)

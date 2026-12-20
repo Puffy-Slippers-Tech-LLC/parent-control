@@ -1,7 +1,13 @@
 #!/bin/sh
 set -e
 if [ "$1" = triggered ]; then
-    exec /usr/libexec/oh-no-parent-control-distro-pam --distribution ubuntu refresh-lockers
+    helper=/usr/libexec/oh-no-parent-control-distro-pam
+    if setup=$("$helper" --distribution ubuntu desktop-setup-needed) && [ "$setup" = yes ]; then
+        # SDDM and Plasma arrived after the last configuration.
+        set -- configure
+    else
+        exec "$helper" --distribution ubuntu refresh-lockers
+    fi
 fi
 
 # Expanded from packaging/lifecycle by the post-dh_installdeb hook.

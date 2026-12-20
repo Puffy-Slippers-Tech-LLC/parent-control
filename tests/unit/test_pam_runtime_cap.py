@@ -232,8 +232,9 @@ PAM_CHANGE_EXPIRED_AUTHTOK = 0x0020
 PAM_TEXT_INFO = 4
 
 
-def profile_entries(kind, product):
-    name = "kiosk-only" if kind == "session" else "sddm"
+def profile_entries(kind, product, *, name=None):
+    if name is None:
+        name = "kiosk-only" if kind == "session" else "sddm"
     profile = (ROOT / f"data/pam-configs/oh-no-parent-control-{name}").read_text()
     lines = profile.split(f"\n{kind.capitalize()}:\n", 1)[1].splitlines()
     entries = []
@@ -478,22 +479,31 @@ def test_fedora_password_renewal_preserves_exempt_accounts(fedora_stack, entry_c
     ("sddm", False, 0),
     ("gdm-password", True, 0),
 ])
+@pytest.mark.parametrize("fallback", [False, True], ids=["unix", "sss"])
 def test_sddm_expired_password_change_requires_new_sign_in_only_for_limited_children(
-        pam_modules, entry_check, tmp_path, service, limited, expected):
+        pam_modules, entry_check, tmp_path, service, limited, expected, fallback):
     product, fixture = pam_modules
     entry_check.allow(status=int(limited))
+    # Unix success jumps over the fallback. If Unix fails, a sufficient
+    # directory password change would otherwise bypass the additional guard.
+    unix = "pam_deny.so" if fallback else fixture
     (tmp_path / service).write_text(
         f"auth required {fixture} success\n"
         f"account [new_authtok_reqd=done default=die] {fixture} change-password\n"
         f"account required {product}\n"
-        f"password requisite {fixture}\n"
+        f"password [success=6 default=ignore] {unix}\n"
+        + profile_entries("password", product, name="sddm-fallback")
+        + f"password sufficient {fixture}\n"
+        "password requisite pam_deny.so\n"
+        "password required pam_permit.so\n"
         + profile_entries("password", product)
     )
     with pam_transaction(tmp_path, service) as (pam, handle):
         assert pam.pam_authenticate(handle, 0) == 0
         assert pam.pam_acct_mgmt(handle, 0) == PAM_NEW_AUTHTOK_REQD
         assert pam.pam_chauthtok(handle, PAM_CHANGE_EXPIRED_AUTHTOK) == expected
-        assert pam.pam_getenv(handle, b"ONPC_TEST_PASSWORD_CHANGED") == b"yes"
+        changed = pam.pam_getenv(handle, b"ONPC_TEST_PASSWORD_CHANGED")
+        assert changed == (None if fallback and expected == PAM_PERM_DENIED else b"yes")
     assert entry_check.calls == ([f"unrestricted sddm {pam_username('sddm')}"] if service == "sddm" else [])
 
 

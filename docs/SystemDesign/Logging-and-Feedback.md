@@ -248,7 +248,8 @@ and the Plasma lock screen share one record:
   the helper's source line, beside the step it refused
 - a check that never answered: a helper that was killed or could not run, or a
   lock-screen worker that stopped before its reply
-- a sign-in refused because it used an unsupported route
+- a sign-in refused because it used an unsupported route, including a limited
+  child's choice of a desktop that a Plasma login manager is not paired with
 
 The [native PAM module](../../tools/pam_oh_no_parent_control.c) also records
 local diagnostic details when it cannot verify a fresh account, the station,

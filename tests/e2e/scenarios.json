@@ -26,7 +26,7 @@
           {"id": "step-1", "operation": "ui", "description": "Check that the computer has Plasma, Xfce and the downloaded Sway packages. Sign Jordan in to Plasma by command while Jordan has no limits, and read Jordan's saved desktop choice."},
           {"id": "step-2", "operation": "ui", "description": "Jamie signs in, sets Jordan's limit with thirty minutes in Parent, reads the GNOME-only notice beside the switch, installs Sway from its downloaded packages and signs out."},
           {"id": "step-3", "operation": "ui", "description": "Read Jordan's saved desktop choice, then sign Jordan in with it."},
-          {"id": "step-4", "operation": "ui", "description": "Choose Plasma, Xfce and the newly installed Sway for Jordan and try each sign-in."},
+          {"id": "step-4", "operation": "ui", "description": "Try Plasma for Jordan. Sign in again without choosing a desktop, then try Xfce and the newly installed Sway."},
           {"id": "step-5", "operation": "ui", "description": "Sign Riley, who has no limits, in to Plasma and Sway."},
           {"id": "step-6", "operation": "ui", "description": "Jamie signs in, turns Jordan's limit off in Parent and signs out. Sign Jordan in to Plasma again."},
           {"id": "step-7", "operation": "ui", "description": "Sign Jamie in to Xfce."}
@@ -37,13 +37,13 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-7", "description": "With limits on, Parent explains that the child can sign in only to GNOME. Turning limits on replaces Jordan's saved Plasma choice, so the next sign-in opens GNOME. Plasma and Sway, installed after limits were turned on, each return Jordan to the sign-in screen without a desktop; Xfce is refused and no desktop opens. Riley and Jamie sign in to every desktop, and with limits off Jordan uses Plasma again. Where GDM can no longer start X11 sessions, the Xfce sign-ins do not apply."}
+          {"id": "visible-result", "step_id": "step-7", "description": "With limits on, Parent explains that the child can sign in only to GNOME. Turning limits on replaces Jordan's saved Plasma choice, so the next sign-in opens GNOME. Plasma and the newly installed Sway each return Jordan to the sign-in screen with GNOME preselected. The retry after Plasma opens GNOME without a menu change. Xfce is refused and no desktop opens. Riley and Jamie keep their desktop choices, and with limits off Jordan uses Plasma again. Where GDM can no longer start X11 sessions, the Xfce sign-ins do not apply."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 3600,
-      "matrix": {"dimensions": {"route": ["desktop"]}, "full_combinations": [], "rationale": "One history covers the saved-choice reset, the refusal of a Wayland, an X11 and a newly installed desktop, the unaffected child and parent, and the return of the choice once limits are off. Desktops are driven by commands only: the account's saved choice, one automatic GDM sign-in and the resulting session."},
+      "matrix": {"dimensions": {"route": ["desktop"]}, "full_combinations": [], "rationale": "One history covers the saved-choice reset, refusal and recovery, an X11 and a newly installed desktop, the unaffected child and parent, and the return of the choice once limits are off. Each attempt uses the account's saved choice and a guarded GDM password challenge."},
       "variants": [
         {"coverage_id": 278, "id": "limited-child-gnome-only", "owner": "child-access", "parameters": {"route": "desktop"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/desktop_choice_case.py", "test_id": "limited-child-gnome-only"}}
       ]
@@ -112,7 +112,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-4", "description": "At zero the right password returns Riley to a usable account list without a desktop. After the approval Riley's Plasma Wayland desktop opens, the work fixture works and both blocked fixtures are refused. With time left GNOME, Xfce and the later-installed Sway each return Riley to the account list and no desktop opens."}
+          {"id": "visible-result", "step_id": "step-4", "description": "At zero the right password returns Riley to a usable account list without a desktop. After the approval Riley's Plasma Wayland desktop opens, the work fixture works and both blocked fixtures are refused. With time left GNOME, Xfce and the later-installed Sway are each refused on the same sign-in screen. No desktop opens and the family's saved choice stays unchanged."}
         ],
         "backend": [], "other_user": []
       },

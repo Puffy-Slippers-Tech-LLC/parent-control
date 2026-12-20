@@ -59,7 +59,7 @@ STATION_REFUSAL = 'onpc.session-gate outcome=refused reason=station-entry'
 BINDINGS['standard-select-station'] = ('standard', 'select-station')
 BINDINGS['standard-verify-station-refusal'] = ('standard', 'verify-station-refusal')
 LABELS['select-station'] = 'Selecting the request-station session through AccountsService'
-LABELS['verify-station-refusal'] = 'Verifying the rejected launch and restoring desktop routing'
+LABELS['verify-station-refusal'] = 'Verifying the station refusal and closed login session'
 BINDINGS['parent-desktop-identity'] = ('parent', 'desktop-identity')
 BINDINGS['second-parent-desktop-identity'] = ('second-parent', 'desktop-identity')
 BINDINGS['child-desktop-identity'] = ('child', 'desktop-identity')
@@ -1662,21 +1662,29 @@ def classic_session(account, action):
 
 
 def station_attempt_receipt(receipt):
-    require(type(receipt) is dict and set(receipt) == {'since_us', 'original_routing'}
+    require(type(receipt) is dict and set(receipt) == {'since_us', 'uid'}
             and type(receipt['since_us']) is int and 0 < receipt['since_us'] < 10**16
-            and type(receipt['original_routing']) is list and len(receipt['original_routing']) == 2
-            and all(type(value) is str and re.fullmatch(r'[A-Za-z0-9_-]{0,64}', value)
-                    for value in receipt['original_routing'])
-            and receipt['original_routing'][0] != STATION_ROUTING[0], 'station-attempt-receipt')
+            and type(receipt['uid']) is int and receipt['uid'] >= 1000, 'station-attempt-receipt')
 
 
 def station_attempt(account, receipt):
-    """Select the saved GDM choice before login; restore it after observed refusal."""
+    """Select the station once. Leave the next GDM choice to the product."""
     sys.path.insert(0, '/var/tmp/onpc-system-input')
     import system_guest as guest
 
     guest.guard()
     entry_identity(sessions(), account.pw_uid, 'fresh')
+    if receipt is not None:
+        require(receipt['uid'] == account.pw_uid and receipt['since_us'] <= time.monotonic_ns() // 1000,
+                'station-attempt-identity')
+        call(['/usr/bin/journalctl', '--sync'])
+        raw = call(['/usr/bin/journalctl', '-b', '--no-pager', '-n', '1', '--output=json',
+                    '--output-fields=MESSAGE', f'_UID={account.pw_uid}',
+                    'SYSLOG_IDENTIFIER=oh-no-parent-control-session-gate', 'MESSAGE=' + STATION_REFUSAL])
+        require(raw and int(json.loads(raw)['__MONOTONIC_TIMESTAMP']) >= receipt['since_us'],
+                'station-entry-refusal-unobserved')
+        return {'station_entry_refused': True, 'ordinary_session_closed': True}
+
     address = ['org.freedesktop.Accounts', f'/org/freedesktop/Accounts/User{account.pw_uid}',
                'org.freedesktop.Accounts.User']
     properties = ('Session', 'SessionType')
@@ -1686,27 +1694,12 @@ def station_attempt(account, receipt):
                                  'get-property', *address, name]))['data'] for name in properties]
 
     before = read_routing()
-    if receipt is None:
-        receipt = {'since_us': time.monotonic_ns() // 1000, 'original_routing': before}
-        station_attempt_receipt(receipt)
-        wanted = STATION_ROUTING
-        result = {'attempt': receipt}
-    else:
-        require(receipt['since_us'] <= time.monotonic_ns() // 1000, 'station-attempt-time')
-        require(before == STATION_ROUTING, 'station-attempt-routing-changed')
-        call(['/usr/bin/journalctl', '--sync'])
-        raw = call(['/usr/bin/journalctl', '-b', '--no-pager', '-n', '1', '--output=json',
-                    '--output-fields=MESSAGE', f'_UID={account.pw_uid}',
-                    'SYSLOG_IDENTIFIER=oh-no-parent-control-session-gate', 'MESSAGE=' + STATION_REFUSAL])
-        require(raw and int(json.loads(raw)['__MONOTONIC_TIMESTAMP']) >= receipt['since_us'],
-                'station-entry-refusal-unobserved')
-        wanted = receipt['original_routing']
-        result = {'station_entry_refused': True, 'ordinary_session_closed': True, 'routing_restored': True}
-    for name, old, value in zip(properties, before, wanted):
+    require(before[0] != STATION_ROUTING[0], 'station-attempt-already-selected')
+    for name, old, value in zip(properties, before, STATION_ROUTING):
         if old != value:
             call(['/usr/bin/busctl', '--system', 'call', *address, 'Set' + name, 's', value])
-    require(read_routing() == wanted, 'station-attempt-routing-readback')
-    return result
+    require(read_routing() == STATION_ROUTING, 'station-attempt-routing-readback')
+    return {'attempt': {'since_us': time.monotonic_ns() // 1000, 'uid': account.pw_uid}}
 
 
 def execute(binding, *, diagnostic=False, station_receipt=None):
@@ -2035,7 +2028,7 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
     if selection:
         expected = {'operation': binding, 'outcome': 'passed', 'interface': 'system session'}
         if action == 'verify-station-refusal':
-            expected.update(station_entry_refused=True, ordinary_session_closed=True, routing_restored=True)
+            expected.update(station_entry_refused=True, ordinary_session_closed=True)
         else:
             station_attempt_receipt(result.get('attempt'))
             expected['attempt'] = result['attempt']

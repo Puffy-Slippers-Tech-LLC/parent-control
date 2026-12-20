@@ -339,10 +339,11 @@ Keep the station's desktop entry visible in GDM's session menu. GNOME Shell 51
 can turn the fallback desktop into an explicit selection when marking the menu
 item active. The saved station session must be available in that menu to replace
 the fallback during passwordless entry. The menu lists the same sessions for
-ordinary accounts. If an ordinary user chooses the station session, the entry
-command exits before starting GNOME Session and GDM returns to sign-in. The
-user can choose their desktop in the session menu on the next attempt, since
-GDM can save its session selection before running the entry command.
+ordinary accounts. If an ordinary user chooses the station session, the gate
+exits before starting GNOME Session and GDM returns to sign-in. GDM can save
+the selection before running the gate. For a limited child the broker
+[clears that choice](Screen-Time.md#session-gate). Other users may need to
+choose their desktop in the session menu on the next attempt.
 [GNOME Shell session menu change](https://github.com/GNOME/gnome-shell/commit/e2aa1ff1d4)
 
 GDM's PAM stack receives no selected-command input. Do not infer a desktop barrier

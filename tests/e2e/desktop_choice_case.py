@@ -79,6 +79,7 @@ STEPS = (
     ('step-3', {'jordan-saved-default': 'system:desktop-standard-saved-default',
                 'jordan-gnome': 'system:desktop-standard-default-runs'}),
     ('step-4', {'jordan-plasma-refused': 'system:desktop-standard-plasma-refused',
+                'jordan-retry': 'system:desktop-standard-default-runs',
                 'jordan-xfce-refused': 'system:desktop-standard-xfce-refused',
                 'jordan-sway-refused': 'system:desktop-standard-sway-refused'}),
     ('step-5', {'riley-plasma': 'system:desktop-child-plasma-runs',

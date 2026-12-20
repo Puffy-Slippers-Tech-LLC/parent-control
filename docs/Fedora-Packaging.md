@@ -213,7 +213,8 @@ before creating or reusing the runtime files. They check the effective
 PAM rules, locker socket and system bus reload before publishing the
 manager hook. A failed setup requires successful configuration to open
 entry. [Native RPM triggers](SystemDesign/Plasma.md#native-pam-updates)
-can refresh an existing installation only. Final erase retires the
+refresh an existing installation. When Plasma and Plasma Login Manager
+arrive after the product, they run this configuration once. Final erase retires the
 desktop hooks and live policy before restoring authselect and removing
 the SELinux module.
 

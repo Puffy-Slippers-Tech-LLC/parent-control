@@ -15012,7 +15012,7 @@ class AccessibleUI:
 
             account = pwd.getpwnam(session_control.ACCOUNTS[role])
 
-            def failed_form(nodes):
+            def failed_form(nodes, message):
                 # A wrong password keeps SDDM's manual form: the typed name, the
                 # focused masked field and, for a few seconds, the message.
                 username, password = unique(nodes, 'text'), unique(nodes, 'password text')
@@ -15022,12 +15022,14 @@ class AccessibleUI:
                 require(identity is not None, 'ui:sddm-text-interface')
                 count = self.api.Text.get_character_count(identity)
                 return (self.api.Text.get_text(identity, 0, count) == account.pw_name
-                        and any(node.get_role_name() == 'label' and node.get_name() in SDDM_REFUSAL_MESSAGES
-                                for node in nodes))
+                        and (not message or any(
+                            node.get_role_name() == 'label' and node.get_name() in SDDM_REFUSAL_MESSAGES
+                            for node in nodes)))
 
-            def refused(form=False):
+            def refused(form=False, message=True):
                 result = surface()
-                if result is None or not (failed_form(result[2]) if form else account_list(result[2], account)):
+                if result is None or not (failed_form(result[2], message) if form
+                                          else account_list(result[2], account)):
                     return None
                 # No foreground desktop for the account; a retained one stays locked.
                 current = session_control.sessions(deadline=time.monotonic() + 10, desktop_metadata=True)
@@ -15040,10 +15042,15 @@ class AccessibleUI:
                             and node.get_name() in SDDM_REFUSAL_MESSAGES]
                 return {'message': messages[0] if len(messages) == 1 else '', 'retained': bool(owned)}
 
+            state = None
             if result_kind == 'refused':
-                # SDDM restarts its greeter after a refused desktop.
-                return self.wait(refused, operation)
-            state = self.wait(lambda: refused(form=True), operation) if result_kind == 'wrong' else None
+                # A refused automatic sign-in shows the account list. A refused
+                # desktop keeps the manual form; its message has expired by now.
+                self.wait(lambda: refused() or refused(form=True, message=False), operation)
+                if list_users() is None:
+                    return self.wait(refused, operation)
+            elif result_kind == 'wrong':
+                state = self.wait(lambda: refused(form=True), operation)
             # Cancel, or leave the failed form, through List Users.
             act(self.wait(list_users, operation), 'Press', 'ui:sddm-cancel')
             listed = self.wait(refused, operation)

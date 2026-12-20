@@ -1,0 +1,9 @@
+Name: Oh No Parent Control SDDM password fallback
+Default: no
+Priority: 200
+Password-Type: Primary
+Password:
+ [success=3 default=ignore] pam_succeed_if.so quiet service != sddm
+ [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control
+ [success=1 default=ignore] pam_succeed_if.so quiet user ingroup sudo
+ requisite pam_oh_no_parent_control.so renew

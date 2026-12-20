@@ -100,6 +100,7 @@ ACTIVATION_MANIFEST_PATHS += $(SDDM_THEMES)/Login.qml $(SDDM_THEMES)/qmldir \
 	$(DATADIR)/pam-configs/oh-no-parent-control-session-limits \
 	$(DATADIR)/pam-configs/oh-no-parent-control-kiosk-only \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm \
+	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-fallback \
 	$(DATADIR)/pam-configs/oh-no-parent-control-sddm-greeter \
 	$(DATADIR)/oh-no-parent-control/90-oh-no-parent-control.conf
 else ifeq ($(PACKAGE_DISTRIBUTION),fedora)
@@ -243,6 +244,7 @@ PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-cont
 PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/plasma_locker_pam.h
 PACKAGE_SOURCE_FILES += packaging/ubuntu_plasma.py \
 	data/pam-configs/oh-no-parent-control-sddm-greeter data/pam-configs/oh-no-parent-control-sddm \
+	data/pam-configs/oh-no-parent-control-sddm-fallback \
 	data/sddm.conf.d/90-oh-no-parent-control.conf data/plasma/Login.qml data/sddm/qmldir
 PACKAGE_SOURCE_FILES += data/plasmalogin/qmldir data/plasmalogin/base/qmldir data/systemd/user/$(PLASMA_LOGIN_DROPIN)
 PACKAGE_SOURCE_FILES += packaging/plasma.py tools/plasma_locker_auth.c tools/plasma_locker_check.py \
@@ -677,7 +679,8 @@ endif
 ifeq ($(PACKAGE_DISTRIBUTION),ubuntu)
 	install -d "$(DESTDIR)$(DATADIR)/pam-configs"
 	install -m 0644 data/pam-configs/oh-no-parent-control-session-limits data/pam-configs/oh-no-parent-control-kiosk-only \
-		data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-sddm-greeter "$(DESTDIR)$(DATADIR)/pam-configs/"
+		data/pam-configs/oh-no-parent-control-sddm data/pam-configs/oh-no-parent-control-sddm-greeter \
+		data/pam-configs/oh-no-parent-control-sddm-fallback "$(DESTDIR)$(DATADIR)/pam-configs/"
 	install -m 0644 packaging/ubuntu_plasma.py "$(DESTDIR)$(PRODUCT_LIBDIR)/lifecycle/"
 	install -m 0644 data/sddm.conf.d/90-oh-no-parent-control.conf "$(DESTDIR)$(DATADIR)/oh-no-parent-control/"
 	# Load Background.qml in the original directory so relative wallpapers still resolve.

@@ -1,12 +1,12 @@
 {
   "E2E-069": {
     "summary": "Check that a child with screen time limits can sign in only to GNOME.",
-    "expected": "Parent explains the GNOME-only rule beside the limit switch. Turning limits on replaces the child's saved Plasma choice with GNOME. Plasma and newly installed Sway return the limited child to the sign-in screen and Xfce is refused with no desktop opening, while the parent and a child without limits use them. With limits off the child uses Plasma again.",
+    "expected": "Parent explains the GNOME-only rule beside the limit switch. Turning limits on replaces the child's saved Plasma choice with GNOME. Plasma and newly installed Sway return the limited child to the sign-in screen with GNOME preselected. The next sign-in after Plasma opens GNOME. Xfce is refused with no desktop opening. The parent and a child without limits keep their choices. With limits off the child uses Plasma again.",
     "steps": [
       "Sign Jordan in to Plasma while Jordan has no limits.",
       "Jamie turns on Jordan's limit in Parent, reads the notice beside the switch and installs Sway.",
       "Check Jordan's saved choice was reset and Jordan signs in to GNOME.",
-      "Try Plasma and Sway for Jordan; each returns to the sign-in screen. Xfce is refused and no desktop opens.",
+      "Try Plasma for Jordan, retry without changing the desktop, then try Xfce and Sway.",
       "Sign Riley in to Plasma and Sway.",
       "Jamie turns Jordan's limit off; Jordan signs in to Plasma, and Jamie signs in to Xfce."
     ]
@@ -22,7 +22,7 @@
   },
   "E2E-071": {
     "summary": "Check that a limited child's fresh sign-in at SDDM opens only Plasma, and only with time.",
-    "expected": "At zero the right password returns to the account list. After a real approval Plasma Wayland opens with the app blocks in force; GNOME, Xfce and a later-installed Sway are refused with no desktop opening.",
+    "expected": "At zero the right password returns to the account list. After a real approval Plasma Wayland opens with the app blocks in force. GNOME, Xfce and a later-installed Sway are refused on the same sign-in screen without changing the family's saved choice.",
     "steps": [
       "Jamie turns on Riley's limit with no time, blocks two test apps and installs Sway.",
       "Riley's right password is refused at zero; Jamie approves twenty minutes from the station.",

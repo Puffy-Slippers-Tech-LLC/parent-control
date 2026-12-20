@@ -2738,7 +2738,11 @@ def plasma_desktop(tmp_path, plasma_integration):
     (plasma.SHARE / 'plasma-env').mkdir()
     for name in (plasma.EARLY_ENV, plasma.FINAL_ENV):
         plasma.write(plasma.SHARE / 'plasma-env' / name, (ROOT / 'data/plasma-env' / name).read_bytes(), 0o644)
-    desktop.sddm_installed = lambda: True
+    distro = sys.modules['distro_pam']
+    distro.PAM = desktop.PAM
+    distro.SDDM = tmp_path / 'usr/bin/sddm'
+    plasma.write(distro.SDDM, b'sddm', 0o755)
+    plasma.write(desktop.PAM / 'sddm', b'@include common-account\n', 0o644)
     desktop.conffiles = {}
 
     def run(args):
@@ -2768,16 +2772,34 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     local.parent.mkdir()
     local.write_text('[Daemon]\nTimeout=2\n')
     before, after = plasma.PLASMA_ENV / plasma.EARLY_ENV, plasma.final_env('sddm')
+
+    def setup_needed():
+        return plasma.setup_needed('sddm', desktop.sddm_installed)
+
     plasma.PLASMA_COMMAND.chmod(0o644)
     desktop.activate()
     assert desktop.CONFIG.is_file() and not after.exists() and not before.exists()
     assert not (desktop.PAM / 'kde').exists()
     desktop.verify()
+    assert not setup_needed()
     plasma.PLASMA_COMMAND.chmod(0o755)
+    # Plasma arrived after this configuration. A package trigger asks for one
+    # setup, unless a configuration is already under way.
+    guard = plasma.STATE_DIRECTORY / 'migration-in-progress'
+    guard.touch()
+    assert not setup_needed()
+    guard.unlink()
+    # Removing SDDM without purging leaves its PAM conffile behind.
+    manager = sys.modules['distro_pam'].SDDM
+    manager.unlink()
+    assert not setup_needed()
+    plasma.write(manager, b'sddm', 0o755)
+    assert setup_needed()
     legacy = plasma.PLASMA_ENV / plasma.FINAL_ENV
     legacy.parent.mkdir(parents=True)
     plasma.owned(legacy, (plasma.SHARE / 'plasma-env' / plasma.FINAL_ENV).read_bytes())
     desktop.activate()
+    assert not setup_needed()
     assert desktop.CONFIG.read_bytes() == template + b'\n[Theme]\nCurrent=.oh-no-parent-control/breeze\n'
     assert b'DisplayServer=x11' in template and b'SessionCommand' not in template
     for service in plasma.LOCKER_SERVICES:
@@ -2789,6 +2811,7 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     assert local.read_text() == '[Daemon]\nTimeout=2\n'
     (theme / 'base/Login.qml').unlink()
     after.unlink()
+    assert not setup_needed()  # An owned script went missing, the pair is not new.
     with pytest.raises(ValueError, match='Plasma integration not installed'):
         desktop.verify()
     desktop.activate()
@@ -2806,11 +2829,30 @@ def test_station_theme_and_locker_configuration_are_published_separately(tmp_pat
     assert not before.exists() and not after.exists()
     assert desktop.CONFIG.is_file() and not (desktop.PAM / 'kde').exists()
     desktop.verify()
-    desktop.sddm_installed = lambda: False
+    manager.unlink()
     desktop.activate()
     assert not desktop.CONFIG.exists()
     assert not list(plasma.STATE_DIRECTORY.glob('installed-plasma-*'))
     assert local.read_text() == '[Daemon]\nTimeout=2\n'
+
+
+def test_deb_trigger_configures_again_only_for_a_plasma_pair_that_arrived_later(tmp_path):
+    interests = (ROOT / 'debian/triggers').read_text().splitlines()
+    assert {'interest-noawait /usr/bin/sddm', 'interest-noawait /etc/pam.d/sddm',
+            'interest-noawait /usr/share/wayland-sessions/plasma.desktop'} <= set(interests)
+    branch = (ROOT / 'debian/postinst').read_text().split('\n# Expanded from packaging/lifecycle', 1)[0]
+    script = relocate_system_paths(branch, tmp_path) + '\necho "lifecycle $@"\n'
+    helper = tmp_path / 'usr/libexec/oh-no-parent-control-distro-pam'
+    helper.parent.mkdir(parents=True)
+    refresh = '--distribution ubuntu refresh-lockers\n'
+    # An unanswered question keeps the light refresh of existing integration.
+    for answer, expected in (('echo yes', 'lifecycle configure\n'), ('echo no', refresh), ('echo yes; exit 1', refresh)):
+        helper.write_text(f'#!/bin/sh\nif [ "$3" = desktop-setup-needed ]; then {answer}; exit; fi\necho "$@"\n')
+        helper.chmod(0o755)
+        result = subprocess.run(['/bin/sh', '-c', script, 'postinst', 'triggered', '/etc/pam.d/sddm'],
+                                env={'PATH': '/usr/bin:/bin'}, capture_output=True, text=True, check=True,
+                                timeout=10, pass_fds=scratch_descriptors())
+        assert result.stdout == expected
 
 
 @pytest.fixture

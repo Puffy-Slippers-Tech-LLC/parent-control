@@ -99,8 +99,8 @@ main(int argc, char **argv)
             strcmp(account->pw_name, KIOSK_ACCOUNT) == 0)
         goto unknown_identity;
     if (argc < 2) {
-        /* Every login manager offers the station's entry to all accounts.
-         * It carries no desktop command for them. */
+        /* GDM offers the station's entry to all accounts. It carries no
+         * desktop command for an ordinary user. */
         syslog(LOG_WARNING, "onpc.session-gate outcome=refused reason=station-entry");
         return REFUSED;
     }

@@ -203,7 +203,7 @@ fi
 %{_datadir}/polkit-1/actions/tech.puffyslippers.com.ohnoparentcontrol.*.policy
 %{_datadir}/polkit-1/rules.d/00-oh-no-parent-control-session.rules
 %{_datadir}/gnome-session/sessions/oh-no-parent-control.session
-%{_datadir}/wayland-sessions/oh-no-parent-control.desktop
+%{_datadir}/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop
 %{_datadir}/applications/com.puffyslippers.OhNoParentControl.desktop
 %{_datadir}/applications/com.puffyslippers.OhNoParentControl.ChildRequest.desktop
 %{_datadir}/applications/com.puffyslippers.OhNoParentControl.ChildPreferences.desktop

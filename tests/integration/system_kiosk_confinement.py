@@ -282,7 +282,7 @@ def verify_session_composition(record):
     guest.require(routing(account.pw_uid) == DEDICATED, 'kiosk-session:dedicated-routing')
     guest.run(['/usr/libexec/oh-no-parent-control-distro-pam',
                '--distribution', distribution, 'verify'], timeout=45)
-    desktop = installed_configuration(Path('/usr/share/wayland-sessions/oh-no-parent-control.desktop'),
+    desktop = installed_configuration(Path('/usr/share/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop'),
                                       'Desktop Entry')
     session = installed_configuration(Path('/usr/share/gnome-session/sessions/oh-no-parent-control.session'),
                                       'GNOME Session')

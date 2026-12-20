@@ -187,7 +187,8 @@ def guest_observe(binding, username):
             and ('--session=' + selected in arguments or any(
                 arguments[index:index + 2] == ['--session', selected]
                 for index in range(len(arguments) - 1))), 'selected-manager-command')
-    desktop = Path('/usr/share/wayland-sessions') / (selected + '.desktop')
+    data = Path('/usr/share/gdm/greeter') if selected == 'oh-no-parent-control' else Path('/usr/share')
+    desktop = data / 'wayland-sessions' / (selected + '.desktop')
     info = desktop.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
             and info.st_size <= 65536, 'desktop-file')

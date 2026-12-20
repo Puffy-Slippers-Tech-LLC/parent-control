@@ -71,7 +71,7 @@ def test_payload_excludes_development_files_and_keeps_runtime_assets(production_
 def test_selected_kiosk_runtime_replaces_private_framework_payload(production_payload):
     for source, installed in (
         ('wayland-sessions/oh-no-parent-control.desktop',
-         'usr/share/wayland-sessions/oh-no-parent-control.desktop'),
+         'usr/share/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop'),
         ('gnome-session/sessions/oh-no-parent-control.session',
          'usr/share/gnome-session/sessions/oh-no-parent-control.session'),
         ('systemd/user/gnome-session@oh-no-parent-control.target.d/session.conf',
@@ -86,7 +86,8 @@ def test_selected_kiosk_runtime_replaces_private_framework_payload(production_pa
         assert (production_payload / installed).read_bytes() == (ROOT / 'data' / source).read_bytes()
     assert not any('kiosk-runtime-unselected' in path.parts
                    for path in production_payload.rglob('*'))
-    desktop = (production_payload / 'usr/share/wayland-sessions/oh-no-parent-control.desktop').read_text()
+    assert not (production_payload / 'usr/share/wayland-sessions/oh-no-parent-control.desktop').exists()
+    desktop = (production_payload / 'usr/share/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop').read_text()
     app = (production_payload / 'usr/lib/systemd/user/oh-no-parent-control-app.service').read_text()
     assert 'Exec=/usr/libexec/oh-no-parent-control-session-gate\n' in desktop
     assert (production_payload / 'usr/libexec/oh-no-parent-control-session-gate').stat().st_mode & 0o111

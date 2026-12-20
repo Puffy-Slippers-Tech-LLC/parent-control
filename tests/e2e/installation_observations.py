@@ -251,7 +251,7 @@ for name, token in (
 account_stack = regular('/etc/pam.d/common-account').read_text()
 assert account_stack.index('pam_malcontent.so') < account_stack.index('pam_oh_no_parent_control.so')
 for name in (
-    '/usr/share/wayland-sessions/oh-no-parent-control.desktop',
+    '/usr/share/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop',
     '/usr/share/gnome-session/sessions/oh-no-parent-control.session',
     '/usr/share/polkit-1/rules.d/00-oh-no-parent-control-session.rules'):
     regular(name)

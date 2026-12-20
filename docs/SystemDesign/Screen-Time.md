@@ -1069,10 +1069,15 @@ gated copies. It runs as its own oneshot because the broker's
 
 - It reads `wayland-sessions` only, along the system data directories in
   `g_get_system_data_dirs()` order, as GDM does. GDM searches its internal
-  `/usr/share/gdm/greeter/wayland-sessions` first; those GNOME greeter and
-  initial-setup entries cannot be overridden and stay ungated.
-- The station's `oh-no-parent-control` entry starts the gate itself and gets
-  no copy. When GDM is
+  `/usr/share/gdm/greeter/wayland-sessions` first. The GNOME greeter and
+  initial-setup entries there stay ungated. The station's
+  [GDM-only entry](Kiosk-Confinement.md#graphical-session-selection)
+  starts the gate itself. [Older GDM daemons](https://github.com/GNOME/gdm/blob/49.0/daemon/gdm-session.c#L374-L419)
+  search only the ordinary Wayland directories and may still run during an
+  upgrade. While GDM is configured, sync also publishes a marked local copy
+  with the same session ID and command. GDM lists that ID once. Switching
+  to either Plasma manager retires the copy at sync.
+- When GDM is
   selected, its GNOME Wayland ids from the [desktop table](../../broker/oh_no_parent_control/desktops.py)
   also stay ungated. When either Plasma manager is selected, the sync wraps
   those GNOME entries too. The [SDDM adapter](Plasma.md#login-manager-and-desktop-pairing)

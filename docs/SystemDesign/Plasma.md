@@ -671,9 +671,13 @@ replace the vendor Wayland script or install a custom Fedora greeter.
    Native PAM policy still decides whether to accept an empty password.
    The [station tile](#plasma-station-tile) must open the form in one
    action without a password field or wallet prompt on both greeters.
-3. **Wayland choices.** The dedicated [entry](../../data/wayland-sessions/oh-no-parent-control.desktop)
-   stays intact. With a Plasma manager selected, [gate sync](../../tools/session_gate_sync.py)
-   also wraps GNOME choices so every other stock Wayland entry starts
+3. **Wayland choices.** The station appears only as an account. Install its
+   [dedicated entry](../../data/wayland-sessions/oh-no-parent-control.desktop)
+   in [GDM's greeter directory](Kiosk-Confinement.md#graphical-session-selection)
+   outside the shared session directories. Plasma Login Manager
+   [lists desktop files without checking NoDisplay](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/settings/models/sessionmodel.cpp#L191-L227).
+   With a Plasma manager selected, [gate sync](../../tools/session_gate_sync.py)
+   also wraps GNOME choices so every stock Wayland entry starts
    the gate. It reconciles owned copies at configuration and boot and restores
    GDM's GNOME exemptions when switching back. Plasma stays gated under
    GDM. Only SDDM hides the two kiosk examples.
@@ -686,10 +690,8 @@ replace the vendor Wayland script or install a custom Fedora greeter.
    station UID before the ordinary time check. It discards all selected
    arguments and starts the fixed GNOME Kiosk session. An uncertain
    identity cannot start a desktop. An ordinary user keeps the selected
-   command and existing checks. Choosing the kiosk as that user opens no
-   desktop and [returns to a new greeter](Kiosk-Confinement.md#plasma-station-routing).
-   The greeter can keep that choice selected, so the user picks a desktop
-   in the session menu on the next attempt.
+   command and existing checks. Leaving Plasma selected works for both
+   the station and the next ordinary sign-in.
 
 The distribution's Wayland script runs before the gate on both
 [SDDM](https://github.com/sddm/sddm/blob/4fe234b/data/scripts/wayland-session)
@@ -1288,7 +1290,7 @@ keyboard. A visible desktop alone cannot establish usable input.
 | Clean and mixed systems | Verify the starting packages and transaction. The RPM adds neither GDM nor GNOME Shell on clean KDE. A Workstation upgrade keeps its manager and desktop. Switch the default on a mixed system and check both pairings again. Add Plasma Login Manager after the product and check that the product configures itself in that transaction. |
 | Admission | Confirm actual helper arguments, PAM selection, logind identity and observation ordering. Check manual recovery after automatic refusal, retry after a grant on the same greeter, stale selections and recovery with a new greeter. A refused desktop keeps the password prompt and leaves the remembered choice unchanged. Expired accounts and password renewal leave grants and apps untouched. |
 | Messages | The **Login Failed** exception in [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement) covers only SDDM. Confirm the Fedora greeter explains exhaustion and resolve any mismatch before qualifying it. |
-| Station | First use, remembered Plasma or GNOME, typed account and the dedicated entry reach only the confined form. X11, missing hooks or an unverified command give no desktop. Check that ordinary sign-in still works. |
+| Station | The desktop menu excludes the station. First use, remembered Plasma or GNOME and typed station entry reach only the confined form. X11, missing hooks or an unverified command give no desktop. Check that ordinary sign-in still works. |
 | Desktop | Verify [Plasma 6.8 lock integrity](#plasma-68-lock-screen) and the helper's response to **Pause timer**. Check sign-out, station focus, other users and immediate re-entry. |
 | Lifecycle | Check effective bus reload, native locker updates and retirement, local edits, interrupted configuration, retry, erase and purge without related SELinux denials. Native PAM, ordinary unlock and unrelated policy survive. |
 

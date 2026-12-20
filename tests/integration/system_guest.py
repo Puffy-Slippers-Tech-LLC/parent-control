@@ -1056,7 +1056,7 @@ def installed(*, reboot_required=False, package_boot=False):
         path = Path('/usr/share/polkit-1/actions') / f'tech.puffyslippers.com.ohnoparentcontrol.{name}.policy'
         root = ET.parse(path).getroot()
         require(bool(root.findall('action')), 'polkit-action')
-    for path in ('/usr/share/wayland-sessions/oh-no-parent-control.desktop',
+    for path in ('/usr/share/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop',
                  '/usr/share/gnome-session/sessions/oh-no-parent-control.session',
                  '/usr/share/polkit-1/rules.d/00-oh-no-parent-control-session.rules'):
         require(Path(path).is_file(), 'session-or-polkit-registration')

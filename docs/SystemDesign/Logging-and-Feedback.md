@@ -186,7 +186,7 @@ are accepted. Successful checks are informational. For both Plasma managers
 the export distinguishes a failed launch check from an unsafe startup profile
 or account failure. Older SDDM authentication records remain readable.
 
-If an ordinary account chooses the station session, the
+If an ordinary account chooses the station session in GDM, the
 [session gate](Screen-Time.md#session-gate) logs
 `onpc.session-gate outcome=refused reason=station-entry` to the journal
 under `oh-no-parent-control-session-gate`. This record belongs to the

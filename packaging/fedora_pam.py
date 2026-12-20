@@ -158,6 +158,15 @@ def rpm_database():
     transaction = rpm.TransactionSet()
     if transaction.openDB() != 0:
         raise ValueError('could not open the installed RPM database')
+    # RPM 6.0 loads the signing keys on the first dbMatch, asking for the
+    # transaction lock already held by our caller. Use the separate keyring
+    # lock of newer RPMs for that read alone. Keep native verification flags.
+    if os.environ.get('ONPC_RPM_SCRIPTLET') == '1' and not rpm.expandMacro('%{?_keyring_lockpath}'):
+        rpm.addMacro('_rpmlock_path', '%{_dbpath}/.keyring.lock')
+        try:
+            transaction.getKeyring(autoload=True)
+        finally:
+            rpm.delMacro('_rpmlock_path')
     return transaction
 
 

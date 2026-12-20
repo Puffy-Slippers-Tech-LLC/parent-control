@@ -58,8 +58,11 @@ PRODUCT_PAM_REFERENCE = re.compile(
 
 def run(arguments, *, input=None):
     # Keep helper refusal reasons visible in the native package transaction.
+    env = ENV
+    if arguments[0] == str(FEDORA_HELPER) and os.environ.get('ONPC_RPM_SCRIPTLET') == '1':
+        env = {**ENV, 'ONPC_RPM_SCRIPTLET': '1'}
     return subprocess.run(arguments, input=input, check=True, stdout=subprocess.PIPE,
-                          text=True, timeout=60, env=ENV)
+                          text=True, timeout=60, env=env)
 
 
 def secure_ssh_policy_path(path, *, directory=False):

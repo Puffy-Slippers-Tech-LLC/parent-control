@@ -135,8 +135,9 @@ def rpm_scripts(root: Path, output: Path) -> None:
         (output / phase).write_text(scripts[phase])
     prefixes = {
         'pre': ('preinst', 'if [ "$1" -gt 1 ]; then set -- upgrade previous; else set -- install; fi\n'),
-        'posttrans': ('postinst', 'set -- configure\n'),
+        'posttrans': ('postinst', 'export ONPC_RPM_SCRIPTLET=1\nset -- configure\n'),
         'preun': ('prerm', '''if [ "$1" -ne 0 ]; then exit 0; fi
+export ONPC_RPM_SCRIPTLET=1
 set -- remove
 # RPM has no abort-remove callback. A read-only refusal can still encounter
 # a committed grant retirement from a previous erase.

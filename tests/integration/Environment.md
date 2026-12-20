@@ -67,12 +67,15 @@ noninteractive test-pool and preparation grants on the selected VM host.
 `./setup.sh --vm-host-only` installs its host prerequisites. Installation and
 the update boots use the registered VM's compute reservation and the
 host disk queue; the launcher waits for host compute capacity instead of failing. Developer filesystem shares are absent during those boots.
-These boots use one-time libvirt configuration, so an interrupted install cannot
-leave the unattended installer armed for the next start.
+Each one-time boot runs on a dedicated libvirt connection. If the launcher
+exits, loses its connection or times out, libvirt stops that boot. The next
+ordinary start uses the persistent VM definition.
 A failed install or update preserves the registered VM, disk, and any referenced
-provisioning files for inspection. QEMU opens the per-VM boot files and private
-serial log directly from a staging directory beside the VM disk. A failed
-preparation after successful
+provisioning files for inspection. QEMU opens the per-VM boot files and serial
+pipes from a staging directory beside the VM disk. The launcher updates its
+private `serial.log` at each status check and at boot exit, keeping up to
+128 KiB per boot. It reports diagnostic write errors separately from the
+guest's shutdown and completion checks. A failed preparation after successful
 updates can use the ordinary manual preparation recovery route. The launcher
 reports the affected VM and does not automatically erase or reinstall it.
 

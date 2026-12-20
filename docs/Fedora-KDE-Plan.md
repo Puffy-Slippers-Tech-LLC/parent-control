@@ -3,42 +3,44 @@
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
 Next task: **006 — [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md)**.
 
-Add Plasma Login Manager and Plasma Wayland to the existing Fedora 44 and
-45 RPMs on x86_64. Share Plasma behavior with Kubuntu and each RPM with
-Fedora Workstation. Replace superseded, unreleased Kubuntu code in place.
-Keep released GNOME upgrades working.
-
-[Plasma design](SystemDesign/Plasma.md) · [Fedora differences](SystemDesign/Plasma.md#fedora-kde-44-and-45) · [Installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification)
-
-[Kubuntu 26.04 LTS is qualified](SystemDesign/Plasma.md#kubuntu-qualification-result).
+Fedora 44 and 45 each have one x86_64 RPM for Workstation and
+[KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).
+Product tasks 002–005 and 007–009 are complete.
+**Installed Fedora KDE qualification is pending on both releases.**
 Task 001 verified [password sign-in and keyboard input on return](SystemDesign/Plasma.md#fedora-kde-observations)
-on both Fedora releases before installing the product. Both guests also
-had GNOME installed.
+before product installation on guests that also had GNOME.
 
-1. Complete **product tasks 002–005 and 007–009** with their affected
-   checks and builds. Keep Fedora Plasma entry for limited children
-   closed until 008 installs the sign-in, station, locker and removal
-   paths together. Finish Parent guidance, diagnostics and packaged
-   platform checks in 009.
-2. Check the changed DEB in **006**. Adapt the shared
-   tests and qualify both RPMs in 010–018. Keep clean KDE installation
-   separate from mixed desktops and Workstation upgrades.
-3. Record the accepted targets and limits in **019**.
-   As on Kubuntu, leave both Fedora KDE `official_support` flags off until
-   the owner enables them. Publishing is outside this plan.
+## Remaining qualification
+
+Use packages built from the current checkout, including the fixes since
+009. Check the shared changes against the [qualified Kubuntu baseline](SystemDesign/Plasma.md#kubuntu-qualification-result)
+and preserve existing GNOME installations and upgrades.
+
+| Tasks | What to verify |
+| --- | --- |
+| 006 | Check the shared DEB on Ubuntu and Kubuntu, including SDDM added after the product and Plasma sign-in after an X11 refusal. |
+| 010 | Start with clean KDE, without GDM or GNOME Shell. Check [stock Fedora PAM](SystemDesign/Plasma.md#fedora-account-ordering), first install, RPM verification after the widget refresh, reboot and [Parent's experimental notice](SystemDesign/Plasma.md#parent-app-and-diagnostics). |
+| 011–013 | Check the locker, approvals and the [one-click station tile](SystemDesign/Plasma.md#plasma-station-tile) shared with SDDM. Both Plasma greeters exclude the station from the desktop menu. A [refused desktop](SystemDesign/Plasma.md#admission-and-retained-sessions) leaves the password prompt open and the saved choice unchanged. |
+| 014–016 | Recover the same work after expiry, check limits with and without the widget, then verify [native updates](SystemDesign/Plasma.md#native-pam-updates), removal and reinstall. |
+| 017 | Switch managers on mixed desktops. GDM lists the [station session](SystemDesign/Kiosk-Confinement.md#graphical-session-selection) and preselects GNOME again after refusing a limited child's Wayland choice. |
+| 018 | Check Workstation upgrades and [automatic setup when Plasma Login Manager is added later](SystemDesign/Plasma.md#shared-plasma-installation). GDM must stay selected until the administrator switches managers. |
+
+Record the accepted targets and limits in 019
+only after both releases meet the [installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification).
+Leave both Fedora KDE `official_support` flags off until the owner enables
+them. Publishing is outside this plan.
 
 ## Execution
 
-Run VM tests on `myserver`. Select the full pool for the plan and the
-named families for each installed check. Use `--vmhost 'myserver'` for
-direct commands too, including where a brief still shows `local`.
+Use `--vmhost 'myserver'` for the plan and direct VM tests. Select the
+full pool for the plan and the named families for each installed check.
 Run independent tests in parallel up to the server's
 [configured capacity](../tests/integration/Environment.md#shared-vm-configuration).
 The runner shares that capacity with other work on the server.
 
-Before testing Fedora KDE, check that both `fk44` and `fk45` have eligible
-VMs on `myserver` in the [VM registry](../config/environment.json).
-Keep every required family in the selection.
+The [VM registry](../config/environment.json) includes both `fk44` and
+`fk45` on `myserver`. Check [eligibility](Mandates/VM-Mandate.MD#target-selection)
+at launch and verify the actual starting packages in 010.
 
 ```sh
 tools/execute-plan 'docs/Fedora-KDE-Plan.md' --check
@@ -48,16 +50,16 @@ tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'myserver' \
 
 ### Optional manual testing
 
-For a first pass **after 009, before 006**, add `--tasks 7` to the launch
-above when starting at 002. Both RPMs will include the planned product
-changes. Run the command again without the limit to continue. For a build
-that has also passed clean installation and reboot, wait until 010 passes.
+For an early check, use `make install` on a separate clean KDE guest and
+reboot. For a build that has passed clean installation and reboot, wait
+for 010. After 018, use the tested RPMs for a final pass.
 
-Use `make install` on a separate clean KDE guest. Try a child's password at zero time,
-approve time at the station, then leave an unsaved draft open through
-expiry. After another approval, return and type in the same draft.
-Check the greeter's final denial message and the lock screen separately.
-After 018, use the tested RPMs for a final pass.
+Leave Plasma selected. Check that the station appears only in the account
+list and one click opens the form without a password. Cancel, then try a
+limited child's password at zero time. Check the greeter's final time-limit
+message. Approve time at the station, sign in and leave an unsaved draft
+open through expiry. Try unlocking and check the lock screen's explanation.
+After another approval, return and type in the same draft.
 
 ## Checks and cleanup
 

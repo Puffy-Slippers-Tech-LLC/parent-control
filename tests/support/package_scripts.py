@@ -865,6 +865,9 @@ case "$name" in
         ;;
     restorecon|chown|chmod|systemd-sysusers|usermod|passwd|setpriv|sleep) exit 0 ;;
     oh-no-parent-control-fedora-pam)
+        if [ "${ONPC_RPM_SCRIPTLET:-}" = 1 ]; then
+            echo "$1" >> "$AUDIT_ROOT/rpm-pam-actions"
+        fi
         case "$1" in
             install)
                 if [ "${PAM_LOCAL_CHANGES:-0}" != 1 ]; then

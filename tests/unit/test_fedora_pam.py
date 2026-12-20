@@ -235,6 +235,43 @@ def fedora_desktop(fedora_desktop_machine):
     return desktop
 
 
+def test_fedora_scriptlet_reads_signed_pam_headers_without_relocking_rpm(fedora_desktop, monkeypatch):
+    helper = fedora_desktop.helper
+    rpm = sys.modules['rpm']
+    database = rpm.TransactionSet()
+    owners = database.dbMatch
+    macros = {}
+    loaded = False
+
+    def load_keys(*, autoload):
+        nonlocal loaded
+        # The outer transaction holds .rpm.lock throughout the scriptlet.
+        assert autoload and macros['_rpmlock_path'] == '%{_dbpath}/.keyring.lock'
+        loaded = True
+
+    def signed_headers(index, name):
+        assert loaded and not macros
+        return owners(index, name)
+
+    monkeypatch.setenv('ONPC_RPM_SCRIPTLET', '1')
+    rpm.expandMacro = lambda key: ''
+    rpm.addMacro = macros.__setitem__
+    rpm.delMacro = macros.pop
+    database.getKeyring = load_keys
+    database.dbMatch = signed_headers
+    helper.verify_desktop()
+
+    # Newer RPMs coordinate their own keyring reads. Standalone verification
+    # also retains the system's normal locking on older RPMs.
+    database.dbMatch = owners
+    database.getKeyring = lambda **kwargs: pytest.fail('unexpected keyring override')
+    rpm.expandMacro = lambda key: '/usr/lib/sysimage/rpm/.keyring.lock'
+    helper.verify_desktop()
+    monkeypatch.delenv('ONPC_RPM_SCRIPTLET')
+    rpm.expandMacro = lambda key: ''
+    helper.verify_desktop()
+
+
 def test_fedora_activation_reload_failure_stays_closed_until_reconfiguration(fedora_desktop, monkeypatch, capsys):
     desktop = fedora_desktop
     helper, plasma = desktop.helper, desktop.plasma

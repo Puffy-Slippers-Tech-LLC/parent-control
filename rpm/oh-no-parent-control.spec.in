@@ -165,6 +165,7 @@ fi
 
 %transfiletriggerin -- /etc/pam.d /usr/lib/pam.d /usr/share/wayland-sessions
 if grep -Ex '%{onpc_pam_files}|%{onpc_plasma_session}' >/dev/null || [ -d %{onpc_pam_pending} ]; then
+    export ONPC_RPM_SCRIPTLET=1
     if [ -d %{onpc_pam_pending} ]; then rmdir %{onpc_pam_pending} || exit 1; fi
     if setup=$(%{_libexecdir}/oh-no-parent-control-fedora-pam desktop-setup-needed) && [ "$setup" = yes ]; then
         # Plasma and its login manager arrived after the last configuration.
@@ -177,6 +178,7 @@ fi
 
 %transfiletriggerpostun -- /etc/pam.d /usr/lib/pam.d
 if [ -d %{onpc_pam_pending} ]; then
+    export ONPC_RPM_SCRIPTLET=1
     rmdir %{onpc_pam_pending} || exit 1
     %{_libexecdir}/oh-no-parent-control-fedora-pam refresh
 fi

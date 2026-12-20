@@ -288,7 +288,7 @@ def test_rpm_refreshes_only_for_exact_pam_services_after_the_transaction(tmp_pat
                             check=True, timeout=30, pass_fds=scratch_descriptors()).stdout
     helper = tmp_path / 'usr/libexec/oh-no-parent-control-fedora-pam'
     helper.parent.mkdir(parents=True)
-    helper.write_text('#!/bin/sh\necho "$@"\n')
+    helper.write_text('#!/bin/sh\ntest "$ONPC_RPM_SCRIPTLET" = 1 || exit 1\necho "$@"\n')
     helper.chmod(0o755)
     pending = tmp_path / 'run'
     pending.mkdir()
@@ -833,6 +833,7 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
     activate = 'oh-no-parent-control-distro-pam --distribution fedora activate-desktop'
     assert commands.index(pam) < commands.index(readiness) < commands.index(sync) < commands.index(activate)
     assert commands.index(activate) < commands.index(commit) < commands.index(release)
+    assert (root / 'rpm-pam-actions').read_text().splitlines() == ['install', 'activate-desktop']
     assert commands.index(release) < commands.index('systemctl --system restart oh-no-parent-control-broker.service')
     assert not any('kiosk-confinement-integration' in command for command in commands)
     assert commands.index(readiness) < commands.index('systemctl --system restart oh-no-parent-control-broker.service')
@@ -857,6 +858,7 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
     (root / 'broker-active').touch()
     (root / 'postinst').write_text(relocate_system_paths((scripts / 'postinst').read_text(), root))
     result = run()
+    assert (root / 'rpm-pam-actions').read_text().splitlines() == ['install', 'activate-desktop']
     assert result.returncode == 0, result.stderr
     reconfigured = (root / 'commands').read_text().splitlines()[len(commands):]
     stop = 'systemctl stop oh-no-parent-control-broker.service'

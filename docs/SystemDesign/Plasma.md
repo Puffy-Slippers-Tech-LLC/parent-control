@@ -1061,7 +1061,12 @@ lifecycle script instead of a refresh. RPM runs this trigger after every
 `%posttrans`, so the product's own update configures first.
 
 Inside the transaction the helper reads the final installed RPM headers
-for each path. It verifies the owner, digest algorithm and digest of native
+for each path. RPM 6.0 tries to reacquire the enclosing transaction's lock
+when the first lookup loads signing keys. The RPM scriptlets mark their
+calls so the Fedora PAM helper can preload those keys under the separate
+`.keyring.lock` used by newer RPMs. Standalone calls and RPMs that already
+define `_keyring_lockpath` use native locking. The helper keeps RPM's header
+verification settings and verifies the owner, digest algorithm and digest of native
 rules, including the vendor login services and the locker's fallback.
 The [shared installer](../../packaging/plasma.py) accepts a current native
 file, recorded copy or `.rpmnew` with matching bytes. It checks that the

@@ -198,7 +198,16 @@
       "min_product_version": "3.0",
       "fixture_path": "common/fedora/common",
       "vms": [
-        { "id": 71, "host": "local" }
+        { "id": 71, "host": "local" },
+        { "id": 701 },
+        { "id": 702 },
+        { "id": 703 },
+        { "id": 704 },
+        { "id": 705 },
+        { "id": 706 },
+        { "id": 707 },
+        { "id": 708 },
+        { "id": 709 }
       ]
     },
     {

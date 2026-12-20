@@ -1066,7 +1066,8 @@ SDDM_GREETER_ACCOUNTS = {
 # Stock SDDM theme names (provider exception): the session control's label
 # prefix, each session file's Name= and the failed-authentication notice.
 SDDM_SESSION_LABEL = 'Desktop Session: '
-SDDM_SESSIONS = {'plasma': 'Plasma (Wayland)', 'gnome': 'Ubuntu', 'xfce': 'Xfce Session', 'sway': 'Sway'}
+SDDM_SESSIONS = {'plasma': 'Plasma (Wayland)', 'gnome': 'Ubuntu', 'xfce': 'Xfce Session', 'sway': 'Sway',
+                 'station': 'Oh No! Parent Control'}
 SDDM_SESSION_OPERATIONS = {'sddm-session-' + desktop: desktop for desktop in SDDM_SESSIONS}
 SDDM_REFUSAL_MESSAGES = ('Login Failed',)
 # The account list after a cancelled or refused entry, without a desktop.

@@ -20,11 +20,11 @@ read status < '{directory}/status'
 exit "$status"
 ''')
     check.chmod(0o700)
-    kiosk = directory / "kiosk-entry"
-    kiosk.write_text(f'''#!/bin/sh
-printf '%s' "$#" > '{directory}/kiosk-argc'
+    station = directory / "gnome-session"
+    station.write_text(f'''#!/bin/sh
+printf '%s\\n' "$@" > '{directory}/station-arguments'
 ''')
-    kiosk.chmod(0o700)
+    station.chmod(0o700)
     nss = directory / "nss.c"
     nss.write_text(r'''
 #include <errno.h>
@@ -71,22 +71,24 @@ struct passwd *__wrap_getpwuid(uid_t uid)
         # The stand-in interpreter receives "-I <check> --session-gate".
         ["cc", "-Wall", "-Wextra", "-Werror", f'-DPYTHON_PATH="{check}"',
          '-DSESSION_LIMIT_CHECK_PATH="/usr/libexec/oh-no-parent-control-session-limit-check"',
-         f'-DKIOSK_ENTRY_PATH="{kiosk}"', "-Wl,--wrap=getuid,--wrap=getpwnam,--wrap=getpwuid",
+         f'-DGNOME_SESSION_PATH="{station}"', "-Wl,--wrap=getuid,--wrap=getpwnam,--wrap=getpwuid",
          "-o", str(program), str(ROOT / "tools/session_gate.c"), str(nss)],
         check=True, capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors(),
     )
     return program, directory
 
 
-def run_gate(gate, status, *, identity="ordinary"):
+def run_gate(gate, status, *, identity="ordinary", desktop=True):
+    """Run the gate as a wrapped desktop entry does, or bare as the station's own entry does."""
     program, directory = gate
     (directory / "status").write_text(f"{status}\n")
     started = directory / "started"
     checked = directory / "environment"
-    for path in (started, checked, directory / "kiosk-argc"):
+    for path in (started, checked, directory / "station-arguments"):
         path.unlink(missing_ok=True)
+    command = ["/bin/sh", "-c", f'printf "%s" "$ONPC_DESKTOP_VALUE" > "{started}"'] if desktop else []
     result = subprocess.run(
-        [str(program), "/bin/sh", "-c", f'printf "%s" "$ONPC_DESKTOP_VALUE" > "{started}"'],
+        [str(program), *command],
         env={**os.environ, "ONPC_DESKTOP_VALUE": "kept", "PYTHONPATH": "/injected", "ONPC_TEST_NSS": identity},
         capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors(),
     )
@@ -110,16 +112,40 @@ def test_account_without_limits_starts_the_desktop_unchanged(gate, identity):
 @pytest.mark.parametrize("status", [1, 2, 127])
 def test_limited_or_unconfirmed_account_returns_to_the_login_screen(gate, status):
     returncode, started, _environment = run_gate(gate, status)
-    assert returncode == 1
+    # Never 1: after it SDDM and Plasma Login Manager show no new login screen.
+    assert returncode == 2
     assert started is None
 
 
-def test_station_uid_starts_only_the_fixed_form(gate):
-    assert run_gate(gate, 2, identity="station") == (0, None, {})
-    assert (gate[1] / "kiosk-argc").read_text() == "0"
+@pytest.mark.parametrize("desktop", [False, True])
+def test_station_uid_starts_only_the_fixed_form(gate, desktop):
+    assert run_gate(gate, 2, identity="station", desktop=desktop) == (0, None, {})
+    assert (gate[1] / "station-arguments").read_text() == "--session\noh-no-parent-control\n"
+
+
+@pytest.mark.parametrize("identity", ["ordinary", "station"])
+def test_failed_session_exec_returns_127(gate, identity):
+    program, directory = gate
+    (directory / "status").write_text("0\n")
+    # Use the same non-executable target for the selected and fixed commands.
+    target = directory / "gnome-session"
+    target.chmod(0o600)
+    try:
+        result = subprocess.run([program, target], env={**os.environ, "ONPC_TEST_NSS": identity},
+                                capture_output=True, timeout=30, pass_fds=scratch_descriptors())
+        assert result.returncode == 127
+    finally:
+        target.chmod(0o700)
+
+
+@pytest.mark.parametrize("identity", ["ordinary", "absent"])
+def test_ordinary_account_choosing_the_station_entry_returns_to_the_login_screen(gate, identity):
+    assert run_gate(gate, 0, identity=identity, desktop=False) == (2, None, {})
+    assert not (gate[1] / "station-arguments").exists()
 
 
 @pytest.mark.parametrize("identity", ["lookup-error", "unidentified", "inconsistent"])
-def test_uncertain_identity_starts_neither_command(gate, identity):
-    assert run_gate(gate, 0, identity=identity) == (1, None, {})
-    assert not (gate[1] / "kiosk-argc").exists()
+@pytest.mark.parametrize("desktop", [False, True])
+def test_uncertain_identity_starts_neither_command(gate, identity, desktop):
+    assert run_gate(gate, 0, identity=identity, desktop=desktop) == (2, None, {})
+    assert not (gate[1] / "station-arguments").exists()

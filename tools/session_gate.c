@@ -1,9 +1,11 @@
 #define _GNU_SOURCE
 
-/* Session gate: route the station UID to the fixed request form. For other
- * accounts, the limit check refuses a limited child
- * under a login manager that relies on this gate, such as GDM. If the manager
- * checked the selection itself, the running OS must still admit the pairing.
+/* Session gate: the command of the station's own entry and of every Wayland
+ * entry wrapped for it. The station UID gets the fixed request form, whichever
+ * entry was selected. For other accounts, the limit check refuses a limited
+ * child under a login manager that relies on this gate, such as GDM. If the
+ * manager checked the selection itself, the running OS must still admit the
+ * pairing.
  *
  * It runs as the signing-in account with that account's environment, which
  * the account can influence. The limit check therefore gets a fixed
@@ -25,11 +27,15 @@
 #ifndef SESSION_LIMIT_CHECK_PATH
 #define SESSION_LIMIT_CHECK_PATH "/usr/libexec/oh-no-parent-control-session-limit-check"
 #endif
-#ifndef KIOSK_ENTRY_PATH
-#define KIOSK_ENTRY_PATH "/usr/libexec/oh-no-parent-control-kiosk-entry"
+#ifndef GNOME_SESSION_PATH
+#define GNOME_SESSION_PATH "/usr/bin/gnome-session"
 #endif
 #define KIOSK_ACCOUNT "oh-no-parent-control"
 #define GATE_IDENTITY "oh-no-parent-control-session-gate"
+/* SDDM and Plasma Login Manager read a session's exit status 1 as a failed
+ * password. They then start no new sign-in screen and the display stays
+ * black. A refusal must therefore never exit with 1. */
+#define REFUSED 2
 
 /* 0: start; 1: limited child refused here; anything else: the check failed. */
 static int
@@ -80,8 +86,8 @@ main(int argc, char **argv)
     if (station != NULL && station->pw_uid == uid) {
         if (uid == 0)
             goto unknown_identity;
-        char *const arguments[] = {KIOSK_ENTRY_PATH, NULL};
-        execv(KIOSK_ENTRY_PATH, arguments);
+        char *const arguments[] = {GNOME_SESSION_PATH, "--session", "oh-no-parent-control", NULL};
+        execv(GNOME_SESSION_PATH, arguments);
         syslog(LOG_ERR, "onpc.session-gate outcome=failed reason=kiosk-exec errno=%d", errno);
         return 127;
     }
@@ -93,8 +99,10 @@ main(int argc, char **argv)
             strcmp(account->pw_name, KIOSK_ACCOUNT) == 0)
         goto unknown_identity;
     if (argc < 2) {
-        syslog(LOG_ERR, "onpc.session-gate outcome=refused reason=no-command");
-        return 2;
+        /* Every login manager offers the station's entry to all accounts.
+         * It carries no desktop command for them. */
+        syslog(LOG_WARNING, "onpc.session-gate outcome=refused reason=station-entry");
+        return REFUSED;
     }
     /* Like the PAM side, root is never a limited account. */
     status = uid == 0 ? 0 : limit_status(account->pw_name);
@@ -107,9 +115,9 @@ main(int argc, char **argv)
     }
     syslog(LOG_WARNING, "onpc.session-gate outcome=refused reason=%s target=[Child user]",
            status == 1 ? "limited" : "check-error");
-    return 1;
+    return REFUSED;
 
 unknown_identity:
     syslog(LOG_WARNING, "onpc.session-gate outcome=refused reason=identity-lookup");
-    return 1;
+    return REFUSED;
 }

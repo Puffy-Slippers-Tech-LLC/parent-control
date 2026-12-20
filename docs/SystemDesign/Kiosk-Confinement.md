@@ -86,8 +86,8 @@ qualification obligations. Remote desktop testing was removed from active scope
 by the developer; no remote acceptance is claimed. Account-only probes and host
 composition cannot establish usable passwordless graphical entry.
 
-The station's own entry stays outside the limited-child
-[session gate](Screen-Time.md#session-gate). Its account is never limited.
+The [session gate](Screen-Time.md#session-gate) recognizes the station
+account before checking time limits. Its account is never limited.
 The child's **Pause timer** confirmation passes through `polkit-1`.
 
 <a id="c02-activated-session-baseline"></a>
@@ -96,9 +96,9 @@ The child's **Pause timer** confirmation passes through `polkit-1`.
 
 ## Native execution and executable identity
 
-The Wayland session's [entry command](../../tools/kiosk_entry.c) compares the
-sign-in process UID with the station account's UID and starts the distribution's
-`gnome-session --session oh-no-parent-control` for that account.
+The Wayland session's entry command is the [session gate](../../tools/session_gate.c).
+It compares the sign-in process UID with the station account's UID and starts the
+distribution's `gnome-session --session oh-no-parent-control` for that account.
 Isolated Python entrypoints run the shared form and notifications; the vendor
 authentication agent retains its public systemd identity. App exit/failure requests
 session shutdown. Reading, choosing language and authenticating have no idle deadline.
@@ -195,8 +195,8 @@ controls. Exact case identities and registrations remain in the
 identities must not acquire accidental executable registrations or be reused.
 
 Required public outcomes include dedicated-session routing, terminal/SSH and
-alternate-desktop denial through the station's own admission (the limited-child
-session gate never applies to it), genuine password denial/Cancel, selected-child-only
+alternate-desktop denial through the station's own admission checks,
+genuine password denial/Cancel, selected-child-only
 grants, safe close/return to sign-in and in-app reports without unsolicited
 submission. Reachable startup/plugin/helper inputs and exposed service launches
 require route-specific review with permitted-use controls.
@@ -372,7 +372,7 @@ admission lease and binds the station UID and service to this handle.
 The [identity helper](../../tools/oh-no-parent-control-login-check) checks
 the package's UID record, the manager's installed hook and its root helper's
 actual launch request. Automatic sign-in, a retained return, a conflicting
-live station session or a command outside the station and gate paths
+live station session or a command that does not start the session gate
 cannot authorize entry. These checks use local account data and logind.
 The station can still show diagnostics and the restart notice when policy
 operations are unavailable.
@@ -380,17 +380,21 @@ operations are unavailable.
 Before `pam_systemd`, the session check requires the same account decision
 and a Wayland user session. The [effective entry](Plasma.md#shared-greeter-checks)
 must match the full command on the root helper. The dedicated entry starts
-only the [kiosk entry](../../tools/kiosk_entry.c). Every other choice needs
-a trusted, marked override that starts the exact [gate](../../tools/session_gate.c).
+the [gate](../../tools/session_gate.c) alone. Every other choice needs
+a trusted, marked override that passes its command to the same gate.
 An old selection or an unwrapped local entry refuses this attempt. The
 administrator's file stays intact. The distribution's Wayland script runs
 first, so the station home and sourced profile must be safe from writes
 by other accounts. A fresh sign-in repeats these checks after repair.
 
-PAM sets the station desktop names before logind registration. The gate
-discards the selected arguments for the actual station UID and the kiosk
-entry checks the UID again before starting GNOME Kiosk. An ordinary user
-keeps the selected command and time checks. The [shared exit path](Plasma.md#current-sddm-station)
+PAM sets the station desktop names before logind registration. For the
+actual station UID the gate discards the selected arguments and starts
+GNOME Kiosk. An ordinary user keeps the selected command and time checks.
+The dedicated entry carries no command for an ordinary user, so the gate
+refuses it and the greeter returns. Every gate refusal exits with status 2.
+[SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp) and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp)
+read status 1 as a failed password and start no new greeter, which leaves
+the screen black. The [shared exit path](Plasma.md#current-sddm-station)
 returns to account selection with or without a retained desktop.
 
 ### Request-session actions

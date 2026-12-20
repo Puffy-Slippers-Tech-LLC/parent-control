@@ -166,14 +166,14 @@ unit overlap remains safe, with no cleanup or UI inventory membership.
 
 Kiosk display checks parse fixed XML and JSON with process-local display
 state and read only pytest-private home trees. The login checks compile and
-run the kiosk entry in the existing private native fixture with bounded, waited
+run the wellbeing launcher in a private native fixture with bounded, waited
 children and intercepted account and exec calls. Neither needs a live account,
 bus, display or login manager. Both remain compatible with unit overlap and
 have no cleanup or UI inventory membership.
 
 Session gate checks compile one small program with a bounded, waited compiler
 child. They intercept account lookups and use only pytest-private stand-ins
-for the limit check and kiosk entry. As in pam_runtime_cap, only refusal
+for the limit check and GNOME Session. As in pam_runtime_cap, only refusal
 messages reach the host journal. Session gate sync
 checks use pytest-private session directories and a syslog double. Neither
 acquires a service, display or shared path; compatible unit overlap applies.

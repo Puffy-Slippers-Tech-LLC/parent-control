@@ -186,6 +186,13 @@ are accepted. Successful checks are informational. For both Plasma managers
 the export distinguishes a failed launch check from an unsafe startup profile
 or account failure. Older SDDM authentication records remain readable.
 
+If an ordinary account chooses the station session, the
+[session gate](Screen-Time.md#session-gate) logs
+`onpc.session-gate outcome=refused reason=station-entry` to the journal
+under `oh-no-parent-control-session-gate`. This record belongs to the
+signing-in account. The export accepts only the trusted admission records
+described below.
+
 The [closed parser](../../broker/oh_no_parent_control/dependency_diagnostics.py)
 requires exact reviewed formats and producer provenance. It runs independently
 of a surviving manager or normal policy readiness, with a five-second read of

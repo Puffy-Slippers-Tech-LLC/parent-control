@@ -261,7 +261,8 @@
           {"id": "step-4", "operation": "ui", "description": "Jamie signs in to Plasma with a password and signs out."},
           {"id": "step-5", "operation": "ui", "description": "Click Jordan's tile, press Left to the station and Enter to open it. Read the screen and cancel."},
           {"id": "step-6", "operation": "ui", "description": "Choose GNOME, click Jordan's tile, press Left to the station and Space to open it. Read the screen and cancel."},
-          {"id": "step-7", "operation": "ui", "description": "Choose Xfce and click the station's tile."}
+          {"id": "step-7", "operation": "ui", "description": "Choose Xfce and click the station's tile."},
+          {"id": "step-8", "operation": "ui", "description": "Choose the station's own session and type Jamie's name and password. On the new sign-in screen choose Plasma; Jamie signs in and signs out."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
@@ -269,7 +270,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-7", "description": "Selecting Riley changes the station's screen once, from another resolution and scale to Riley's saved ones. Jordan, without limits or a saved layout, leaves the screen unchanged and the form explains that controls are off and cannot submit; selecting Riley again does not refresh it. The station's tile, remembered or highlighted, hides the password field and Log In and starts no session, and keeps focus after Escape; an ordinary account shows its empty focused password field again. The tile's icon is read or its absence from the accessibility tree is reported. Enter, and Space with GNOME chosen, open only the station's Wayland kiosk with Riley's layout and no refresh. With Xfce chosen the station is refused before any session opens and the account list stays usable; each Cancel returns to that list."}
+          {"id": "visible-result", "step_id": "step-8", "description": "Selecting Riley changes the station's screen once, from another resolution and scale to Riley's saved ones. Jordan, without limits or a saved layout, leaves the screen unchanged and the form explains that controls are off and cannot submit; selecting Riley again does not refresh it. The station's tile, remembered or highlighted, hides the password field and Log In and starts no session, and keeps focus after Escape; an ordinary account shows its empty focused password field again. The tile's icon is read or its absence from the accessibility tree is reported. Enter, and Space with GNOME chosen, open only the station's Wayland kiosk with Riley's layout and no refresh. With Xfce chosen the station is refused before any session opens and the account list stays usable; each Cancel returns to that list. With the station's own session chosen, Jamie's right password opens no desktop and a new sign-in screen appears; from it Jamie signs in to Plasma."}
         ],
         "backend": [], "other_user": []
       },

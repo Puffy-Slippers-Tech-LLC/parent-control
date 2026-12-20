@@ -264,7 +264,9 @@ def keyed_station(name, session=None):
 # tile hides the password row, starts nothing and keeps focus through Escape;
 # Jordan's tile shows the password box. After Jamie's Plasma visit, Enter and,
 # with GNOME chosen, Space open only the kiosk, still with Riley's layout. With
-# Xfce chosen the station is refused before any session opens.
+# Xfce chosen the station is refused before any session opens. Jamie then
+# chooses the station's own session: the right password opens no desktop and
+# a new sign-in screen appears, where Jamie chooses Plasma and signs in.
 LAYOUT_PLAN = history('kubuntu-station-entry-and-layout', 'kubuntu_station_entry_layout', (
     {**sddm_sign_in('child'),
      'child-desktop': 'system:child-plasma-desktop',
@@ -294,7 +296,12 @@ LAYOUT_PLAN = history('kubuntu-station-entry-and-layout', 'kubuntu_station_entry
      'x11-session': 'ui:sddm-session-xfce',
      'x11-refused': 'ui:sddm-station-x11-refused',
      'x11-returned': 'ui:sddm-station-returned'},
-), entries=(('child', 'child'), ('parent', 'parent'), ('parent', 'ordinary')), minutes=30,
+    {**sddm_sign_in('parent', 'kiosk-choice', session='station', result='refused'),
+     **sddm_sign_in('parent', 'plasma-choice', session='plasma'),
+     'plasma-choice-desktop': 'system:parent-plasma-desktop',
+     'plasma-choice-logout': 'system:parent-plasma-logout'},
+), entries=(('child', 'child'), ('parent', 'parent'), ('parent', 'ordinary'), ('parent', 'kiosk-choice'),
+            ('parent', 'plasma-choice')), minutes=30,
    greeter_provider='sddm', stage_actions={'child-desktop': 'keep-ssh-session'})
 
 

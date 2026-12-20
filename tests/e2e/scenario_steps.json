@@ -64,7 +64,7 @@
   },
   "E2E-075": {
     "summary": "Check that the request station opens from SDDM only as the kiosk and shows the selected child's saved screen layout.",
-    "expected": "Selecting Riley changes the station's screen once to Riley's saved resolution and scale, and it stays on later visits. Jordan, without limits or a saved layout, leaves it unchanged and cannot submit, and selecting Riley again does not refresh it. The station's tile hides the password row, starts nothing when highlighted and keeps focus after Escape. Click, Enter and Space open only the kiosk, even with GNOME chosen; with Xfce chosen the station is refused.",
+    "expected": "Selecting Riley changes the station's screen once to Riley's saved resolution and scale, and it stays on later visits. Jordan, without limits or a saved layout, leaves it unchanged and cannot submit, and selecting Riley again does not refresh it. The station's tile hides the password row, starts nothing when highlighted and keeps focus after Escape. Click, Enter and Space open only the kiosk, even with GNOME chosen; with Xfce chosen the station is refused. The station's own session opens no desktop for Jamie and a new sign-in screen appears, where Jamie signs in to Plasma.",
     "steps": [
       "Riley saves another screen layout in Plasma; Jamie turns on Riley's limit.",
       "Open the station by clicking its tile, select Riley, Jordan and Riley again, and cancel.",
@@ -72,7 +72,8 @@
       "Jamie signs in to Plasma and signs out.",
       "Open the station with Enter and cancel.",
       "Choose GNOME, open the station with Space and cancel.",
-      "Choose Xfce; the station is refused."
+      "Choose Xfce; the station is refused.",
+      "Jamie chooses the station's own session and signs in; a new sign-in screen appears and Jamie signs in to Plasma."
     ]
   },
   "E2E-077": {

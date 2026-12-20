@@ -3589,6 +3589,15 @@ uncertain input replay or policy setup before the notice supplies acceptance.
 Retain `check_e2e_restart_notice` and `check_e2e_customer_reboot` regressions.
 
 
+### E2E-075
+
+Case 286 uses the [station entry and layout history](E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
+on Kubuntu with [GNOME and Xfce installed](../../tests/integration/Environment.md#tagged-third-party-apps).
+After checking Riley's layout, keyboard entry and the Xfce refusal, Jamie
+chooses **Oh No! Parent Control** as the session and enters the right password.
+Require a new account list with no desktop. From that list Jamie chooses
+Plasma, signs in and signs out.
+
 ## Coverage ownership and remaining limits
 
 Prepare only the state required by the selected journey through existing guarded

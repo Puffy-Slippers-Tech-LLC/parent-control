@@ -183,7 +183,7 @@ AUTOMATIC_SIGN_IN_SERVICES = frozenset(manager.automatic_service for manager in 
 DISPLAY_MANAGER_UNIT = Path("/etc/systemd/system/display-manager.service")
 
 # Only GDM exempts its own desktops from the gate. Both Plasma managers
-# need the gate on every entry except the station's own fixed entry.
+# need it on every entry. The station's own entry already starts the gate.
 GDM_UNGATED_DESKTOPS = GDM.desktops | {KIOSK_DESKTOP}
 
 

@@ -67,7 +67,7 @@ def test_manager_switches_wrap_gnome_and_only_sddm_hides_kiosk_examples(dirs):
         session(system, identifier, text)
     gnome = session(system, "gnome", "[Desktop Entry]\nName=GNOME\nExec=gnome-session\n")
     session(system, "plasma", "[Desktop Entry]\nName=Plasma\nExec=startplasma-wayland\n")
-    session(system, "oh-no-parent-control", "[Desktop Entry]\nExec=kiosk-entry\n")
+    session(system, "oh-no-parent-control", "[Desktop Entry]\nExec=session-gate\n")
     session(system, "sway", "[Desktop Entry]\nExec=sway\n")
 
     sync.sync([local, system])

@@ -589,8 +589,8 @@ exiting the station returns to the greeter.
 
 SDDM remembers one session choice for the whole greeter. A child can open the
 station with Plasma still selected, including on first use. The
-[Wayland gate](../../tools/session_gate.c) sends the reserved account
-directly to the shared [kiosk entry](../../tools/kiosk_entry.c). Ordinary
+[Wayland gate](../../tools/session_gate.c) starts the shared GNOME Kiosk
+session for the reserved account, whichever session is selected. Ordinary
 accounts keep their chosen command. The same GNOME Kiosk session starts the
 request form and Polkit agent, then returns to the greeter on exit.
 [Station admission and confinement](Kiosk-Confinement.md#graphical-session-selection)
@@ -666,10 +666,12 @@ replace the vendor Wayland script or install a custom Fedora greeter.
    `pam_systemd`. The station can open diagnostics without the policy broker.
 5. **Execution.** The [gate](../../tools/session_gate.c) dispatches the
    station UID before the ordinary time check. It discards all selected
-   arguments and runs the fixed [kiosk entry](../../tools/kiosk_entry.c),
-   which checks the UID again. An uncertain identity cannot start a desktop.
-   An ordinary user keeps the selected command and existing checks.
-   Choosing the kiosk as that user exits to the greeter.
+   arguments and starts the fixed GNOME Kiosk session. An uncertain
+   identity cannot start a desktop. An ordinary user keeps the selected
+   command and existing checks. Choosing the kiosk as that user opens no
+   desktop and [returns to a new greeter](Kiosk-Confinement.md#plasma-station-routing).
+   The greeter can keep that choice selected, so the user picks a desktop
+   in the session menu on the next attempt.
 
 The distribution's Wayland script runs before the gate on both
 [SDDM](https://github.com/sddm/sddm/blob/4fe234b/data/scripts/wayland-session)

@@ -1035,8 +1035,7 @@ direct command invocation, without opening Terminal).
 Implementation status: Cases 7 (`daily-only-new`) and 8 (`daily-only-retained`)
 are implemented through `daily_access_case.DailyAccessJourney`,
 `RetainedDailyAccessJourney` and the shared `onpc_allowance_case` worker.
-Case 7, including the [station-session rejection step](E2E-Building-Blocks.md#child-station-session-rejection),
-passed on Ubuntu 26.04, Fedora 44 and Fedora 45. Case 8 passed on Ubuntu 26.04.
+Both passed on Ubuntu 26.04.
 Case 9 (`grant-only-new`) also passed on Ubuntu 26.04 through
 `grant_access_case.GrantAccessJourney` and
 `onpc_allowance_case::grant_only_new`. Case 10 (`grant-only-retained`) is
@@ -1059,10 +1058,12 @@ Bindings: time = daily-only / grant-only / combined; session = new / retained.
 3. Save the positive allowance edit and then zero through PARENT06 → PARENT08 → PARENT09. Read the saved allowance and verify the sum. Compare the retained fixed contribution within the elapsed-time and completed-usage bounds. Use the declared child visits to verify daily-only denial at zero and continued access with a positive grant. Leave through the declared route before returning to P.
 4. Repeat(off,on): UI17 → PARENT08 → PARENT09 → C → access-check → leave-child. Require zero grant contribution on both toggles and sample app launches with limits off. Read saved settings in Parent at finish.
 
-In step 2 of case 7, Jordan first selects the Oh No! Parent Control session
-with 30 minutes available. One valid sign-in must return automatically to the
-account list with Jordan's attempted session closed. His existing fresh sign-in
-then selects the ordinary desktop and continues to the countdown and app checks.
+In step 2 of case 7, Jordan tries the
+[Oh No! Parent Control session](E2E-Building-Blocks.md#child-station-session-rejection)
+with 30 minutes available and the right password. The attempted session must
+close and GDM must return automatically to the account list with GNOME
+preselected. Jordan signs in without changing the selection and continues to
+the countdown and app checks.
 
 Case 8 starts Jordan with limits off, captures an Allowed app's usable work and
 returns to Jamie's original Parent window through Switch User. Each child visit

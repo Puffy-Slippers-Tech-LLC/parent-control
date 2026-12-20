@@ -60,9 +60,9 @@ installed hooks can admit a limited child.
 | Limited child's desktop | GNOME Wayland entries | `plasma` on Wayland | `plasma` on Wayland |
 | Trusted OS IDs for limited entry | No OS restriction | `ubuntu`, `kubuntu` | `fedora` |
 | Fresh session evidence in PAM | Session type | Type and `DESKTOP_SESSION` entry ID | Type and absolute path of the effective entry in `DESKTOP_SESSION` |
-| Refusal of another desktop | Gate in the entry's override | Root `open_session` | Root `open_session` |
+| Refusal of another desktop | Gate in the entry's override | Account step by launch command, then root `open_session` | Account step by launch command, then root `open_session` |
 | logind `Desktop` | Entry ID, sometimes empty initially | Stock `DesktopNames=KDE` | `KDE` for the stock Plasma entry |
-| Remembered choice | Per account in AccountsService, reset when limits turn on | One choice for the greeter | Per account, may need to choose Plasma once |
+| Remembered choice | Per account in AccountsService, reset when limits turn on and at each limited entry | One choice for the greeter, a refused choice is not saved | Per account, a refused choice is not saved |
 | Return to a locked desktop | GNOME unlock through the same services | Greeter activation or KScreenLocker | Greeter activation or KScreenLocker |
 | [Pause timer](Broker.md#allowance-pause) sign-out | SIGKILL to the session | SIGTERM to the helper | Verify SIGTERM to the [native helper](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/HelperApp.cpp#L44-L54) |
 
@@ -171,8 +171,16 @@ sign in manually.
 | Stage | Fresh desktop | Return to a retained desktop |
 | --- | --- | --- |
 | Authentication | Verify helper, parent, arguments and user. Recover interrupted grants and read time only. | Same checks. Neither path starts saved time or closes apps at a password prompt. |
-| After native account validation | Require a launch command and proof there was no return target. Check time and bind the account name and UID on this PAM handle. Replace that proof on every account check. | Require no launch command and the same unique eligible local session before and after selection. Call `EnterDesktopForService` with service, UID, session ID and monotonic start before success reaches the daemon. |
+| After native account validation | Require a launch command and proof there was no return target. Check time, then refuse unless the launch command is the effective Plasma entry's full command. Bind the account name and UID on this PAM handle. Replace that proof on every account check. | Require no launch command and the same unique eligible local session before and after selection. Call `EnterDesktopForService` with service, UID, session ID and monotonic start before success reaches the daemon. |
 | Before `pam_systemd` opens a user session | Recheck the account and service on this handle, the Wayland entry and its full command. Verify the fresh selection again. Call the same broker method with empty session ID and zero start. | No session hook runs. A stale command plus a candidate must already have been refused without spending saved time. |
+
+Both greeters save the chosen desktop once authentication and account
+validation succeed: [SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp)
+for the whole greeter, [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/GreeterState.qml#L164-L224)
+per account. The account step therefore refuses a launch command that is
+not the effective Plasma entry's, so a refused choice is never saved. The
+greeter keeps the password prompt and shows its own failure text. The
+session step stays authoritative, because only it sees the selected entry.
 
 [Direct unlock](#direct-plasma-unlock) belongs to KScreenLocker on both
 distributions. Credentials stay with PAM and the locker. The child's UID
@@ -226,7 +234,8 @@ Ordinary accounts and the station keep their own sign-in routes.
 [Sign-in evidence](../../broker/oh_no_parent_control/greeter_return.py) · [SDDM selection and helper start](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L413-L497) · [SDDM desktop manager properties](https://github.com/sddm/sddm/blob/4fe234b/data/interfaces/org.freedesktop.DisplayManager.xml)
 
 After a failed fresh sign-in, the same greeter can pass its previous launch command to
-the root helper during a return. A launch command together with an existing
+the root helper during a return. A refused desktop choice is such a failure,
+for any account that returns from that greeter. A launch command together with an existing
 SDDM session leaves the destination uncertain, so the hook refuses the
 attempt before starting saved time. The entry hook must run before
 `pam_systemd` registers the new session. Its own session then never counts as
@@ -290,6 +299,15 @@ Keep the no-follow, ownership, mode and regular-file checks. Compare the
 full `Exec` with the helper's command, including the gate when present.
 Reject a basename match from another directory, a shadowed vendor path,
 a mismatched command or an ambiguous selection.
+
+**Retry after an X11 refusal.** SDDM [adds the X display for X11](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L458-L477)
+and [merges the next attempt's environment](https://github.com/sddm/sddm/blob/4fe234b/src/auth/Auth.cpp#L308-L310).
+On the same greeter, a subsequent Plasma Wayland launch can inherit that
+`DISPLAY`, even for another account. KWin then tries to use the greeter's
+X server and exits. After admission, the [session gate](../../tools/session_gate.c)
+unsets `DISPLAY` when `DESKTOP_SESSION=plasma`, `XDG_SESSION_TYPE=wayland`
+and `XDG_SEAT_PATH` is present, as SDDM sets it. These variables affect
+desktop startup only and supply no admission evidence.
 
 **PAM integration.** Both distributions use one [common session hook](../../data/pam-configs/oh-no-parent-control-kiosk-only)
 with `requisite` control. It checks the station's identity independently
@@ -800,8 +818,14 @@ SDDM settings, theme and `pam-auth-update` profiles belong only in the DEB.
 1. **Prepare under the existing lifecycle barriers.** Check the manager's
    native PAM service and the Plasma Wayland entry. Fedora also checks
    its vendor PAM directory. A GNOME-only machine keeps Plasma
-   inactive. A mixed machine can configure both routes. If Plasma is added
-   later, configure the product again before admitting limited children.
+   inactive. A mixed machine can configure both routes. Plasma and its
+   login manager can also arrive later. The native package trigger then
+   calls [`setup_needed`](../../packaging/plasma.py). A usable pair qualifies
+   if neither the final environment script nor its receipt exists and no
+   configuration is under way. SDDM's theme alone can already be installed.
+   If the check succeeds and requests setup, the trigger runs this
+   same configuration once, so no reinstallation is needed. A failure has
+   the result of a [failed update](Lifecycle.md#startup-sign-in-and-update-lifecycle).
 2. **Configure before publishing.** [Configuration and recovery](../../packaging/lifecycle/postinst.in)
    restore PAM and sync session gates while the station is quarantined.
    The installer checks ownership before replacement, prepares runtime
@@ -844,6 +868,21 @@ and common files. The DEB uses `pam-auth-update` for common PAM stacks.
 GNOME Shell extension recovery belongs to the GNOME desktop
 integration. [Build target mapping](../../tools/build_targets.py) · [DEB dependencies](../../debian/control) · [Distro PAM integration](../../packaging/distro_pam.py) · [Kubuntu image manifest](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04.1-desktop-amd64.manifest)
 
+#### Kubuntu account and password checks
+
+The [SDDM verifier](../../packaging/ubuntu_plasma.py) checks the native
+Unix account decision before the managed checks. Ubuntu's optional SSS
+profile follows them with `pam_localuser` and then `pam_sss`. A local
+child finishes at the first of these. A directory check on its own would
+allow a later denial after a retained session had already consumed time.
+
+SDDM can accept a password change without another account check. A
+limited child must sign in again after renewal. Unix password success
+jumps to `pam_permit` and the [renewal check](../../data/pam-configs/oh-no-parent-control-sddm).
+On Unix failure, the [fallback check](../../data/pam-configs/oh-no-parent-control-sddm-fallback)
+runs before the SSS module can return early. The verifier checks both
+paths and the exact jump generated by `pam-auth-update`.
+
 #### Native locker files on Kubuntu
 
 The [shared installer](../../packaging/plasma.py) references vendor
@@ -852,7 +891,10 @@ files in `/usr/lib/pam.d` directly. For a KScreenLocker conffile in
 saves the rules under `/etc/oh-no-parent-control/pam-<service>` before
 replacing the service with its wrapper. A [dpkg file trigger](../../debian/triggers)
 refreshes existing wrappers after a KScreenLocker update without changing
-SDDM. If dpkg keeps an owned wrapper during an upgrade, a matching
+SDDM. It also watches the SDDM executable, its PAM service and the Plasma
+Wayland entry to [configure a pair that arrives later](#shared-plasma-installation).
+Checking for the executable keeps a leftover PAM conffile from triggering
+setup after SDDM removal. If dpkg keeps an owned wrapper during an upgrade, a matching
 `.dpkg-dist` can supply the new rules. When the distribution retires a
 conffile the wrapper switches to the current native rules before dropping
 the old copy. Local edits block replacement. The
@@ -1010,6 +1052,11 @@ the transaction](https://rpm.org/docs/6.0.x/manual/file_triggers.html).
 An empty directory in `/run` carries a matching removal to the final
 callbacks. The [Fedora helper](../../packaging/fedora_pam.py) refreshes
 only recorded integrations. An ordinary GNOME installation stays unchanged.
+The install trigger also matches the Plasma Wayland entry. For a usable
+pair with no recorded desktop state it runs the
+[full configuration](#shared-plasma-installation) from the installed
+lifecycle script instead of a refresh. RPM runs this trigger after every
+`%posttrans`, so the product's own update configures first.
 
 Inside the transaction the helper reads the final installed RPM headers
 for each path. It verifies the owner, digest algorithm and digest of native
@@ -1037,7 +1084,7 @@ normal, automatic and greeter rules, and all owned PAM services. Both
 activation and refresh require a running locker socket, correct runtime
 labels and a successful system bus reload on Fedora.
 
-A trigger cannot enroll a new desktop. If the manager disappears, refresh
+A refresh cannot enroll a new desktop. If the manager disappears, refresh
 withdraws its owned PAM adapters and keeps the locker rules current.
 Configuration or removal retires the remaining runtime protections and
 the [station's shell link](Package-Removal.md#pam-and-kiosk-ownership)
@@ -1095,9 +1142,10 @@ the [eligible desktop](#login-manager-and-desktop-pairing) beside the
 screen-time switch. An unknown manager, missing Plasma hook, suspended
 admission or ineligible OS gets an unavailable sign-in message. Plasma
 Login Manager may require choosing Plasma once when the account remembers
-another desktop. Only configured GDM triggers the
-[saved desktop reset](Screen-Time.md#session-gate) when limits turn on,
-even if the child is still using another desktop.
+a desktop used before limits. Only GDM uses the
+[saved desktop reset](Screen-Time.md#session-gate): when limits turn on with
+GDM configured, even if the child is still using another desktop, and at
+each limited GDM entry.
 
 The [platform notice](../../common/oh_no_parent_control_ui/platform_support.py)
 uses the configured manager independently of admission and the requesting
@@ -1237,8 +1285,8 @@ keyboard. A visible desktop alone cannot establish usable input.
 
 | Boundary | Additional Fedora checks |
 | --- | --- |
-| Clean and mixed systems | Verify the starting packages and transaction. The RPM adds neither GDM nor GNOME Shell on clean KDE. A Workstation upgrade keeps its manager and desktop. Switch the default on a mixed system and check both pairings again. |
-| Admission | Confirm actual helper arguments, PAM selection, logind identity and observation ordering. Check manual recovery after automatic refusal, retry after a grant on the same greeter, stale selections and recovery with a new greeter. Expired accounts and password renewal leave grants and apps untouched. |
+| Clean and mixed systems | Verify the starting packages and transaction. The RPM adds neither GDM nor GNOME Shell on clean KDE. A Workstation upgrade keeps its manager and desktop. Switch the default on a mixed system and check both pairings again. Add Plasma Login Manager after the product and check that the product configures itself in that transaction. |
+| Admission | Confirm actual helper arguments, PAM selection, logind identity and observation ordering. Check manual recovery after automatic refusal, retry after a grant on the same greeter, stale selections and recovery with a new greeter. A refused desktop keeps the password prompt and leaves the remembered choice unchanged. Expired accounts and password renewal leave grants and apps untouched. |
 | Messages | The **Login Failed** exception in [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement) covers only SDDM. Confirm the Fedora greeter explains exhaustion and resolve any mismatch before qualifying it. |
 | Station | First use, remembered Plasma or GNOME, typed account and the dedicated entry reach only the confined form. X11, missing hooks or an unverified command give no desktop. Check that ordinary sign-in still works. |
 | Desktop | Verify [Plasma 6.8 lock integrity](#plasma-68-lock-screen) and the helper's response to **Pause timer**. Check sign-out, station focus, other users and immediate re-entry. |

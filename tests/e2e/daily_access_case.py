@@ -15,6 +15,7 @@ from journey_checks import RetainedDesktopJourney
 from policy_edits import AppPolicyJourney, policy_edit
 from private_artifacts import require
 import session_control
+import sign_in_routes
 from ui_observations import SettingsObservation
 
 
@@ -220,6 +221,7 @@ class DailyAccessJourney(AppPolicyJourney):
                                if step['stage'] == 'enabled-leave-gdm-switched')
                 observed['refusal'] = session_control.observe(
                     self.transport, 'standard-verify-station-refusal', station_receipt=attempt)
+                observed['saved_desktop'] = sign_in_routes.observe(self.transport, 'desktop-standard-saved-default')
         saved_states = RETAINED_SAVED if self.plan is RETAINED_PLAN else SAVED
         if stage in saved_states:
             enabled, minutes = saved_states[stage]

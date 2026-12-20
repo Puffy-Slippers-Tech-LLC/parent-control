@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
 from .desktops import (
-    GDM_UNGATED_DESKTOPS, broker_manages_use, configured_login_manager, default_requires_child_extension,
+    GDM, broker_manages_use, configured_login_manager, default_requires_child_extension,
     desktop_pairing, login_manager, needs_logind_protection, paired_session,
 )
 from .display_config import read_monitors_config
@@ -3468,6 +3468,10 @@ class Broker:
                 return True  # An adult's own limits are Malcontent's alone.
             preferences = self._load_request_preferences(target.uid)
             configured = preferences["parent_control_enabled"]
+            if service is None:
+                # GDM saved the chosen desktop before this step. A grant at
+                # the station can enable native limits with the switch off.
+                self._reset_gated_saved_session(target.uid, configured=configured)
             if not configured:
                 if service is None:
                     self._prepare_entry_logind_policy(target.uid, protects_logind=False, limited=False)
@@ -5704,20 +5708,23 @@ class Broker:
                         self._time_owner(record, record.bridge_repair.time_state, field, (), self._write_bridge_time_state)
                 raise BackendFailure("parent-control account verification failed")
 
-    def _reset_gated_saved_session(self, uid: int) -> None:
-        """Let the login screen preselect GNOME for a newly limited child.
+    def _reset_gated_saved_session(self, uid: int, *, configured: bool = True) -> None:
+        """Let the login screen preselect GNOME for a limited child.
 
         GDM starts the desktop saved at the last sign-in, and a limited child
-        is refused on other desktops and on X11. An empty Session selects the
-        default desktop, and GDM then falls back to the legacy XSession, so a
-        gated value is cleared from both. The limits stay on if this fails:
-        the child then picks GNOME on the login screen. Eligible targets
-        exclude the kiosk account.
+        is refused on other desktops and on X11. The station's entry opens
+        only for the station account, so it is cleared as well. An empty
+        Session selects the default desktop, and GDM then falls back to the
+        legacy XSession, so a refused value is cleared from both. The limits
+        stay on if this fails: the child then picks GNOME on the login
+        screen. Eligible targets exclude the kiosk account.
         """
         try:
+            if not self._screen_time_limits_enabled(uid, configured):
+                return
             saved = self._accounts.get_saved_session(uid)
             changes = {name: "" for name in ("Session", "XSession")
-                       if saved[name] and saved[name] not in GDM_UNGATED_DESKTOPS}
+                       if saved[name] and saved[name] not in GDM.desktops}
             if saved["SessionType"] and saved["SessionType"] != "wayland":
                 changes["SessionType"] = "wayland"
             for name, value in changes.items():

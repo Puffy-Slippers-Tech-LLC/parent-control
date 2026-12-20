@@ -51,9 +51,34 @@ def verify_account(account):
     if additional[:len(policy) + 1] not in ([station, *policy], [*policy, station]):
         raise ValueError('unverified SDDM account checks')
     # Even optional and sufficient modules can request password renewal.
-    # The native local-user shortcut only tests local account membership.
-    if additional[len(policy) + 1:] not in ([], ['account sufficient pam_localuser.so']):
+    # The broker admits only local children. Ubuntu's SSS profile finishes
+    # their account check at pam_localuser, before the directory lookup.
+    local = 'account sufficient pam_localuser.so'
+    sss = 'account [default=bad success=ok user_unknown=ignore] pam_sss.so'
+    if additional[len(policy) + 1:] not in ([], [local], [local, sss]):
         raise ValueError('unverified native denial after the SDDM account decision')
+
+
+def verify_password(password):
+    # Unix success jumps to permit and the additional renewal check. On
+    # failure SSS can return success immediately, so the same guard must
+    # precede it in the primary stack. No earlier jump may enter either arm.
+    renewal = ['password [success=3 default=ignore] pam_succeed_if.so quiet service != sddm',
+               'password [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control',
+               'password [success=1 default=ignore] pam_succeed_if.so quiet user ingroup sudo',
+               f'password requisite {CHECK_MODULE} renew']
+    unix = [row for row in password if re.fullmatch(
+        r'password \[success=[1-9][0-9]* default=ignore\] pam_unix\.so(?: .*)?', row)]
+    if len(unix) != 1:
+        raise ValueError('unverified native SDDM password policy')
+    start = reaches(password, unix[0])
+    for fallback in ([], ['password sufficient pam_sss.so use_authtok']):
+        skipped = [*renewal, *fallback, 'password requisite pam_deny.so']
+        expected = [*skipped, 'password required pam_permit.so', *renewal]
+        if (unix[0].startswith(f'password [success={len(skipped)} ') and
+                password[start + 1:start + 1 + len(expected)] == expected):
+            return
+    raise ValueError('SDDM password renewal checks are out of order')
 
 
 def verify_pam():
@@ -93,14 +118,7 @@ def verify_pam():
         if not systemd < observer or session[observer - 1] != GREETER_SESSION_TEST:
             raise ValueError('SDDM greeter observation must follow PAM session registration')
 
-        password = pam_entries('common-password', 'password')
-        renewal = ['password [success=3 default=ignore] pam_succeed_if.so quiet service != sddm',
-                   'password [success=2 default=ignore] pam_succeed_if.so quiet user = oh-no-parent-control',
-                   'password [success=1 default=ignore] pam_succeed_if.so quiet user ingroup sudo',
-                   f'password requisite {CHECK_MODULE} renew']
-        start = reaches(password, renewal[0])
-        if password[start:start + len(renewal)] != renewal:
-            raise ValueError('SDDM password renewal checks are out of order')
+        verify_password(pam_entries('common-password', 'password'))
     except (IndexError, ValueError) as error:
         raise ValueError(f'SDDM PAM integration could not be verified: {error}') from error
 

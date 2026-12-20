@@ -1047,8 +1047,10 @@ the station's GNOME Kiosk session. An uncertain identity cannot start a desktop.
 GDM merges the account's `environment.d` into the session
 environment, so the [gate](../../tools/session_gate.c) runs the session-limit
 helper through `execve` with a fixed environment, never the inherited one. An
-account without limits continues to the original command with its original
-environment. The helper reads the manager from logind's `Service` of the gate's
+account without limits continues to the original command. The gate preserves
+the desktop environment variables except for [clearing the X display for a
+Plasma Wayland retry](Plasma.md#shared-greeter-checks). The helper reads
+the manager from logind's `Service` of the gate's
 own session. For a limited account under GDM or an unpaired manager, or any
 account whose check fails, the gate exits with status 2 and the login manager
 returns to the sign-in screen. A refusal never exits with status 1, which
@@ -1108,19 +1110,28 @@ child who once picked another desktop would be returned at every sign-in
 without a message. When `set_parent_control` turns limits on with GDM
 configured, the broker resets
 the child's AccountsService `Session` to the empty string if it is set and not
-allowlisted, so GDM picks the distribution's default GNOME session. GDM falls
+one of GDM's paired GNOME ids, so GDM picks the distribution's default GNOME session. GDM falls
 back to the legacy `XSession` property when `Session` is empty, so `XSession`
 follows the same rule, and a set `SessionType` becomes `wayland`. The station
 account is never a target. GNOME X11 ids count as gated here, because X11 is
-refused. The reset is best-effort: a failure is logged, the
-limits stay on, and the child picks GNOME at the sign-in screen. A child who
-picks another desktop again is returned and then picks GNOME. The Parent App
+refused. The station's own entry is reset too, because it opens only for the
+station account. The reset is best-effort: a failure is logged, the
+limits stay on, and the child picks GNOME at the sign-in screen. GDM
+[saves the choice](https://gitlab.gnome.org/GNOME/gdm/-/blob/50.1/daemon/gdm-session-worker.c)
+after the account step and before the session opens, when PAM cannot yet know
+the desktop. A child who picks another desktop again is returned by the gate.
+`EnterDesktop` therefore repeats the reset for a limited child at every GDM
+entry, including when a station approval enabled native limits with the
+saved switch off. The next sign-in preselects GNOME again. The Parent App
 names the eligible desktop and requires sign-in at the greeter in its note
 under the screen-time switch. SDDM's last choice belongs to the whole
 greeter and is left alone, except that a path to a removed override is
 pointed back to its original. Plasma Login Manager remembers a desktop
-per account. The package leaves that history intact. A child with a saved
-alternate desktop may need to choose Plasma once.
+per account. The package leaves that history intact. Both Plasma managers
+save the choice once the account step succeeds, so the hook
+[refuses another desktop at that step](Plasma.md#admission-and-retained-sessions).
+A child whose greeter preselects another desktop for a different reason,
+such as one used before limits, may need to choose Plasma once.
 
 **Accepted limits.**
 
@@ -1134,8 +1145,8 @@ alternate desktop may need to choose Plasma once.
 - The station uses its own
   [admission](Kiosk-Confinement.md#admission-and-account-integrity) and
   bypasses the child's time check.
-- A child who already had limits before this release keeps a non-GNOME saved
-  desktop until they pick GNOME once; the reset runs when limits turn on.
+- A refused X11 choice stays saved until the child picks GNOME once. PAM
+  refuses X11 before the broker's entry call, so the entry reset does not run.
 
 ### GDM entry binding
 

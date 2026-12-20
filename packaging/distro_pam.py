@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 PAM = Path('/etc/pam.d')
+SDDM = Path('/usr/bin/sddm')
 VENDOR_PAM = Path('/usr/lib/pam.d')
 BASELINE = Path('/var/lib/oh-no-parent-control/malcontent-pam-before-install')
 LOGIN_CHECK = Path('/usr/libexec/oh-no-parent-control-login-check')
@@ -45,7 +46,8 @@ PROFILES = ('oh-no-parent-control-session-limits', 'oh-no-parent-control-kiosk-o
 LOCKER_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard', 'kde-face', 'kde-u2f')
 PLASMA_LOGIN_SERVICES = ('plasmalogin', 'plasmalogin-autologin', 'plasmalogin-greeter')
 PLASMA_RECEIPT_PREFIX = 'installed-plasma-'
-SDDM_PROFILES = ('oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter')
+SDDM_PROFILES = ('oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter',
+                 'oh-no-parent-control-sddm-fallback')
 CHECK_MODULE = 'pam_oh_no_parent_control.so'
 SESSION_CHECK = f'session requisite {CHECK_MODULE} kiosk'
 PRODUCT_PAM_REFERENCE = re.compile(
@@ -432,7 +434,8 @@ def runtime_ready(distribution, *, state_locked=False):
 
 
 def sddm_installed():
-    return os.path.lexists(PAM / 'sddm')
+    # dpkg can keep the PAM conffile after SDDM has been removed.
+    return SDDM.is_file() and os.access(SDDM, os.X_OK) and (PAM / 'sddm').is_file()
 
 
 def has_desktop_state():
@@ -480,7 +483,7 @@ if __name__ == '__main__':
     parser.add_argument('--distribution', choices=tuple(FILES), required=True)
     parser.add_argument('action', choices=('install', 'restore', 'remove', 'verify',
                                           'activate-desktop', 'remove-desktop', 'verify-desktop-removal',
-                                          'refresh-lockers'))
+                                          'refresh-lockers', 'desktop-setup-needed'))
     arguments = parser.parse_args()
     if os.geteuid() != 0:
         parser.exit(1, 'distro-pam: must run as root\n')
@@ -488,7 +491,14 @@ if __name__ == '__main__':
     # Keep the shared PAM reader available to the Ubuntu integration module.
     sys.modules.setdefault('distro_pam', sys.modules[__name__])
     try:
-        if arguments.action.endswith('-desktop') or arguments.action in ('verify-desktop-removal', 'refresh-lockers'):
+        if arguments.action == 'desktop-setup-needed':
+            if arguments.distribution == 'fedora':
+                answer = run([str(FEDORA_HELPER), arguments.action]).stdout
+            else:
+                import plasma
+                answer = 'yes\n' if plasma.setup_needed('sddm', sddm_installed) else 'no\n'
+            sys.stdout.write(answer)
+        elif arguments.action.endswith('-desktop') or arguments.action in ('verify-desktop-removal', 'refresh-lockers'):
             if arguments.distribution == 'fedora':
                 run([str(FEDORA_HELPER), 'refresh' if arguments.action == 'refresh-lockers' else arguments.action])
             elif has_desktop_state():

@@ -181,6 +181,7 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
         'usr/share/sddm/themes/.oh-no-parent-control/Login.qml': 'reboot',
         'usr/share/sddm/themes/.oh-no-parent-control/qmldir': 'reboot',
         'usr/share/pam-configs/oh-no-parent-control-sddm': 'reboot',
+        'usr/share/pam-configs/oh-no-parent-control-sddm-fallback': 'reboot',
         'usr/share/pam-configs/oh-no-parent-control-sddm-greeter': 'reboot',
         'usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker': 'reboot',
         'usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket': 'reboot',

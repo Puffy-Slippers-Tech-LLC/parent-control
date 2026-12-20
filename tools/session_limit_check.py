@@ -255,6 +255,15 @@ def _wayland_command(manager: LoginManager, selection: str, command: bytes) -> b
     return effective is not None and effective[1] == command
 
 
+def _paired_command(manager: LoginManager, command: bytes) -> bool:
+    """Whether the greeter's helper will launch a paired desktop's effective entry."""
+    selections = manager.desktops
+    if manager.entry_is_path:
+        selections = [str(directory / f"{desktop}.desktop")
+                      for desktop in manager.desktops for directory in WAYLAND_SESSION_DIRS]
+    return any(_wayland_command(manager, selection, command) for selection in selections)
+
+
 def _plasma_outcome(manager: LoginManager, uid: int, username: str, service: str, connection,
                     step: str, command: bytes | None, helper_started: int,
                     desktop: str, kind: str) -> AuthenticationOutcome:
@@ -275,7 +284,13 @@ def _plasma_outcome(manager: LoginManager, uid: int, username: str, service: str
             raise ValueError("unverified Plasma sign-in")
         if step == ACCOUNT:
             outcome = _time_outcome(uid, connection)
-            return AuthenticationOutcome.FRESH_ALLOWED if outcome == AuthenticationOutcome.ALLOWED else outcome
+            if outcome != AuthenticationOutcome.ALLOWED:
+                return outcome
+            # The greeter remembers the chosen desktop once this step passes.
+            # Refuse another desktop here, so that a refused choice is not kept.
+            if not _paired_command(manager, command):
+                return AuthenticationOutcome.REFUSED
+            return AuthenticationOutcome.FRESH_ALLOWED
         session_id, timestamp = "", 0
 
     # The broker revalidates the bound session and usable time at handoff
@@ -307,7 +322,8 @@ def desktop_outcome(username: str, service: str, connection=None, now=None, *,
     GDM refuses an unlock only on an authentication failure, so that step
     waits for a change or recovery in progress and checks the time left. The
     account step follows a successful authentication. It enters a retained
-    desktop at once. Before a fresh session it only checks the time. The
+    desktop at once. Before a fresh session it checks the time and, for a
+    Plasma manager, that the greeter will launch the paired desktop. The
     session step calls the broker after the session type check. The desktop
     gate can still refuse the final selection. After the broker attempts app
     enforcement, the helper rechecks the retained session and usable time.

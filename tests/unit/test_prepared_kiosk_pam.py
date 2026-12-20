@@ -994,9 +994,10 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
     update('--force', '--enable', limits, kiosk)
     assert 'sddm-station' not in (pam / 'common-auth').read_text()
     sddm, greeter = 'oh-no-parent-control-sddm', 'oh-no-parent-control-sddm-greeter'
-    for name in (limits, sddm, greeter):
+    fallback = 'oh-no-parent-control-sddm-fallback'
+    for name in (limits, sddm, greeter, fallback):
         (installed / name).write_bytes((PROFILES / name).read_bytes())
-    update('--enable', limits, kiosk, sddm, greeter)
+    update('--enable', limits, kiosk, sddm, greeter, fallback)
     assert 'sddm-station' not in (pam / 'common-auth').read_text()
     native = ('@include common-account\n'
               'session required pam_loginuid.so\n@include common-session\n')
@@ -1072,6 +1073,10 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
         path.write_text(before)
     account.write_text(original + '\naccount sufficient pam_localuser.so\n')
     desktop.verify_pam()
+    sss = 'account [default=bad success=ok user_unknown=ignore] pam_sss.so\n'
+    account.write_text(original + '\n' + sss)
+    with pytest.raises(ValueError, match='after the SDDM account decision'):
+        desktop.verify_pam()
     for control in ('optional', 'sufficient'):
         account.write_text(original + f'\naccount {control} pam_unix.so\n')
         with pytest.raises(ValueError, match='after the SDDM account decision'):
@@ -1085,7 +1090,25 @@ def test_native_pam_update_installs_sddm_hooks_in_the_effective_stack(tmp_path, 
         desktop.verify_pam()
     (pam / 'sddm').write_text('auth requisite pam_nologin.so\n@include common-auth\n' +
                              native + '@include common-password\n')
-    update('--remove', limits, kiosk, sddm, greeter)
+    # Exercise Ubuntu's SSS profile with the same native jump calculation
+    # even on hosts where directory authentication isn't installed.
+    (installed / 'sss').write_text(
+        'Name: SSS authentication\nDefault: yes\nPriority: 128\n'
+        'Account-Type: Additional\nAccount:\n sufficient pam_localuser.so\n'
+        ' [default=bad success=ok user_unknown=ignore] pam_sss.so\n'
+        'Password-Type: Primary\nPassword:\n sufficient pam_sss.so use_authtok\n')
+    update('--enable', 'sss')
+    desktop.verify_pam()
+    password = pam / 'common-password'
+    original = password.read_text()
+    assert 'pam_sss.so use_authtok' in original
+    for damaged in (original.replace('success=6 ', 'success=1 ', 1),
+                    original.replace('pam_oh_no_parent_control.so renew', 'pam_permit.so', 1)):
+        password.write_text(damaged)
+        with pytest.raises(ValueError, match='password renewal'):
+            desktop.verify_pam()
+    password.write_text(original)
+    update('--remove', limits, kiosk, sddm, greeter, fallback)
     distro.verify('ubuntu', installed=False)
 
 

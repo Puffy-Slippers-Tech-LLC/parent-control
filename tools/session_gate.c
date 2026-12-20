@@ -9,7 +9,7 @@
  *
  * It runs as the signing-in account with that account's environment, which
  * the account can influence. The limit check therefore gets a fixed
- * environment, and the desktop gets the original one only after the check. */
+ * environment. Desktop startup adjustments happen only after the check. */
 #include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
@@ -107,6 +107,14 @@ main(int argc, char **argv)
     /* Like the PAM side, root is never a limited account. */
     status = uid == 0 ? 0 : limit_status(account->pw_name);
     if (status == 0) {
+        /* SDDM merges the next attempt into the previous environment.
+         * After a refused X11 choice, its greeter DISPLAY makes KWin
+         * try to start nested in the greeter's X server. */
+        const char *desktop = getenv("DESKTOP_SESSION");
+        const char *type = getenv("XDG_SESSION_TYPE");
+        if (getenv("XDG_SEAT_PATH") != NULL && desktop != NULL && strcmp(desktop, "plasma") == 0 &&
+                type != NULL && strcmp(type, "wayland") == 0)
+            unsetenv("DISPLAY");
         closelog();
         execvp(argv[1], argv + 1);
         openlog(GATE_IDENTITY, LOG_PID, LOG_AUTHPRIV);

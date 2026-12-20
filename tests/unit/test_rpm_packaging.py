@@ -293,7 +293,8 @@ def test_rpm_refreshes_only_for_exact_pam_services_after_the_transaction(tmp_pat
     pending.mkdir()
 
     def trigger(phase, files=''):
-        section = parsed.split(f'%transfiletrigger{phase} -- /etc/pam.d /usr/lib/pam.d\n')[1].split('\n%', 1)[0]
+        watched, section = parsed.split(f'%transfiletrigger{phase} -- ')[1].split('\n%', 1)[0].split('\n', 1)
+        assert watched == '/etc/pam.d /usr/lib/pam.d' + (' /usr/share/wayland-sessions' if phase == 'in' else '')
         script = relocate_system_paths(section, tmp_path)
         return subprocess.run(['/bin/sh', '-c', script], input=files, env={'PATH': '/usr/bin:/bin'},
                               capture_output=True, text=True, check=True, timeout=10,
@@ -308,6 +309,19 @@ def test_rpm_refreshes_only_for_exact_pam_services_after_the_transaction(tmp_pat
     assert trigger('in', '/etc/pam.d/kde\n/usr/lib/pam.d/plasmalogin-greeter\n') == 'refresh\n'
     assert trigger('postun') == ''
     assert not list(pending.iterdir())
+
+    # A Plasma pair that arrived after the product is configured once, by the
+    # same configuration as an update. An unanswered question only refreshes.
+    lifecycle = tmp_path / 'usr/share/oh-no-parent-control/lifecycle/postinst'
+    lifecycle.parent.mkdir(parents=True)
+    lifecycle.write_text('echo "lifecycle $@"\n')
+    session = f'{tmp_path}/usr/share/wayland-sessions/plasma.desktop\n'
+    assert trigger('in', session) == trigger('in', '/usr/lib/pam.d/plasmalogin\n') == 'refresh\n'
+    assert trigger('in', session.strip() + '.rpmnew\n') == ''
+    for answer, expected in (('echo yes', 'lifecycle configure\n'), ('echo no', 'refresh\n'),
+                             ('echo yes; exit 1', 'refresh\n')):
+        helper.write_text(f'#!/bin/sh\nif [ "$1" = desktop-setup-needed ]; then {answer}; exit; fi\necho "$@"\n')
+        assert trigger('in', session) == trigger('in', '/usr/lib/pam.d/plasmalogin\n') == expected
 
 
 @pytest.fixture
@@ -836,6 +850,20 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
         '\033[1;31m*** REBOOT REQUIRED: reboot before using the kiosk session. ***\033[0m'
     )
     assert 'oh-no-parent-control: broker activation: restart' in result.stderr
+
+    # Late Plasma installation uses the installed script without a new
+    # pre-install step or pending activation comparison.
+    (root / 'broker-active').touch()
+    (root / 'postinst').write_text(relocate_system_paths((scripts / 'postinst').read_text(), root))
+    result = run()
+    assert result.returncode == 0, result.stderr
+    reconfigured = (root / 'commands').read_text().splitlines()[len(commands):]
+    stop = 'systemctl stop oh-no-parent-control-broker.service'
+    quarantine = 'oh-no-parent-control-kiosk-lifecycle --distribution fedora prepare-install'
+    start = 'systemctl --system start oh-no-parent-control-broker.service'
+    assert reconfigured.index(stop) < reconfigured.index(quarantine) < reconfigured.index(pam)
+    assert reconfigured.index(pam) < reconfigured.index(activate) < reconfigured.index(release) < reconfigured.index(start)
+    assert not (state / 'migration-in-progress').exists()
 
 
 def test_debian_wrapper_inlining_preserves_debhelper_boundary(tmp_path):

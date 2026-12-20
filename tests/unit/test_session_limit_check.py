@@ -583,10 +583,13 @@ def test_plasma_fresh_account_checks_time_and_only_a_verified_entry_starts_saved
     assert entry.sign_in(ACCOUNT) == "FRESH_ALLOWED"
     assert entry.calls == ["GetTimeStatus"]
     entry.verify_fresh.assert_called_once_with(entry.connection, 1002, "child", service)
+    account_checks = entry.verify_command.call_count
     assert entry.sign_in(ENTER) == "ALLOWED"
     assert entry.calls == ["GetTimeStatus", "EnterDesktopForService"]
     assert entry.verify_fresh.call_args_list == [mock.call(entry.connection, 1002, "child", service)] * 2
-    entry.verify_command.assert_called_once_with(manager, entry.selection, entry.command)
+    # The account step finds the paired entry; the entry step checks the selection itself.
+    assert entry.verify_command.call_args_list[account_checks:] == [
+        mock.call(manager, entry.selection, entry.command)]
     assert entry.helper_attempt.call_args_list == [mock.call(manager, "child")] * 2
     assert entry.prctl.call_args_list == [
         mock.call(session_limit_check.PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0),
@@ -643,6 +646,19 @@ def test_sddm_refuses_an_unverified_entry_before_any_grant_activation(sddm, monk
         monkeypatch.setenv(name, value)
     assert sddm.sign_in(ENTER) == "ERROR"
     assert sddm.calls == []
+
+
+@pytest.mark.parametrize("service", ["sddm", "plasmalogin"])
+def test_plasma_account_refuses_another_desktop_before_the_greeter_remembers_it(request, journal, service):
+    entry = request.getfixturevalue(service)
+    entry.command = b"/usr/bin/gnome-session"  # The helper will launch another desktop's entry.
+    assert entry.sign_in(ACCOUNT) == "REFUSED"
+    assert entry.calls == ["GetTimeStatus"]
+    assert [call.args[1] for call in journal.call_args_list] == [
+        f"onpc.session-limit account outcome=denied-unsupported-route service={service} target=[Child user]"]
+    # Without time left the child still gets the time-limit explanation.
+    entry.time = (0, 0, 0, 0)
+    assert entry.sign_in(ACCOUNT) == "DENIED"
 
 
 @pytest.mark.parametrize("entry,expected", [(True, "ALLOWED"), (False, "DENIED"), (None, "ERROR")])

@@ -109,6 +109,25 @@ def test_account_without_limits_starts_the_desktop_unchanged(gate, identity):
     assert environment["PAM_USER"] == "ordinary"
 
 
+@pytest.mark.parametrize("desktop,kind,seat,expected", [
+    ("plasma", "wayland", True, "unset"),
+    ("plasma", "wayland", False, ":0"),
+    ("plasma", "x11", True, ":0"),
+    ("ubuntu", "wayland", True, ":0"),
+])
+def test_sddm_plasma_retry_drops_the_greeters_x11_display(gate, desktop, kind, seat, expected):
+    program, directory = gate
+    (directory / "status").write_text("0\n")
+    env = {"DESKTOP_SESSION": desktop, "XDG_SESSION_TYPE": kind, "DISPLAY": ":0"}
+    if seat:
+        env["XDG_SEAT_PATH"] = "/org/freedesktop/DisplayManager/Seat0"
+    result = subprocess.run(
+        [program, "/bin/sh", "-c", 'printf %s "${DISPLAY-unset}"'],
+        env=env, check=True, capture_output=True, text=True, timeout=30, pass_fds=scratch_descriptors(),
+    )
+    assert result.stdout == expected
+
+
 @pytest.mark.parametrize("status", [1, 2, 127])
 def test_limited_or_unconfirmed_account_returns_to_the_login_screen(gate, status):
     returncode, started, _environment = run_gate(gate, status)

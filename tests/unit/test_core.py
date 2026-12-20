@@ -1788,6 +1788,8 @@ class CoreTests(unittest.TestCase):
                 # GNOME on X11 is refused for a limited child too.
                 ({"Session": "gnome-xorg", "XSession": "", "SessionType": "x11"},
                  {"Session": "", "SessionType": "wayland"}),
+                # The station's entry opens only for the station account.
+                ({"Session": "oh-no-parent-control", "XSession": "", "SessionType": "wayland"}, {"Session": ""}),
                 ({"Session": "", "XSession": "", "SessionType": ""}, None)):
             with self.subTest(saved=saved):
                 accounts, preferences = Accounts(), Preferences()
@@ -1826,6 +1828,19 @@ class CoreTests(unittest.TestCase):
                           map(diagnostic_events.decode, (record.onpc_payload for record in logs.records))],
                          [("core.saved-session-reset-failed", {"error_type": "RuntimeError"})])
         self.assertNotIn("Private Name", "".join(logs.output))
+
+    def test_gdm_entry_resets_a_gated_saved_desktop_for_a_limited_child(self):
+        # GDM saves the chosen desktop before entry, and the gate may refuse it.
+        gated = {"Session": "plasma", "XSession": "", "SessionType": "wayland"}
+        reset = {**gated, "Session": ""}
+        for configured, native, expected in ((True, 2, reset), (False, 2, reset), (False, 0, gated)):
+            with self.subTest(configured=configured, native=native):
+                accounts, preferences = Accounts(), Preferences()
+                accounts.saved_session = dict(gated)
+                accounts.limit_type = native
+                preferences.values[1001]["parent_control_enabled"] = configured
+                make_broker(accounts=accounts, preferences=preferences).enter_desktop(0, 1001)
+                self.assertEqual(accounts.saved_session, expected)
 
     def test_parent_control_failure_restores_account_and_extension(self):
         accounts, preferences, extensions = Accounts(), Preferences(), Extensions()

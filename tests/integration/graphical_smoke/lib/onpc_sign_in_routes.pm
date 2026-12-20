@@ -95,7 +95,7 @@ sub desktop_choice_case {
     $journey->seen('jordan-saved-plasma');
     parent_visit($journey, 'enable', 'existing', qw(enable-limit enable-notice));
     $journey->seen('jordan-saved-default');
-    desktop_login($journey, $_) for qw(jordan-gnome jordan-plasma-refused
+    desktop_login($journey, $_) for qw(jordan-gnome jordan-plasma-refused jordan-retry
         jordan-xfce-refused jordan-sway-refused riley-plasma riley-sway);
     parent_visit($journey, 'disable', 'existing', 'disable-limit');
     desktop_login($journey, $_) for qw(jordan-plasma-again jamie-xfce);

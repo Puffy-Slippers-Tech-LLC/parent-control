@@ -37,6 +37,15 @@ entered without pre-installation uses the same step after stopping the broker.
 Fresh account creation retains its normal
 quarantine, and successful configuration restores the original account expiry.
 
+A Plasma pair can arrive after the product: SDDM with Plasma on Ubuntu, or
+Plasma Login Manager with Plasma on Fedora. The
+[native package triggers](Plasma.md#native-pam-updates) then run this same
+configuration once, entered without pre-installation. No reinstallation is
+needed before a limited child signs in there. If the setup check fails,
+the trigger falls back to the usual light refresh. As during an update,
+a failure after broker shutdown and before activation leaves the broker
+stopped until configuration is retried.
+
 DEB and RPM installation/reinstallation/upgrade do not gate on distribution
 identity, version or edition, and do not require an `os-release` file.
 `make install` selects the format from `INSTALL_PACKAGE`, an explicit

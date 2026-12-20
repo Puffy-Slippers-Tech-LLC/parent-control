@@ -663,6 +663,13 @@ def has_desktop_state():
             any(os.path.lexists(plasma.receipt_for(path)) for path in desktop_integrations()))
 
 
+def desktop_setup_needed():
+    import plasma
+
+    # Recorded state is a setup already begun. Only configuration retries it.
+    print('yes' if not has_desktop_state() and plasma.setup_needed(MANAGER, manager_installed) else 'no')
+
+
 def withdraw_admission():
     import plasma
 
@@ -913,6 +920,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     actions = {'install': install, 'remove': partial(configure, 'remove'), 'refresh': refresh,
                'activate-desktop': activate, 'verify-desktop': verify_desktop,
+               'desktop-setup-needed': desktop_setup_needed,
                'verify-desktop-removal': verify_desktop_removal, 'remove-desktop': remove_desktop}
     parser.add_argument('action', choices=tuple(actions))
     arguments = parser.parse_args()

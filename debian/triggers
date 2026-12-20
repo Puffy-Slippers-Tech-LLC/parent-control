@@ -9,3 +9,7 @@ interest-noawait /usr/lib/pam.d/kde-fingerprint
 interest-noawait /usr/lib/pam.d/kde-smartcard
 interest-noawait /usr/lib/pam.d/kde-face
 interest-noawait /usr/lib/pam.d/kde-u2f
+# Configure the product again when SDDM and Plasma arrive after it.
+interest-noawait /usr/bin/sddm
+interest-noawait /etc/pam.d/sddm
+interest-noawait /usr/share/wayland-sessions/plasma.desktop

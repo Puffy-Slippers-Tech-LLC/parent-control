@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `f45` | `fk45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6952 | — | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6969 | — | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 323 | — | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 380 | — | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 118 | 113 | 113 | 119 | 119 | 112 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 154 | 14 | 14 | 154 | 155 | 155 | 155 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7669** | **282** | **132** | **127** | **267** | **274** | **274** | **267** |  |
+| **Total** | **7686** | **282** | **132** | **127** | **267** | **274** | **274** | **267** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -2392,7 +2392,7 @@ Variant: route: desktop
 - Check that the computer has Plasma, Xfce and the downloaded Sway packages. Sign Jordan in to Plasma by command while Jordan has no limits, and read Jordan's saved desktop choice.
 - Jamie signs in, sets Jordan's limit with thirty minutes in Parent, reads the GNOME-only notice beside the switch, installs Sway from its downloaded packages and signs out.
 - Read Jordan's saved desktop choice, then sign Jordan in with it.
-- Choose Plasma, Xfce and the newly installed Sway for Jordan and try each sign-in.
+- Try Plasma for Jordan. Sign in again without choosing a desktop, then try Xfce and the newly installed Sway.
 - Sign Riley, who has no limits, in to Plasma and Sway.
 - Jamie signs in, turns Jordan's limit off in Parent and signs out. Sign Jordan in to Plasma again.
 - Sign Jamie in to Xfce.

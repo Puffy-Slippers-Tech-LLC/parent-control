@@ -41,6 +41,7 @@ def activation_for(path: str) -> str:
         "usr/share/sddm/themes/.oh-no-parent-control/qmldir",
         "usr/lib/systemd/user/plasma-login.service.d/oh-no-parent-control.conf",
         "usr/share/pam-configs/oh-no-parent-control-sddm",
+        "usr/share/pam-configs/oh-no-parent-control-sddm-fallback",
         "usr/share/pam-configs/oh-no-parent-control-sddm-greeter",
         "usr/share/oh-no-parent-control/pam/oh-no-parent-control-plasma-locker",
         "usr/lib/systemd/system/oh-no-parent-control-plasma-locker.socket",

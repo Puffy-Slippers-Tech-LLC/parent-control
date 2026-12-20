@@ -207,7 +207,8 @@
         { "id": 706 },
         { "id": 707 },
         { "id": 708 },
-        { "id": 709 }
+        { "id": 709 },
+        { "id": 751, "parent_config": "vm_config_heavy_fk44" }
       ]
     },
     {

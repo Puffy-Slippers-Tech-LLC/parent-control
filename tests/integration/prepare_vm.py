@@ -754,9 +754,11 @@ def plasma_defaults(*, sddm: bool) -> None:
 CLIPBOARD_BRIDGE = {
     '/usr/local/libexec/onpc-clipboard-bridge': (0o755, r'''#!/bin/sh
 # KWin shows Wayland copies to X11 apps only while an X11 window has focus.
-# Read Klipper directly and copy new text to X11 for spice-vdagent.
+# Forward copies to spice-vdagent before the user switches out of the console.
+# Re-read on Klipper startup and clipboardHistoryUpdated, ignoring monitor text.
 last=
-while sleep 1; do
+gdbus monitor --session --dest org.kde.klipper --object-path /klipper |
+while IFS= read -r _; do
     # Append a sentinel so command substitution preserves trailing newlines.
     text=$(busctl --user --json=short call org.kde.klipper /klipper \
         org.kde.klipper.klipper getClipboardContents 2>/dev/null |
@@ -783,13 +785,14 @@ NoDisplay=true
 
 def share_plasma_clipboard(*, runner: Runner, os_id: str) -> None:
     """Let the SPICE console copy text out of Plasma guests, as it can from GNOME."""
+    packages = ['xclip', 'jq', 'glib2' if os_id == 'fedora' else 'libglib2.0-bin']
     if os_id == 'fedora':
-        if runner.run(['rpm', '-q', 'xclip', 'jq'], check=False).returncode != 0:
-            runner.run(['dnf5', '--refresh', '-y', 'install', 'xclip', 'jq'], timeout=1800)
-    elif runner.run(['dpkg', '-s', 'xclip', 'jq'], check=False).returncode != 0:
+        if runner.run(['rpm', '-q', *packages], check=False).returncode != 0:
+            runner.run(['dnf5', '--refresh', '-y', 'install', *packages], timeout=1800)
+    elif runner.run(['dpkg', '-s', *packages], check=False).returncode != 0:
         runner.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], timeout=600)
         runner.run(['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', '-o', 'DPkg::Lock::Timeout=120',
-                    'install', '--no-install-recommends', '-y', 'xclip', 'jq'], timeout=1800)
+                    'install', '--no-install-recommends', '-y', *packages], timeout=1800)
     for name, (mode, contents) in CLIPBOARD_BRIDGE.items():
         path = Path(name)
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -27,6 +27,7 @@ def dirs(tmp_path, monkeypatch, capture_syslog):
     for directory in (flatpak, local, system):
         directory.mkdir()
     monkeypatch.setattr(sync, "OVERRIDE_ROOT", local)
+    monkeypatch.setattr(sync, "GDM_STATION", system / "gdm/greeter/wayland-sessions/oh-no-parent-control.desktop")
     monkeypatch.setattr(sddm_gate, "STATE", tmp_path / "state.conf")
     monkeypatch.setattr(sddm_gate, "VENDOR_WAYLAND_SESSIONS", system / "wayland-sessions")
     monkeypatch.setattr(desktops, "DISPLAY_MANAGER_UNIT", tmp_path / "display-manager.service")
@@ -58,6 +59,21 @@ def test_every_desktop_outside_the_allowlist_starts_through_the_gate(dirs):
         "TryExec=/usr/bin/startplasma-wayland\nDesktopNames=KDE\n"
         f"{sync.MARKER}\n")
     assert sorted(p.name for p in (local / "wayland-sessions").iterdir()) == ["plasma.desktop"]
+
+
+@pytest.mark.parametrize("manager", [desktops.SDDM, desktops.PLASMA_LOGIN])
+def test_only_gdm_publishes_a_local_station_entry(dirs, manager):
+    _, local, system = dirs
+    source = session(system / "gdm/greeter", desktops.KIOSK_DESKTOP, f"[Desktop Entry]\nExec={GATE}\n")
+    copy = override(local, desktops.KIOSK_DESKTOP)
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(desktops.GDM.unit)
+    sync.sync([local, system])
+    assert copy.read_text() == source.read_text() + f"{sync.MARKER}\n"
+    desktops.DISPLAY_MANAGER_UNIT.unlink()
+    desktops.DISPLAY_MANAGER_UNIT.symlink_to(manager.unit)
+    sync.sync([local, system])
+    assert not copy.exists()
+    assert source.read_text() == f"[Desktop Entry]\nExec={GATE}\n"
 
 
 def test_manager_switches_wrap_gnome_and_only_sddm_hides_kiosk_examples(dirs):

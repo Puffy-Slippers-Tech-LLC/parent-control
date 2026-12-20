@@ -1066,8 +1066,7 @@ SDDM_GREETER_ACCOUNTS = {
 # Stock SDDM theme names (provider exception): the session control's label
 # prefix, each session file's Name= and the failed-authentication notice.
 SDDM_SESSION_LABEL = 'Desktop Session: '
-SDDM_SESSIONS = {'plasma': 'Plasma (Wayland)', 'gnome': 'Ubuntu', 'xfce': 'Xfce Session', 'sway': 'Sway',
-                 'station': 'Oh No! Parent Control'}
+SDDM_SESSIONS = {'plasma': 'Plasma (Wayland)', 'gnome': 'Ubuntu', 'xfce': 'Xfce Session', 'sway': 'Sway'}
 SDDM_SESSION_OPERATIONS = {'sddm-session-' + desktop: desktop for desktop in SDDM_SESSIONS}
 SDDM_REFUSAL_MESSAGES = ('Login Failed',)
 # The account list after a cancelled or refused entry, without a desktop.
@@ -1185,11 +1184,11 @@ GDM_DIAGNOSTIC_ROLES = frozenset({
 # G03 observation only: these are provider labels, never invented public IDs.
 GDM_SESSION_LABELS = {
     'Session': 'session-chooser', 'Select Session': 'session-chooser',
-    'Choose Session': 'session-chooser',
+    'Choose Session': 'session-chooser', 'Login Options': 'login-options',
     'Oh No! Parent Control': 'station', 'GNOME': 'gnome',
     'GNOME on Xorg': 'gnome-xorg', 'Ubuntu': 'ubuntu',
     'Ubuntu on Xorg': 'ubuntu-xorg', 'Sign In': 'sign-in',
-    'Log In': 'sign-in', 'Cancel': 'cancel',
+    'Log In': 'sign-in', 'Cancel': 'cancel', 'Back': 'cancel',
 }
 GDM_SESSION_OPERATIONS = {
     'gdm-standard-session-open': (EXISTING_CHILD, 'open'),
@@ -10376,7 +10375,7 @@ class AccessibleUI:
         for node in nodes:
             role = node.get_role_name()
             label = GDM_SESSION_LABELS.get(self.gdm_semantic_name(node))
-            if (label in ('session-chooser', 'cancel') and node in showing
+            if (label in ('session-chooser', 'login-options', 'cancel') and node in showing
                     and role in ('button', 'push button', 'toggle button', 'menu')):
                 require(label not in controls, 'ui:gdm-session-ambiguous')
                 controls[label] = node
@@ -10395,6 +10394,10 @@ class AccessibleUI:
                 if (self.has_state(target, self.api.StateType.CHECKED)
                         or self.has_state(target, self.api.StateType.SELECTED)) and label not in selected:
                     selected.append(label)
+        # GNOME 51 combines sessions and authentication in Login Options.
+        # GNOME 50 can expose both menus and keeps sessions in their own.
+        if 'login-options' in controls:
+            controls.setdefault('session-chooser', controls.pop('login-options'))
         require(len(selected) <= 1, 'ui:gdm-session-selection-ambiguous')
         require(owner.get_process_id() > 0, 'ui:gdm-session-owner')
         for node in (*controls.values(), *choices.values()):
@@ -14986,6 +14989,7 @@ class AccessibleUI:
                     return None
                 items = [node for node in self.nodes(menus[0], strict=True, protect_text=True)
                          if node.get_role_name() == 'menu item']
+                require(all(node.get_name() != KIOSK for node in items), 'ui:sddm-station-in-session-menu')
                 require(len([node for node in items if node.get_name() == name]) <= 1, 'ui:sddm-ambiguous-session')
                 matches = [node for node in items if node.get_name() == name and usable(node)]
                 return matches[0] if matches else None

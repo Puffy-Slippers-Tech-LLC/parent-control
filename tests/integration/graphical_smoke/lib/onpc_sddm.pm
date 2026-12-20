@@ -348,12 +348,11 @@ sub run_retained_return {
 # the controller selects Jordan and Riley again and cancels. Escape, Right and
 # Left move around the station's tile. After Jamie's visit Enter and, with
 # GNOME chosen, Space open the station; with Xfce chosen it is refused.
-# With the station's own session chosen Jamie's password opens no desktop;
-# Jamie signs in to Plasma from the new greeter.
+# The desktop menu excludes the station. Jamie chooses Plasma and signs in.
 sub run_station_entry_layout {
     onpc_progress::operation('Checking the station tile, its keys and Riley’s screen layout');
     die 'sddm:plan' unless @_ == 3;
-    my $journey = _journey('kubuntu-station-entry-and-layout', @_, 5);
+    my $journey = _journey('kubuntu-station-entry-and-layout', @_, 4);
     sign_in($journey, 'child');
     $journey->seen($_) for qw(layout-saved child-logout);
     sign_in($journey, 'parent');
@@ -375,7 +374,6 @@ sub run_station_entry_layout {
     _key($journey, 'x11-session', 'shift');
     _consume_input_receipt($journey, 'x11-refused');
     $journey->seen('x11-returned');
-    sign_in($journey, 'parent', 'kiosk-choice', 'station', 'refused');
     sign_in($journey, 'parent', 'plasma-choice', 'plasma', 'desktop');
     $journey->seen('plasma-choice-logout');
     $journey->finish();

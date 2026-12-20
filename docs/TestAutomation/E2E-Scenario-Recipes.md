@@ -1058,7 +1058,7 @@ Bindings: time = daily-only / grant-only / combined; session = new / retained.
 3. Save the positive allowance edit and then zero through PARENT06 → PARENT08 → PARENT09. Read the saved allowance and verify the sum. Compare the retained fixed contribution within the elapsed-time and completed-usage bounds. Use the declared child visits to verify daily-only denial at zero and continued access with a positive grant. Leave through the declared route before returning to P.
 4. Repeat(off,on): UI17 → PARENT08 → PARENT09 → C → access-check → leave-child. Require zero grant contribution on both toggles and sample app launches with limits off. Read saved settings in Parent at finish.
 
-In step 2 of case 7, Jordan tries the
+In step 2 of case 7 on GDM, Jordan tries the
 [Oh No! Parent Control session](E2E-Building-Blocks.md#child-station-session-rejection)
 with 30 minutes available and the right password. The attempted session must
 close and GDM must return automatically to the account list with GNOME
@@ -3594,9 +3594,8 @@ Retain `check_e2e_restart_notice` and `check_e2e_customer_reboot` regressions.
 
 Case 286 uses the [station entry and layout history](E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
 on Kubuntu with [GNOME and Xfce installed](../../tests/integration/Environment.md#tagged-third-party-apps).
-After checking Riley's layout, keyboard entry and the Xfce refusal, Jamie
-chooses **Oh No! Parent Control** as the session and enters the right password.
-Require a new account list with no desktop. From that list Jamie chooses
+After checking Riley's layout, keyboard entry and the Xfce refusal, check
+that the desktop menu excludes **Oh No! Parent Control**. Jamie chooses
 Plasma, signs in and signs out.
 
 ## Coverage ownership and remaining limits

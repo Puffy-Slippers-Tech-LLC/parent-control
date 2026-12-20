@@ -159,7 +159,7 @@ def activation_for(path: str) -> str:
         "usr/share/oh-no-parent-control/plasma-env/",
         "usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/",
         "usr/share/gnome-session/",
-        "usr/share/wayland-sessions/",
+        "usr/share/gdm/greeter/wayland-sessions/",
     )):
         return "session-renewal"
     # GNOME Shell may retain an icon texture for the running session.  The next

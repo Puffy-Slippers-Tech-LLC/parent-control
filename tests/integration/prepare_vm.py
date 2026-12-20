@@ -200,6 +200,7 @@ RESIDUE_PATHS = {
         "/usr/share/dbus-1/system.d/com.puffyslippers.OhNoParentControl1.conf",
         "/usr/share/dbus-1/interfaces/com.puffyslippers.OhNoParentControl1.xml",
         "/usr/share/gnome-session/sessions/oh-no-parent-control.session",
+        "/usr/share/gdm/greeter/wayland-sessions/oh-no-parent-control.desktop",
         "/usr/share/wayland-sessions/oh-no-parent-control.desktop",
     ),
     "pam-polkit": (

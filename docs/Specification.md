@@ -265,7 +265,7 @@ Technical interfaces, storage formats and verification limits are in the
 ### Request station
 
 - [ONPC-COMP-KIOSK-001] The installed dedicated session provides the request form and system authentication agent. Every normal station exit returns to the system sign-in account list, including Cancel, Escape, immediate approval and starting time. This destination is the same whether a parent, a child, both or neither are still signed in. The child selects their account and authenticates normally. The station offers no general desktop. The station account cannot be used for a different graphical session, terminal sign-in or SSH sign-in.
-  Selecting the station session for an ordinary account returns to sign-in before the request station opens. The ordinary account can then sign in with its desktop session.
+  SDDM and Plasma Login Manager show **Oh No! Parent Control** in the account list only. Leave Plasma selected to open the station. On GDM the station also appears in the session menu. Selecting that session for an ordinary account returns to sign-in before the station opens. The ordinary account can then sign in with its desktop session.
 - [ONPC-COMP-KIOSK-002] Lists eligible children and parents, loads the chosen child's request preferences, and shows the estimated post-approval time described above.
 - [ONPC-COMP-KIOSK-003] Submission waits for account lists and the selected child's settings. The form explains missing children, missing eligible parents and disabled screen-time control.
 - [ONPC-COMP-KIOSK-004] Prevents duplicate submission or changes to the pending request while waiting for authentication.

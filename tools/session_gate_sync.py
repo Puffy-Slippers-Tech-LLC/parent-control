@@ -1,11 +1,10 @@
 #!/usr/bin/python3 -I
 """Keep Wayland entries behind the session gate for the configured manager.
 
-The local session directory takes precedence over the vendor one. The fixed
-station entry stays intact on all managers, and GDM keeps its native GNOME
-entries. For other entries, write a marked local copy whose Exec starts the
-gate. Only marked files are changed or removed. A removed SDDM choice is
-pointed back to the vendor entry.
+The local session directory takes precedence over the vendor one. GDM keeps
+its own station entry and native GNOME entries. For other entries, write
+a marked local copy whose Exec starts the gate. Only marked files are
+changed or removed. A removed SDDM choice is pointed back to the vendor entry.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ GATE = "/usr/libexec/oh-no-parent-control-session-gate"
 MARKER = "X-Oh-No-Parent-Control-Gate=true"
 OVERRIDE_ROOT = Path("/usr/local/share")
 SESSIONS = "wayland-sessions"
+GDM_STATION = Path("/usr/share/gdm/greeter/wayland-sessions") / f"{KIOSK_DESKTOP}.desktop"
 GROUP = "[Desktop Entry]"
 
 
@@ -104,6 +104,10 @@ def desired(directories: list[Path]) -> dict[str, str]:
             found[identifier] = path
     hidden_sessions = sddm_gate.hidden_sessions(manager, found)
     result = {}
+    # A running pre-50 GDM cannot see its private directory, even during
+    # an upgrade. Keep the same session ID and command in its search path.
+    if manager.unit == GDM.unit and GDM_STATION.is_file():
+        result[KIOSK_DESKTOP] = read(GDM_STATION).rstrip("\n") + f"\n{MARKER}\n"
     for identifier, path in found.items():
         # A file at or before our override directory cannot be shadowed.
         if OVERRIDE_ROOT not in directories or directories.index(path.parent.parent) <= directories.index(OVERRIDE_ROOT):

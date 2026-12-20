@@ -335,7 +335,10 @@ saved default, resolves the desktop file and passes its command to the session
 worker after PAM. The login shell becomes an environment value rather than the
 graphical launcher. Chooser cancellation resets GDM's selection.
 
-Keep the station's desktop entry visible in GDM's session menu. GNOME Shell 51
+Install the station's desktop entry in `/usr/share/gdm/greeter/wayland-sessions`.
+GDM [searches it first](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-session.c#L383-L410)
+and [includes it in the greeter's data directories](https://github.com/GNOME/gdm/blob/50.1/daemon/gdm-launch-environment.c#L352-L357).
+This keeps the entry visible in GDM's session menu. GNOME Shell 51
 can turn the fallback desktop into an explicit selection when marking the menu
 item active. The saved station session must be available in that menu to replace
 the fallback during passwordless entry. The menu lists the same sessions for
@@ -380,9 +383,9 @@ operations are unavailable.
 
 Before `pam_systemd`, the session check requires the same account decision
 and a Wayland user session. The [effective entry](Plasma.md#shared-greeter-checks)
-must match the full command on the root helper. The dedicated entry starts
-the [gate](../../tools/session_gate.c) alone. Every other choice needs
-a trusted, marked override that passes its command to the same gate.
+must match the full command on the root helper. Every choice needs
+a trusted, marked override that passes its command to the [gate](../../tools/session_gate.c).
+The previous standalone station command is refused even on a stale greeter.
 An old selection or an unwrapped local entry refuses this attempt. The
 administrator's file stays intact. The distribution's Wayland script runs
 first, so the station home and sourced profile must be safe from writes
@@ -391,8 +394,7 @@ by other accounts. A fresh sign-in repeats these checks after repair.
 PAM sets the station desktop names before logind registration. For the
 actual station UID the gate discards the selected arguments and starts
 GNOME Kiosk. An ordinary user keeps the selected command and time checks.
-The dedicated entry carries no command for an ordinary user, so the gate
-refuses it and the greeter returns. Every gate refusal exits with status 2.
+Every gate refusal exits with status 2.
 [SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp) and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp)
 read status 1 as a failed password and start no new greeter, which leaves
 the screen black. The [shared exit path](Plasma.md#current-sddm-station)

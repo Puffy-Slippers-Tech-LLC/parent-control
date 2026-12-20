@@ -32,8 +32,6 @@ DESKTOPS = {
 # SDDM chooses these sessions in its own menu; logind's Desktop is the
 # session file's DesktopNames. Kubuntu's GNOME is Ubuntu's session.
 SDDM_DESKTOPS = {'plasma': 'KDE', 'gnome': 'ubuntu:GNOME', 'xfce': 'XFCE', 'sway': 'sway'}
-SDDM_SESSION_FILES = {'gnome': '/usr/share/wayland-sessions/ubuntu.desktop',
-                      'station': '/usr/share/wayland-sessions/oh-no-parent-control.desktop'}
 SDDM_PACKAGES = '/var/lib/onpc-apps/sddm'
 SDDM_CURSOR = '/run/onpc-e2e-sddm-{role}.cursor'
 SDDM_STATE = Path('/var/lib/sddm/state.conf')
@@ -53,7 +51,6 @@ REFRESH = ('the VM baseline lacks the general desktop apps; run '
            'tools/installapps --vm NAME --overwrite-baseline for this general VM')
 GATE_IDENTIFIER = 'oh-no-parent-control-session-gate'
 GATE_REFUSAL = 'onpc.session-gate outcome=refused reason=limited target=[Child user]'
-STATION_ENTRY_REFUSAL = 'onpc.session-gate outcome=refused reason=station-entry'
 # pam_syslog prefixes the product's PAM records, so match their end.
 PAM_DENIAL = 'onpc.pam limited sign-in outcome=denied route='
 TTY = 'tty6'
@@ -88,9 +85,6 @@ for _role in ACCOUNTS:
     for _desktop in SDDM_DESKTOPS:
         for _action in ('sddm-prepare', 'sddm-runs', 'sddm-refused'):
             BINDINGS[f'desktop-{_role}-{_desktop}-{_action}'] = (_role, _action, _desktop)
-# SDDM's menu also offers the station's own session, which admits no ordinary account.
-for _action in ('sddm-prepare', 'sddm-refused'):
-    BINDINGS[f'desktop-parent-station-{_action}'] = ('parent', _action, 'station')
 BINDINGS.update({'autologin-child-enable': ('child', 'autologin-enable', None),
                  'autologin-child-refused': ('child', 'autologin-refused', None),
                  'autologin-restore': ('child', 'autologin-restore', None),
@@ -292,12 +286,12 @@ def desktop_processes(uid, names):
     return sorted({name for _, name, owner, _ in processes() if name in names and owner == str(uid)})
 
 
-def refusal_record(cursor, uid, kind, message=GATE_REFUSAL):
+def refusal_record(cursor, uid, kind):
     if kind == 'x11':
         return 'pam-x11' if pam_denied(cursor, 'x11') else None
     return 'session-gate' if any(
         record.get('SYSLOG_IDENTIFIER') == GATE_IDENTIFIER and record.get('_UID') == str(uid)
-        and record['MESSAGE'] == message for record in journal_after(cursor)) else None
+        and record['MESSAGE'] == GATE_REFUSAL for record in journal_after(cursor)) else None
 
 
 def keep_kms_console_off():
@@ -463,8 +457,6 @@ def desktop_attempt(account, action, desktop, binding, receipt):
 
 def sddm_desktop(desktop):
     """(session, type, processes) of a desktop chosen in SDDM's own menu."""
-    if desktop == 'station':
-        return 'oh-no-parent-control', 'wayland', ('gnome-kiosk',)
     return ('ubuntu', 'wayland', ('gnome-shell',)) if desktop == 'gnome' else DESKTOPS[desktop]
 
 
@@ -497,16 +489,13 @@ def sddm_attempt(role, account, action, desktop):
 
     Prepare arms the journal before the guarded password entry; SDDM itself
     chooses the session, so nothing here changes routing. A refusal must
-    leave the desktop SDDM remembers as prepare found it. The station's own
-    session is the exception: SDDM accepts the password and remembers the
-    choice before that session refuses the account, then must show a new
-    sign-in screen.
+    leave the same greeter and remembered desktop as prepare found them.
     """
     uid = account.pw_uid
     session, kind, names = sddm_desktop(desktop)
     cursor_path = Path(SDDM_CURSOR.format(role=role))
     require(display_manager() == '/usr/bin/sddm', 'sddm-not-display-manager')
-    require(Path(SDDM_SESSION_FILES.get(desktop) or session_file(desktop)).is_file(),
+    require((Path(SESSION_DIRECTORIES[kind]) / f'{session}.desktop').is_file(),
             'desktop-missing' + ('' if desktop == 'sway' else '; ' + REFRESH))
     if action == 'sddm-prepare':
         require(not sessions(uid) and not cursor_path.exists(), 'desktop-attempt-order')
@@ -519,30 +508,19 @@ def sddm_attempt(role, account, action, desktop):
         require(cursor_path.is_file(), 'desktop-attempt-order')
         cursor, remembered, greeter = json.loads(cursor_path.read_text())
         cursor_path.unlink()
-        station = desktop == 'station'
 
         def refused():
             require(not desktop_processes(uid, names), 'desktop-opened')
-            if station:
-                record = refusal_record(cursor, uid, kind, STATION_ENTRY_REFUSAL)
-            else:
-                # Exhaustion or an unverifiable session would also leave SDDM open.
-                if not any(row.get('_UID') == '0' and row['MESSAGE'] == SDDM_DESKTOP_REFUSAL
-                           for row in journal_after(cursor)):
-                    return None
-                record = 'sign-in-check'
-            return record if record and not sessions(uid) and sddm_greeter() else None
+            # Exhaustion or an unverifiable session would also leave SDDM open.
+            return (any(row.get('_UID') == '0' and row['MESSAGE'] == SDDM_DESKTOP_REFUSAL
+                        for row in journal_after(cursor)) and not sessions(uid) and sddm_greeter())
 
-        record = wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS)
-        if station:
-            wait_for(lambda: sddm_greeter() not in (None, greeter), 'sign-in-screen-not-returned',
-                     GREETER_WAIT_SECONDS)
+        wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS)
         time.sleep(STABLE_SECONDS)
-        require(not sessions(uid) and not desktop_processes(uid, names) and sddm_greeter(), 'desktop-reopened')
-        if not station:
-            require(sddm_greeter() == greeter, 'sign-in-screen-restarted')
-            require(sddm_remembered() == remembered, 'refused-desktop-remembered')
-        return {'result': 'refused', 'record': record}
+        require(not sessions(uid) and not desktop_processes(uid, names), 'desktop-reopened')
+        require(sddm_greeter() == greeter, 'sign-in-screen-restarted')
+        require(sddm_remembered() == remembered, 'refused-desktop-remembered')
+        return {'result': 'refused', 'record': 'sign-in-check'}
     require(not cursor_path.exists(), 'desktop-attempt-order')
     identity, found = desktop_running(uid, desktop, 'sddm')
     value = sessions(uid)[identity].get('Desktop', '')
@@ -868,7 +846,7 @@ def expected_reply(result, binding, role, action, desktop):
                 and body['signed_out'] is True and type(body['processes']) is list and body['processes']
                 and set(body['processes']) <= set(names))
     if action == 'sddm-refused':
-        return body == {'result': 'refused', 'record': 'session-gate' if desktop == 'station' else 'sign-in-check'}
+        return body == {'result': 'refused', 'record': 'sign-in-check'}
     if action in ('select-sddm', 'restore-display-manager'):
         return body == {'result': 'selected', 'display_manager':
                         '/usr/bin/sddm' if action == 'select-sddm' else '/usr/sbin/gdm3'}

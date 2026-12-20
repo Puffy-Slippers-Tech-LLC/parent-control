@@ -318,13 +318,25 @@ def test_sddm_route_requires_package_identity_and_effective_wayland_binding(sddm
     assert helper.main(['--kiosk-account']) != 0
 
 
-def test_station_dedicated_entry_and_unsafe_profile(sddm_route, monkeypatch):
+@pytest.mark.parametrize('service', ['sddm', 'plasmalogin'])
+def test_plasma_station_rejects_the_old_dedicated_entry(sddm_route, monkeypatch, service):
     from oh_no_parent_control import desktops, greeter_return
 
     helper, _, _ = sddm_route
     monkeypatch.setattr(greeter_return, 'helper_attempt', lambda *_: (os.fsencode(helper.GATE), 250))
-    monkeypatch.setenv('DESKTOP_SESSION', desktops.KIOSK_DESKTOP)
-    assert helper.main(['--kiosk-session']) == 0
+    monkeypatch.setenv('PAM_SERVICE', service)
+    selection = desktops.KIOSK_DESKTOP
+    if service == 'plasmalogin':
+        selection = str(greeter_return.WAYLAND_SESSION_DIRS[1] / f'{selection}.desktop')
+    monkeypatch.setenv('DESKTOP_SESSION', selection)
+    assert helper.main(['--kiosk-account']) != 0
+    assert helper.main(['--kiosk-session']) != 0
+
+
+def test_station_rejects_unsafe_profile_or_missing_hook(sddm_route):
+    from oh_no_parent_control import desktops
+
+    helper, _, _ = sddm_route
     profile = helper.KIOSK_HOME / '.profile'
     profile.chmod(0o666)
     assert helper.main(['--kiosk-account']) != 0

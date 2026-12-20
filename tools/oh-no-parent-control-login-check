@@ -226,13 +226,11 @@ def verify_plasma_route(service, stage, account):
         command, _ = greeter_return.helper_attempt(manager, KIOSK_USER)
         if command is None or any(byte < 32 or byte == 127 for byte in command):
             raise ValueError('missing verified launch command')
-        # The station's own entry starts the gate alone. A wrapped entry
-        # passes its desktop command to the gate.
-        direct = command == os.fsencode(GATE)
-        if not direct:
-            prefix, _, arguments = command.partition(b' ')
-            if prefix != os.fsencode(GATE) or not arguments.strip(b' '):
-                raise ValueError('missing gate command')
+        # Only GDM has a dedicated station entry. Both Plasma managers
+        # must start a wrapped Wayland desktop, even for the station.
+        prefix, _, arguments = command.partition(b' ')
+        if prefix != os.fsencode(GATE) or not arguments.strip(b' '):
+            raise ValueError('missing gate command')
 
         if stage == 'session':
             selection = os.environ.get('DESKTOP_SESSION', '')
@@ -243,12 +241,9 @@ def verify_plasma_route(service, stage, account):
             if effective is None or effective[1] != command:
                 raise ValueError('launch command differs from selected entry')
             path, _, entry, keys = effective
-            if direct:
-                if path != directories[-1] / f'{desktops.KIOSK_DESKTOP}.desktop':
-                    raise ValueError('not the dedicated station entry')
-            elif (path.parent != directories[0] or path.stem == desktops.KIOSK_DESKTOP or
-                  keys.count(GATE_MARKER) != 1 or
-                  not entry.get_boolean('Desktop Entry', GATE_MARKER)):
+            if (path.parent != directories[0] or path.stem == desktops.KIOSK_DESKTOP or
+                    keys.count(GATE_MARKER) != 1 or
+                    not entry.get_boolean('Desktop Entry', GATE_MARKER)):
                 raise ValueError('not a managed gate entry')
 
         if greeter_return.station_session_exists(account.pw_uid):

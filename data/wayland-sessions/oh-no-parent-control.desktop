@@ -3,7 +3,7 @@
 [Desktop Entry]
 Name=Oh No! Parent Control
 Comment=Request additional child access in a restricted kiosk session
-Exec=/usr/libexec/oh-no-parent-control-kiosk-entry
+Exec=/usr/libexec/oh-no-parent-control-session-gate
 TryExec=gnome-session
 Icon=com.puffyslippers.OhNoParentControl
 Type=Application

@@ -1041,20 +1041,25 @@ on both Plasma managers.
 
 **Wayland gate.** Each gated Wayland session runs
 `Exec=/usr/libexec/oh-no-parent-control-session-gate <original Exec>` as the
-signing-in account. For the reserved UID the gate discards the selected
-command and starts only the [station entry](../../tools/kiosk_entry.c).
-An uncertain identity cannot start a desktop.
+signing-in account. The station's own entry runs the gate without a command.
+For the reserved UID the gate discards any selected command and starts only
+the station's GNOME Kiosk session. An uncertain identity cannot start a desktop.
 GDM merges the account's `environment.d` into the session
 environment, so the [gate](../../tools/session_gate.c) runs the session-limit
 helper through `execve` with a fixed environment, never the inherited one. An
 account without limits continues to the original command with its original
 environment. The helper reads the manager from logind's `Service` of the gate's
 own session. For a limited account under GDM or an unpaired manager, or any
-account whose check fails, the gate exits nonzero and GDM returns to the
-sign-in screen. The journal records, under
+account whose check fails, the gate exits with status 2 and the login manager
+returns to the sign-in screen. A refusal never exits with status 1, which
+[leaves the screen black](Kiosk-Confinement.md#plasma-station-routing) under
+SDDM and Plasma Login Manager. The journal records, under
 the identifier `oh-no-parent-control-session-gate`,
 `onpc.session-gate outcome=refused reason=limited target=[Child user]`, or
-`reason=check-error`. The gate links no libmalcontent.
+`reason=check-error`. An ordinary account that chooses the station's entry
+is refused with `reason=station-entry`. If the gate cannot execute the fixed
+station command or an admitted desktop, it logs the failure and exits with
+status 127. The gate links no libmalcontent.
 
 **Override sync.** The root [sync](../../tools/session_gate_sync.py) writes the
 gated copies. It runs as its own oneshot because the broker's
@@ -1064,7 +1069,8 @@ gated copies. It runs as its own oneshot because the broker's
   `g_get_system_data_dirs()` order, as GDM does. GDM searches its internal
   `/usr/share/gdm/greeter/wayland-sessions` first; those GNOME greeter and
   initial-setup entries cannot be overridden and stay ungated.
-- The station's `oh-no-parent-control` entry stays ungated. When GDM is
+- The station's `oh-no-parent-control` entry starts the gate itself and gets
+  no copy. When GDM is
   selected, its GNOME Wayland ids from the [desktop table](../../broker/oh_no_parent_control/desktops.py)
   also stay ungated. When either Plasma manager is selected, the sync wraps
   those GNOME entries too. The [SDDM adapter](Plasma.md#login-manager-and-desktop-pairing)

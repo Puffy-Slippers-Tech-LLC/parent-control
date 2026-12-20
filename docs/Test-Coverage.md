@@ -2518,6 +2518,7 @@ Variant: entry: click enter space
 - Click Jordan's tile, press Left to the station and Enter to open it. Read the screen and cancel.
 - Choose GNOME, click Jordan's tile, press Left to the station and Space to open it. Read the screen and cancel.
 - Choose Xfce and click the station's tile.
+- Choose the station's own session and type Jamie's name and password. On the new sign-in screen choose Plasma; Jamie signs in and signs out.
 
 ### Scenario 287
 

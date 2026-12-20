@@ -189,12 +189,12 @@ def sddm_route(routing, monkeypatch, tmp_path):
     helper, _state = routing
     main = tmp_path / 'etc/sddm.conf'
     dropin = main.parent / 'sddm.conf.d/90-oh-no-parent-control.conf'
-    launcher, entry, gate = (tmp_path / name for name in ('wayland-session', 'kiosk-entry', 'session-gate'))
+    launcher, gate = tmp_path / 'wayland-session', tmp_path / 'session-gate'
     hooks = tmp_path / 'plasma-hook'
     home, system_profile = tmp_path / 'home', tmp_path / 'system-profile'
     for name, value in [('SDDM_CONFIG', dropin), ('SDDM_MAIN_CONFIG', main),
                         ('SDDM_VENDOR_CONFIG', tmp_path / 'vendor'),
-                        ('SDDM_SESSION_COMMAND', launcher), ('KIOSK_ENTRY', entry), ('GATE', gate),
+                        ('SDDM_SESSION_COMMAND', launcher), ('GATE', gate),
                         ('KIOSK_HOME', home), ('SYSTEM_PROFILE', system_profile)]:
         monkeypatch.setattr(helper, name, value)
     home.mkdir(mode=0o755)
@@ -229,7 +229,7 @@ def sddm_route(routing, monkeypatch, tmp_path):
     entry_file.write_bytes(b'[Desktop Entry]\nExec=' + command + b'\nX-Oh-No-Parent-Control-Gate=true\n')
     entry_file.chmod(0o644)
     kiosk_file = vendor / 'oh-no-parent-control.desktop'
-    kiosk_file.write_bytes(b'[Desktop Entry]\nExec=' + os.fsencode(entry) + b'\n')
+    kiosk_file.write_bytes(b'[Desktop Entry]\nExec=' + os.fsencode(gate) + b'\n')
     kiosk_file.chmod(0o644)
     process = tmp_path / 'sddm-helper'
     process.mkdir(mode=0o755)
@@ -249,7 +249,7 @@ def sddm_route(routing, monkeypatch, tmp_path):
     payload = ROOT / 'data/sddm.conf.d/90-oh-no-parent-control.conf'
     dropin.write_text(payload.read_text())
     dropin.chmod(0o644)
-    for path in (launcher, entry, gate, hooks):
+    for path in (launcher, gate, hooks):
         path.touch(mode=0o755)
         path.chmod(0o755)
     main.write_text('[X11]\nSessionCommand=/vendor/x11-session\n[General]\nDisplayServer=x11\n')
@@ -322,7 +322,7 @@ def test_station_dedicated_entry_and_unsafe_profile(sddm_route, monkeypatch):
     from oh_no_parent_control import desktops, greeter_return
 
     helper, _, _ = sddm_route
-    monkeypatch.setattr(greeter_return, 'helper_attempt', lambda *_: (os.fsencode(helper.KIOSK_ENTRY), 250))
+    monkeypatch.setattr(greeter_return, 'helper_attempt', lambda *_: (os.fsencode(helper.GATE), 250))
     monkeypatch.setenv('DESKTOP_SESSION', desktops.KIOSK_DESKTOP)
     assert helper.main(['--kiosk-session']) == 0
     profile = helper.KIOSK_HOME / '.profile'

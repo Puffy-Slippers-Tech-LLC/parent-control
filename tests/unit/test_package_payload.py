@@ -88,8 +88,9 @@ def test_selected_kiosk_runtime_replaces_private_framework_payload(production_pa
                    for path in production_payload.rglob('*'))
     desktop = (production_payload / 'usr/share/wayland-sessions/oh-no-parent-control.desktop').read_text()
     app = (production_payload / 'usr/lib/systemd/user/oh-no-parent-control-app.service').read_text()
-    assert 'Exec=/usr/libexec/oh-no-parent-control-kiosk-entry\n' in desktop
-    assert (production_payload / 'usr/libexec/oh-no-parent-control-kiosk-entry').stat().st_mode & 0o111
+    assert 'Exec=/usr/libexec/oh-no-parent-control-session-gate\n' in desktop
+    assert (production_payload / 'usr/libexec/oh-no-parent-control-session-gate').stat().st_mode & 0o111
+    assert not (production_payload / 'usr/libexec/oh-no-parent-control-kiosk-entry').exists()
     assert 'ExecStart=/usr/bin/oh-no-parent-control\n' in app
     assert (production_payload / 'usr/libexec/oh-no-parent-control-kiosk-lifecycle').read_bytes() == (
         ROOT / 'tools/oh-no-parent-control-kiosk-lifecycle').read_bytes()
@@ -171,7 +172,6 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
     entries = {entry['path']: entry for entry in manifest['files']}
     for path, impact in {
         'usr/libexec/oh-no-parent-control-session-gate': 'none',
-        'usr/libexec/oh-no-parent-control-kiosk-entry': 'session-renewal',
         'usr/lib/oh-no-parent-control/broker/oh_no_parent_control/sddm_gate.py': 'none',
         'usr/lib/oh-no-parent-control/lifecycle/plasma.py': 'none',
         'usr/lib/oh-no-parent-control/lifecycle/ubuntu_plasma.py': 'none',

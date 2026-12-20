@@ -14,7 +14,6 @@ SDDM_CONFIG = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
 SDDM_MAIN_CONFIG = Path('/etc/sddm.conf')
 SDDM_VENDOR_CONFIG = Path('/usr/lib/sddm/sddm.conf.d')
 SDDM_SESSION_COMMAND = Path('/etc/sddm/wayland-session')
-KIOSK_ENTRY = Path('/usr/libexec/oh-no-parent-control-kiosk-entry')
 GATE = Path('/usr/libexec/oh-no-parent-control-session-gate')
 KIOSK_HOME = Path('/home/oh-no-parent-control')
 NOLOGIN = Path('/usr/sbin/nologin')
@@ -223,16 +222,17 @@ def verify_plasma_route(service, stage, account):
         if service == 'sddm':
             verify_sddm_configuration()
             verify_executable(SDDM_SESSION_COMMAND)
-        verify_executable(KIOSK_ENTRY)
+        verify_executable(GATE)
         command, _ = greeter_return.helper_attempt(manager, KIOSK_USER)
         if command is None or any(byte < 32 or byte == 127 for byte in command):
             raise ValueError('missing verified launch command')
-        direct = command == os.fsencode(KIOSK_ENTRY)
+        # The station's own entry starts the gate alone. A wrapped entry
+        # passes its desktop command to the gate.
+        direct = command == os.fsencode(GATE)
         if not direct:
             prefix, _, arguments = command.partition(b' ')
             if prefix != os.fsencode(GATE) or not arguments.strip(b' '):
                 raise ValueError('missing gate command')
-            verify_executable(GATE)
 
         if stage == 'session':
             selection = os.environ.get('DESKTOP_SESSION', '')

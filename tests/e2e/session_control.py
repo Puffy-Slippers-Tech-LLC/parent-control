@@ -55,7 +55,7 @@ LABELS['select-classic'] = 'Selecting GNOME Classic for the fixture child'
 LABELS['verify-classic'] = 'Verifying the active GNOME Classic desktop'
 CLASSIC = ('gnome-classic', 'wayland')
 STATION_ROUTING = ['oh-no-parent-control', 'wayland']
-STATION_REFUSAL = 'onpc.kiosk entry outcome=denied reason=station-identity'
+STATION_REFUSAL = 'onpc.session-gate outcome=refused reason=station-entry'
 BINDINGS['standard-select-station'] = ('standard', 'select-station')
 BINDINGS['standard-verify-station-refusal'] = ('standard', 'verify-station-refusal')
 LABELS['select-station'] = 'Selecting the request-station session through AccountsService'
@@ -1694,10 +1694,10 @@ def station_attempt(account, receipt):
     else:
         require(receipt['since_us'] <= time.monotonic_ns() // 1000, 'station-attempt-time')
         require(before == STATION_ROUTING, 'station-attempt-routing-changed')
-        # GDM opens this stream under the login UID before running the selected command.
         call(['/usr/bin/journalctl', '--sync'])
         raw = call(['/usr/bin/journalctl', '-b', '--no-pager', '-n', '1', '--output=json',
-                    '--output-fields=MESSAGE', f'_UID={account.pw_uid}', 'MESSAGE=' + STATION_REFUSAL])
+                    '--output-fields=MESSAGE', f'_UID={account.pw_uid}',
+                    'SYSLOG_IDENTIFIER=oh-no-parent-control-session-gate', 'MESSAGE=' + STATION_REFUSAL])
         require(raw and int(json.loads(raw)['__MONOTONIC_TIMESTAMP']) >= receipt['since_us'],
                 'station-entry-refusal-unobserved')
         wanted = receipt['original_routing']

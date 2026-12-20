@@ -20,7 +20,6 @@ ACTIVATION_MANIFEST_PATHS = \
 	$(LIBEXECDIR)/oh-no-parent-control-migrate-state \
 	$(LIBEXECDIR)/oh-no-parent-control-provision \
 	$(LIBEXECDIR)/oh-no-parent-control-login-check \
-	$(LIBEXECDIR)/oh-no-parent-control-kiosk-entry \
 	$(LIBEXECDIR)/oh-no-parent-control-kiosk-wellbeing \
 	$(LIBEXECDIR)/oh-no-parent-control-kiosk-packages \
 	$(LIBEXECDIR)/oh-no-parent-control-kiosk-lifecycle \
@@ -241,7 +240,7 @@ PACKAGE_SOURCE_FILES += $(addprefix child/,$(PLASMA_SOURCES)) child/plasma/metad
 	$(addprefix child/plasma/contents/ui/,$(PLASMA_UI)) data/dbus-1/services/$(PLASMA_SERVICE) \
 	data/applications/$(PLASMA_PREFERENCES)
 PACKAGE_SOURCE_FILES += data/systemd/accounts-daemon.service.d/oh-no-parent-control.conf
-PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/kiosk_entry.c tools/plasma_locker_pam.h
+PACKAGE_SOURCE_FILES += tools/kiosk_session.c tools/plasma_locker_pam.h
 PACKAGE_SOURCE_FILES += packaging/ubuntu_plasma.py \
 	data/pam-configs/oh-no-parent-control-sddm-greeter data/pam-configs/oh-no-parent-control-sddm \
 	data/sddm.conf.d/90-oh-no-parent-control.conf data/plasma/Login.qml data/sddm/qmldir
@@ -598,9 +597,6 @@ ifeq ($(PACKAGE_DISTRIBUTION),fedora)
 	install -D -m 0644 data/pam-configs/onpc-ssh-accounts.cil "$(DESTDIR)$(DATADIR)/oh-no-parent-control/pam/onpc-ssh-accounts.cil"
 endif
 	install -m 0755 tools/oh-no-parent-control-login-check "$(DESTDIR)$(LIBEXECDIR)/"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $(LDFLAGS) \
-		-o "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-kiosk-entry" tools/kiosk_entry.c
-	chmod 0755 "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-kiosk-entry"
 	@for role in wellbeing packages; do \
 		$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $(LDFLAGS) \
 			-DKIOSK_LAUNCH_ROLE=\"$$role\" \

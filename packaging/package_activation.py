@@ -89,8 +89,8 @@ def activation_for(path: str) -> str:
         "usr/libexec/oh-no-parent-control-execution-policy-ready",
     }:
         return "none"
-    # The gate runs for each new desktop session. Configuration runs the
-    # sync with its SDDM adapter and starts the watch.
+    # The gate runs for each new desktop or station session. Configuration
+    # runs the sync with its SDDM adapter and starts the watch.
     if path in {
         "usr/libexec/oh-no-parent-control-session-gate",
         "usr/libexec/oh-no-parent-control-session-gate-sync",
@@ -159,7 +159,7 @@ def activation_for(path: str) -> str:
         "usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/",
         "usr/share/gnome-session/",
         "usr/share/wayland-sessions/",
-    )) or path == "usr/libexec/oh-no-parent-control-kiosk-entry":
+    )):
         return "session-renewal"
     # GNOME Shell may retain an icon texture for the running session.  The next
     # login reliably picks up a replacement without requiring a reboot.

@@ -37,6 +37,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
     the Primary Display, like other GNOME notifications.
 
   Robustness and Reliability Improvements
+  * Kiosk: Kiosk Station now opens faster from the sign-in screen.
   * Screen Time: Children with screen time left can still sign in if blocking
     a game fails.
   * Child App: Fixed bursts of repeated checks with the broker when pausing or
@@ -64,7 +65,7 @@ oh-no-parent-control (2.1+local1~ubuntu26.04.1) resolute; urgency=medium
   * Installation: Updates no longer fail if the computer went to sleep right
     after someone left Kiosk Station.
 
- -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Mon, 14 Dec 2026 18:10:17 +0000
+ -- Puffy Slippers Tech LLC <dev@tech.puffyslippers.com>  Sat, 19 Dec 2026 22:31:04 +0000
 
 oh-no-parent-control (2.0+ppa1~ubuntu26.04.1) resolute; urgency=medium
 

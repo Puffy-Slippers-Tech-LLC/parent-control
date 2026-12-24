@@ -3,7 +3,7 @@
 Kubuntu: desktop choice in SDDM's menu (including Sway, installed after limits
 were turned on), wrong password, cancel, a retained return and automatic sign-in.
 Ubuntu: SDDM selected temporarily for one Plasma Wayland entry, then GDM
-restored and its automatic sign-in refused for the limited child.
+restored with native GNOME entries and its automatic sign-in refused for the limited child.
 Kubuntu station: a real approval from the station opened at SDDM.
 Kubuntu lock screen: zero-time refusal and a late unlock after a real grant,
 with removed panels. E2E histories add the shared fixture apps' rules, work
@@ -128,6 +128,7 @@ UBUNTU_PLAN = plan('ubuntu-sddm-sign-in', 'ubuntu_sddm_sign_in', {
     **limits(sddm_sign_in('parent', session='plasma')),
     'restore-gdm': 'system:display-manager-restore',
     'gdm-greeter': 'ui:gdm-list',
+    'gdm-exemptions': 'system:display-manager-gnome-exemptions',
     # GDM shows no greeter after refusing automatic sign-in, even without the
     # product, so only the refusal is checked.
     'autologin-enable': 'system:autologin-child-enable',

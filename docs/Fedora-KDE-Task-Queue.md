@@ -12,7 +12,8 @@
 | [x] | 007 | Keep the screen lock protected through Fedora updates | 003, 004 | Native PAM ownership, replacement, retirement and retry | Host checks and all four builds passed. Verified both RPMs’ update and removal triggers. |
 | [x] | 008 | Install Plasma support with the Fedora package | 005, 007 | Full RPM dependency pairs, SELinux policy and activation | Host checks and all four builds passed. Verified both RPMs and resolved the review findings. |
 | [x] | 009 | Show the right sign-in advice and diagnostics | 002, 008 | Parent guidance, packaged family notices and safe reporting | 2,236 host checks passed. All four packages built and both RPM support maps were verified. |
-| [ ] | 006 | [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md) | 005, 009 | Shared DEB, adding SDDM later, sign-in recovery, station, unlock, notices, diagnostics and removal | 2–4 h |
+| [x] | 020 | Fix the error when children return to Kubuntu sign-in after reinstalling | 005, 009 | Broker fault on the first lock and return to SDDM after reinstall | Kubuntu 26.04 passed the full removal and reinstall test without a broker fault. |
+| [ ] | 006 | [Check that Ubuntu and Kubuntu still sign in safely](Fedora-KDE-Tasks/006.md) | 005, 009, 020 | Shared DEB, adding SDDM later, sign-in recovery, station, unlock, notices, diagnostics and removal | 2–4 h |
 | [ ] | 010 | [Check installation on a clean Fedora KDE desktop](Fedora-KDE-Tasks/010.md) | 001, 008, 009 | Clean preparation, family selection, stock PAM, RPM verification and first use after reboot | 2–4 h |
 | [ ] | 011 | [Check that a locked desktop stays protected](Fedora-KDE-Tasks/011.md) | 010 | Native locker, bus policy, usage, expiry and outage recovery | 2–4 h |
 | [ ] | 012 | [Check requests and approvals at the Fedora sign-in screen](Fedora-KDE-Tasks/012.md) | 010 | Shared station tile, typed entry, desktop choices, real approval and confinement | 2–3 h |

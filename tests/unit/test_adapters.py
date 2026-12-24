@@ -165,22 +165,25 @@ class LogindSessionsTests(unittest.TestCase):
             desktops.GDM, replace(desktops.SDDM, hooks=None),
         )))
         hint = True
-        greeter_running = False
+        greeter_compositor = None
         compositor_path = self.SESSION
+        started_at = 9876
         started = iter(())
-        active = True
+        state = "active"
+        states = iter(())
         foreign_login = False
 
         def call(name, path, _interface, method, parameters, *_args):
             if method == "GetAll":
                 self.assertEqual(path, self.SESSION)
+                observed_state = next(states, state)
                 return self._snapshot(
                     Class=GLib.Variant("s", "user"), Service=GLib.Variant("s", "sddm"),
                     Desktop=GLib.Variant("s", "KDE"),
                     Seat=GLib.Variant("(so)", ("seat0", "/org/freedesktop/login1/seat/seat0")),
-                    LockedHint=GLib.Variant("b", hint), Active=GLib.Variant("b", active),
-                    State=GLib.Variant("s", "active" if active else "online"),
-                    TimestampMonotonic=GLib.Variant("t", next(started, 9876)),
+                    LockedHint=GLib.Variant("b", hint), Active=GLib.Variant("b", observed_state == "active"),
+                    State=GLib.Variant("s", observed_state),
+                    TimestampMonotonic=GLib.Variant("t", next(started, started_at)),
                 )
             if method == "GetNameOwner":
                 return GLib.Variant("(s)", (":1.5",))
@@ -206,9 +209,10 @@ class LogindSessionsTests(unittest.TestCase):
                 return GLib.Variant("(a(susso))", (entries,))
             self.fail(method)
 
-        def native_observation(uid, _deadline, compositor_matches, *, locker_pid):
+        def native_observation(uid, _deadline, compositor_matches, *, locker_pid=None):
             self.assertEqual(uid, 1001)
-            return greeter_running and locker_pid in (None, 102) and compositor_matches(101)
+            return (greeter_compositor is not None and locker_pid in (None, 102)
+                    and compositor_matches(greeter_compositor))
 
         self.call.side_effect = call
         self.enterContext(mock.patch("oh_no_parent_control.adapters.native_lock_active",
@@ -217,7 +221,7 @@ class LogindSessionsTests(unittest.TestCase):
                                               return_value=True))
 
         self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
-        greeter_running, hint = True, False
+        greeter_compositor, hint = 101, False
         self.assertTrue(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
         self.assertEqual(device.call_args.args[:3], (101, 100, "seat0"))
         self.assertEqual(self.sessions.locker_session(1001, 102, timeout_seconds=1).session_id, "c7")
@@ -237,10 +241,56 @@ class LogindSessionsTests(unittest.TestCase):
         device.return_value = False  # A nested compositor's open file is not logind's.
         self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
         device.return_value = True
-        active = False
-        self.assertTrue(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+
+        # The child switches away during get(), then returns during reload verification.
+        states = iter(("active", "online", "online", "active"))
+        foreground = self.sessions.get(self.SESSION, timeout_seconds=1)
+        self.assertFalse(foreground.locked)
+        with self.assertRaises(plasma_lock.PlasmaSessionMismatch):
+            self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+
+        self.assertEqual(self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1),
+                         replace(foreground, locked=True))
+
+        state = "online"
+        background = replace(foreground, active=False, state="online", locked=True)
+        for first_state in ("online", "active"):
+            with self.subTest(first_state=first_state):
+                states = iter((first_state,))
+                self.assertEqual(self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1),
+                                 background)
+        self.assertEqual(self.sessions.get(self.SESSION, timeout_seconds=1), background)
         with self.assertRaisesRegex(RuntimeError, "could not be verified"):
             self.sessions.locker_session(1001, 102, timeout_seconds=1)
+
+        # A failed device check during the retry must reach the reload caller,
+        # even if a subsequent check would succeed.
+        error = self._remote_error("org.freedesktop.DBus.Error.Failed")
+        states = iter(("active",))
+        device.side_effect = (True, error, True)
+        with self.assertRaises(GLib.Error) as raised:
+            self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+        self.assertIs(raised.exception, error)
+        device.side_effect = None
+
+        hint = True
+        for greeter_compositor in (None, 104):
+            with self.subTest(greeter_compositor=greeter_compositor):
+                verified = self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+                self.assertEqual(verified, replace(foreground, active=False, state="online", locked=False))
+        greeter_compositor = 101
+
+        started_at = 9877
+        with self.assertRaises(plasma_lock.PlasmaSessionMismatch):
+            self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+        started_at = 9876
+        compositor_path = self.OTHER_SESSION
+        with self.assertRaises(plasma_lock.PlasmaSessionMismatch):
+            self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+        compositor_path = None
+        for state in ("opening", "closing"):
+            with self.subTest(state=state), self.assertRaises(plasma_lock.PlasmaSessionMismatch):
+                self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
 
     def test_ending_a_session_signals_only_the_pinned_session(self):
         connection = mock.Mock()

@@ -2725,15 +2725,15 @@
     "expected": "Each entry closes only the child's blocked app before the sign-in check releases input, on the expected service, session type and desktop. Relaunch stays refused and both control apps keep running. An expired account is refused after native account validation without closing the app, changing the grant or unlocking the desktop."
   },
   "330": {
-    "summary": "Refuse the request station when its sign-in route is changed, then pause a child's daily time from the station on Plasma.",
+    "summary": "Refuse the request station with Xfce selected, then pause a child's daily time from the station on Plasma.",
     "steps": [
       "Sign the child in to Plasma with daily time ticking and no one-time grant, then lock the desktop and switch to the login screen.",
-      "Add a later SDDM setting that replaces the station's session command and press the station tile.",
-      "Remove that setting and press the station tile again.",
+      "Choose Xfce in the desktop menu and press the station tile.",
+      "Choose Plasma on the same login screen and press the station tile again.",
       "From the open station, pause the child's daily time and confirm with the child's password.",
       "Leave the station and sign the child in again straight away."
     ],
-    "expected": "With the changed route the station's sign-in check refuses entry before any station session starts, and the login screen and the child's locked desktop stay as they were. Removing the setting restores the original configuration, and the station opens only its passwordless Wayland kiosk without Plasma. The pause returns success, ends the child's original desktop and keeps the station in front with a stopped daily balance. After the station closes, the login screen is usable and the child's new desktop opens."
+    "expected": "The station's sign-in check refuses the Xfce choice before any station session starts. The same login screen and the child's locked desktop stay in place. With Plasma selected, the station opens only its passwordless Wayland kiosk. The pause returns success, ends the child's original desktop and keeps the station in front with a stopped daily balance. After the station closes, the login screen is usable and the child's new desktop opens."
   },
   "331": {
     "summary": "Keep a child's saved time and an outside timer when a Plasma sign-in is interrupted, then replace that timer with one approval.",

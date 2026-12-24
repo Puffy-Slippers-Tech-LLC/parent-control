@@ -24,7 +24,8 @@ import system_guest as guest
 from system_kiosk_admission import (display_service, durable_probe, empty_authentication_probe,
                                    probe, routing, verify_gates)
 from system_kiosk_accounts import ordinary_state, verify_fresh_restart, verify_ordinary
-from system_removal import persistent_home_identity, verify_loaded_confinement
+from system_removal import (SDDM_WAYLAND_SCRIPT, persistent_home_identity, verify_loaded_confinement,
+                            verify_shared_sddm_route)
 from system_removal_faults import Fault, identity, mounted_fault, parents
 
 
@@ -239,7 +240,7 @@ def verify_quarantine(record, stage, *, services=None):
     record('onpc.first-configure.native-expiry.' + stage,
            'day=1; exact-private-uid-record-retained')
     expected = quarantine_statuses(stage)
-    if passwordless():
+    if display_service() == 'gdm-password' and passwordless():
         empty_authentication_probe(expected['gdm-password'],
                                    'first-configure.' + stage + '.empty-authentication', record)
     for service in services:
@@ -392,8 +393,8 @@ def passwordless():
 
 
 def station_credential(reason):
-    """GDM's station has no password; SDDM's keeps the native password lock."""
-    require(password_status() == ('L' if guest.sddm_active() else 'NP'), reason)
+    """Both graphical managers use the native empty password."""
+    require(passwordless(), reason)
 
 
 def verify_station_entry(record, enter):
@@ -402,6 +403,7 @@ def verify_station_entry(record, enter):
     from system_graphical_expiry import wait_for
     from system_sddm_station import STATION_DESKTOP, greeter_in_front, seat_session, session_properties
     station = pwd.getpwnam(PRODUCT)
+    station_credential('station-password-not-empty-after-reboot')
     require(greeter_in_front() and desktop_session(station.pw_uid, plasma=True) is None,
             'station-entry-fixture')
     enter('first-configure-station-entry')
@@ -414,10 +416,11 @@ def verify_station_entry(record, enter):
              'first-configure:station-remains', timeout=60)
     require(greeter_in_front(), 'station-exit-greeter')
     station_credential('station-entry-changed-password')
-    record('onpc.first-configure.sddm-station', 'native-password-lock; SDDM-tile-entry; exit-to-greeter')
+    record('onpc.first-configure.sddm-station', 'native-empty-password; SDDM-tile-entry; exit-to-account-list')
 
 
 def verify_visibility():
+    """Account-list visibility and the independent saved default for GDM."""
     account = pwd.getpwnam(PRODUCT)
     require(routing(account.pw_uid) == ('oh-no-parent-control', 'wayland'),
             'dedicated-routing-not-published')
@@ -432,11 +435,15 @@ def exercise(record):
     guest.enable_diagnostics()
     verify_compatibility_profile(record, 'before-install')
     guest.before_install()
+    sddm = guest.sddm_active()
+    native_script = guest.sha(SDDM_WAYLAND_SCRIPT) if sddm else None
     ordinary = ordinary_state()
     ordinary_controls(record, 'baseline')
     with deferred_default_pam(record), configure_fault('visibility', record) as fault:
         interrupted_install(fault, record, 'visibility')
         verify_visibility()
+        if sddm:
+            station_credential('quarantined-station-password-not-empty')
         require(not Path('/var/lib/oh-no-parent-control/installed-gdm-presession').exists(),
                 'obsolete-gdm-integration-was-published')
         require(not Path('/var/lib/oh-no-parent-control/installed-fapolicyd-fallback').exists(),
@@ -454,10 +461,10 @@ def exercise(record):
         saved = account_identity()
         (guest.PAYLOAD / 'results/first-configure-cache-before.txt').write_bytes(
             (Path('/var/lib/AccountsService/users') / PRODUCT).read_bytes())
-    # Deliberately model an older owned passwordless identity. Native expiry
-    # remains active before and after this credential mutation and every retry.
+    # The SDDM interruption already reaches the quarantined passwordless state.
+    # Keep GDM's older owned-account fixture and its independent empty-token probe.
     verify_account_identity(saved, 'before-passwordless-fixture', record)
-    if not guest.sddm_active():
+    if not sddm:
         guest.run(['passwd', '--delete', PRODUCT])
         require(passwordless(), 'passwordless-retry-fixture-not-established')
         verify_quarantine(record, 'owned-passwordless')
@@ -466,9 +473,11 @@ def exercise(record):
         verify_visibility()
         verify_account_identity(saved, 'during-retry', record)
         station_credential('owned-passwordless-retry-changed-password')
-        # On SDDM the refused Plasma activation wrote nothing, so readiness refuses.
-        require(not SDDM_DROP_IN.exists(), 'interrupted-sddm-integration-published')
-        verify_loaded_confinement(ready=not guest.sddm_active())
+        if sddm:
+            # The shared gate sync precedes the interrupted manager activation.
+            verify_shared_sddm_route()
+            require(not os.path.lexists(SDDM_DROP_IN), 'interrupted-sddm-integration-published')
+        verify_loaded_confinement(ready=not sddm)
         verify_quarantine(record, 'pam-ready')
         verify_ordinary(ordinary)
     manager = f'user@{pwd.getpwnam(PRODUCT).pw_uid}.service'
@@ -496,7 +505,10 @@ def exercise(record):
     guest.installed(reboot_required=True)
     verify_loaded_confinement()
     verify_gates(record)
-    if passwordless():
+    if sddm:
+        verify_shared_sddm_route()
+        require(guest.sha(SDDM_WAYLAND_SCRIPT) == native_script, 'native-sddm-wayland-script-changed')
+    else:
         empty_authentication_probe(0, 'first-configure.final.empty-authentication', record)
     require(guest.reboot_requested(), 'retry-did-not-request-reboot')
     verify_ordinary(ordinary)
@@ -519,6 +531,7 @@ def verify_reboot(record, enter):
     ordinary_controls(record, 'rebooted')
     verify_gates(record)
     if guest.sddm_active():
+        verify_shared_sddm_route()
         verify_station_entry(record, enter)
     else:
         empty_authentication_probe(0, 'first-configure.rebooted.empty-authentication', record)

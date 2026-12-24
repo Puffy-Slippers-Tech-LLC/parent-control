@@ -3596,7 +3596,7 @@ Case 286 uses the [station entry and layout history](E2E-Building-Blocks.md#gree
 on Kubuntu with [GNOME and Xfce installed](../../tests/integration/Environment.md#tagged-third-party-apps).
 After checking Riley's layout, keyboard entry and the Xfce refusal, check
 that the desktop menu excludes **Oh No! Parent Control**. Jamie chooses
-Plasma, signs in and signs out.
+Plasma on the same greeter, signs in and signs out.
 
 ## Coverage ownership and remaining limits
 

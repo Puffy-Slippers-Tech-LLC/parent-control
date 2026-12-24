@@ -584,6 +584,15 @@ def sddm_station_entry():
             'station-branch': 'ui:station-default-entry'}
 
 
+def sddm_station_x11_refusal():
+    """Choose Xfce and require the station tile to be refused on the same greeter."""
+    return {'x11-greeter': 'ui:sddm-greeter-ready',
+            'x11-session-focus': 'ui:sddm-session-focus',
+            'x11-session': 'ui:sddm-session-xfce',
+            'x11-refused': 'ui:sddm-station-x11-refused',
+            'x11-returned': 'ui:sddm-station-returned'}
+
+
 def plasma_locker_unlock(name, result):
     """Answer the child's retained Plasma lock screen once it is in front.
 

@@ -20,6 +20,7 @@ USERS = {'ordinary': 'onpc-parent-jamie', 'other': 'onpc-child-jordan',
          'kiosk': 'oh-no-parent-control'}
 INTERFACE = 'org.freedesktop.Accounts.User'
 DEDICATED = ('oh-no-parent-control', 'wayland')
+PAM_SYSTEM_ERR = 4
 PAM_PERM_DENIED = 6
 PAM_AUTH_ERR = 7
 DURABLE_SERVICES = ('gdm-password', 'systemd-user')
@@ -484,8 +485,16 @@ def verify_gates(record):
     for service in (display, 'login', 'sshd'):
         probe(service, 'ordinary', 0, service + '.ordinary-before', record)
     if display == 'sddm':
-        # Without SDDM's own station authentication its account step refuses.
-        probe(display, 'kiosk', PAM_PERM_DENIED, 'station-unauthenticated', record)
+        from system_entry_ordering import journal_cursor, journal_lines
+        from system_graphical_expiry import wait_for
+
+        # A standalone PAM caller has no SDDM helper launch request. Require
+        # the shared route's fail-closed result and its specific journal record.
+        cursor = journal_cursor()
+        probe(display, 'kiosk', PAM_SYSTEM_ERR, 'station-unauthenticated', record)
+        route_refusal = 'onpc.pam kiosk identity stage=account outcome=unavailable reason=plasma-route'
+        wait_for(lambda: any(message == route_refusal for _, message in journal_lines(cursor)),
+                 'kiosk-admission:station-route-refusal-not-recorded', timeout=15)
     probe(admission_service(), 'kiosk', 0, 'dedicated-before', record)
     # The actual child-invoked su-l route is qualified separately. These
     # callbacks protect its native predicate, not terminal/SSH execution.

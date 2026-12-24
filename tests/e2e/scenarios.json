@@ -141,7 +141,7 @@
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma."},
           {"id": "step-2", "operation": "ui", "description": "Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again."},
-          {"id": "step-3", "operation": "ui", "description": "On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, select SDDM; Jamie takes Riley's daily time away in Plasma, Riley types a wrong password and then the right one, Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics once."}
+          {"id": "step-3", "operation": "ui", "description": "On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline, including the original display manager, under the attempt's ownership."}]
@@ -149,7 +149,7 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "Parent names KDE Plasma on Kubuntu and GNOME on Ubuntu and explains that Riley must use the sign-in screen. Automatic sign-in leaves Riley at the account list although time is left. Riley signs in with a password; Jamie and Jordan keep their sign-ins. On Ubuntu GDM resets Riley's Plasma choice and refuses Plasma, while Jordan uses it. Under SDDM Riley's Plasma Wayland desktop opens from the kept choice, GNOME and Xfce are refused, and the exported diagnostics record Riley's wrong password, zero-time refusal and accepted entry by role, without names or passwords."}
+          {"id": "visible-result", "step_id": "step-3", "description": "Parent names KDE Plasma on Kubuntu and GNOME on Ubuntu and explains that Riley must use the sign-in screen. Automatic sign-in is refused although time is left, and SDDM returns to the account list. Riley signs in with a password. Jamie and Jordan keep their sign-ins. On Ubuntu, GDM refuses Plasma for Riley and leaves GNOME saved, while Jordan uses Plasma. Under SDDM, Riley's Plasma Wayland desktop opens from the kept choice. GNOME and Xfce are refused with the remembered desktop unchanged. The diagnostics record Riley's wrong password, zero-time refusal and accepted entry by role, without names or passwords. After GDM is restored, Riley signs in to GNOME with limits still on."}
         ],
         "backend": [], "other_user": []
       },

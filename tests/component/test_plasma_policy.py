@@ -289,9 +289,11 @@ def test_interrupted_locker_publication_leaves_a_single_link_and_can_be_retried(
 def test_live_plasma_locker_reloads_verified_policy_when_access_changes(policy_path, sddm_hooks):
     sddm_hooks.touch()
     session = SessionState("/org/freedesktop/login1/session/plasma", "plasma", 1001,
-                           False, False, True, "online", "wayland", 1, "sddm", "KDE")
+                           False, True, False, "active", "wayland", 1, "sddm", "KDE")
+    background = replace(session, active=False, state="online")
     sessions = Mock()
     sessions.for_user.return_value = (session,)
+    sessions.verify_plasma_compositor.side_effect = [replace(background, locked=True), background, background]
     transport, bus = Mock(), Mock()
     transport.live_child_bus.side_effect = lambda *_args, **_kwargs: nullcontext((bus, lambda: 3))
     observed = []
@@ -311,17 +313,23 @@ def test_live_plasma_locker_reloads_verified_policy_when_access_changes(policy_p
     policy = plasma_policy.PlasmaPolicy(Mock(), sessions=sessions, transport=transport)
     with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()) as verify:
         policy.set_enabled(1001, True)
+        sessions.lock.assert_called_once_with(session.session_id, timeout_seconds=3)
         locker = policy_path.parent / "system.kdeglobals"
         initial = locker.stat().st_mtime_ns
         policy.set_enabled(1001, True)  # An unchanged pass does not restart the idle timer.
         assert locker.stat().st_mtime_ns == initial
         policy.set_enabled(1001, False)
         assert locker.stat().st_mtime_ns >= initial + 1_000_000
-    assert observed == [True, False]
+        # The fresh observation after a switch can also find the desktop unlocked.
+        sessions.for_user.return_value = (replace(session, locked=True),)
+        policy.set_enabled(1001, True)
+    assert observed == [True, False, True]
     assert [call.args for call in verify.call_args_list] == [
-        (1234, 1001, policy_path.parent), (1234, 1001, None),
+        (1234, 1001, policy_path.parent), (1234, 1001, None), (1234, 1001, policy_path.parent),
     ]
-    assert sessions.verify_plasma_compositor.call_count == 2
+    assert [call.args[0] for call in sessions.verify_plasma_compositor.call_args_list] == [
+        session, session, replace(session, locked=True),
+    ]
     sessions.lock.assert_called_once_with(session.session_id, timeout_seconds=3)
 
 
@@ -381,7 +389,10 @@ def test_locker_startup_can_wait_only_after_protected_sign_in(policy_path, sddm_
             policy.set_enabled(1001, True)
 
         bus.call_sync.side_effect = [owner, pid, GLib.Variant("()", ())]
-        with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()) as verify:
+        with (
+            patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()) as verify,
+            patch("oh_no_parent_control.adapters.native_lock_active", return_value=False),
+        ):
             policy.set_enabled(1001, True)
         verify.assert_called_once_with(1234, 1001, policy_path.parent)
         sessions.verify_plasma_compositor.assert_called_once_with(session, 1234, timeout_seconds=3)
@@ -407,7 +418,9 @@ def test_locker_startup_can_wait_only_after_protected_sign_in(policy_path, sddm_
         # A desktop can start closing while logind checks the seat and
         # session. Never send configure to an unverified compositor.
         sessions._plasma_compositor_matches.return_value = False
-        sessions.find.side_effect = [session, replace(session, state="closing", active=False)]
+        closing = replace(session, state="closing", active=False)
+        sessions._read_session.return_value = (closing, "seat0")
+        sessions.find.side_effect = [session, closing]
         bus.call_sync.reset_mock()
         bus.call_sync.side_effect = [owner, pid, owner, pid]
         with patch.object(plasma_policy, "verified_compositor", return_value=nullcontext()):

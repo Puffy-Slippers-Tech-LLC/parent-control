@@ -8,6 +8,7 @@ stock getty on VT6. The worker types the account name and password at the
 text console after each recipient check here.
 """
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -33,6 +34,9 @@ DESKTOPS = {
 # session file's DesktopNames. Kubuntu's GNOME is Ubuntu's session.
 SDDM_DESKTOPS = {'plasma': 'KDE', 'gnome': 'ubuntu:GNOME', 'xfce': 'XFCE', 'sway': 'sway'}
 SDDM_PACKAGES = '/var/lib/onpc-apps/sddm'
+SDDM_BINARY = Path('/usr/bin/sddm')
+SDDM_ENV = Path('/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-sddm.sh')
+SDDM_ENV_RECEIPT = Path('/var/lib/oh-no-parent-control') / ('installed-plasma-' + SDDM_ENV.name)
 SDDM_CURSOR = '/run/onpc-e2e-sddm-{role}.cursor'
 SDDM_STATE = Path('/var/lib/sddm/state.conf')
 # Owned automatic sign-in for one account, removed again with readback.
@@ -89,7 +93,8 @@ BINDINGS.update({'autologin-child-enable': ('child', 'autologin-enable', None),
                  'autologin-child-refused': ('child', 'autologin-refused', None),
                  'autologin-restore': ('child', 'autologin-restore', None),
                  'display-manager-sddm': (None, 'select-sddm', None),
-                 'display-manager-restore': (None, 'restore-display-manager', None)})
+                 'display-manager-restore': (None, 'restore-display-manager', None),
+                 'display-manager-gnome-exemptions': (None, 'gnome-exemptions', None)})
 LABELS = {'capability': 'Checking the baseline desktops for desktop sign-in',
           'prepare': 'Selecting the desktop for the guarded graphical sign-in',
           'runs': 'Checking the entered desktop and signing out',
@@ -110,7 +115,8 @@ LABELS = {'capability': 'Checking the baseline desktops for desktop sign-in',
           'autologin-refused': 'Checking the refused automatic sign-in of this boot',
           'autologin-restore': 'Turning automatic sign-in off again',
           'select-sddm': 'Installing SDDM from local packages and selecting it',
-          'restore-display-manager': 'Restoring the original display manager'}
+          'restore-display-manager': 'Restoring the original display manager',
+          'gnome-exemptions': 'Checking the effective GNOME Wayland entries after restoring GDM'}
 SSH_PASSWORD_ACTIONS = ('ssh-refused', 'ssh-signed-in')
 BOOTSTRAP = """import json, sys
 packet = json.load(sys.stdin)
@@ -588,16 +594,21 @@ def select_display_manager(action):
         require(not DISPLAY_MANAGER_RECORD.exists() and display_manager() == '/usr/sbin/gdm3',
                 'display-manager-preset')
         original = {'file': DISPLAY_MANAGER_FILE.read_text(), 'link': os.readlink(DISPLAY_MANAGER_LINK)}
-        if not Path('/usr/bin/sddm').exists():
-            paths = offline_packages(SDDM_PACKAGES)
-            environment = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8',
-                           'DEBIAN_FRONTEND': 'noninteractive'}
-            # Debconf keeps the current display manager; this owner switches it.
-            # The product's package trigger configures the new login manager
-            # in this same run (Plasma.md, shared Plasma installation).
-            subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', 'install', '-y',
-                            '--no-install-recommends', *paths], stdin=subprocess.DEVNULL, capture_output=True,
-                           check=True, timeout=840, env=environment)
+        require(run(['/usr/bin/dpkg-query', '-W', '-f=${Status}', 'oh-no-parent-control'])
+                == 'install ok installed', 'product-not-installed-before-sddm')
+        require(not any(os.path.lexists(path) for path in (SDDM_BINARY, SDDM_ENV, SDDM_ENV_RECEIPT)),
+                'sddm-already-installed-or-activated')
+        paths = offline_packages(SDDM_PACKAGES)
+        environment = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8',
+                       'DEBIAN_FRONTEND': 'noninteractive'}
+        # Inspect the trigger's output before selecting SDDM or rebooting.
+        subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', 'install', '-y',
+                        '--no-install-recommends', *paths], stdin=subprocess.DEVNULL, capture_output=True,
+                       check=True, timeout=840, env=environment)
+        require(SDDM_BINARY.is_file() and SDDM_ENV.is_file() and SDDM_ENV_RECEIPT.is_file()
+                and SDDM_ENV_RECEIPT.read_bytes().splitlines()
+                == [sha256(SDDM_ENV.read_bytes()).hexdigest().encode('ascii')],
+                'sddm-package-trigger-did-not-activate')
         DISPLAY_MANAGER_RECORD.write_text(json.dumps(original))
         file, link = '/usr/bin/sddm\n', SDDM_SERVICE
     else:
@@ -612,6 +623,30 @@ def select_display_manager(action):
     if action != 'select-sddm':
         DISPLAY_MANAGER_RECORD.unlink()
     return {'result': 'selected', 'display_manager': display_manager()}
+
+
+def gnome_exemptions():
+    """Read the effective stock GNOME Wayland entries in GDM's search order."""
+    from configparser import ConfigParser
+
+    require(display_manager() == '/usr/sbin/gdm3' and SDDM_BINARY.is_file(), 'mixed-manager-preset')
+    directories = (Path('/usr/share/gdm/greeter/wayland-sessions'),
+                   Path('/usr/local/share/wayland-sessions'), Path(SESSION_DIRECTORIES['wayland']))
+    found = set()
+    for name in (*DEFAULT_GNOME, 'gnome-classic', 'gnome-classic-wayland'):
+        entry = next((directory / f'{name}.desktop' for directory in directories
+                      if (directory / f'{name}.desktop').is_file()), None)
+        if entry is None:
+            continue
+        record = ConfigParser(interpolation=None)
+        record.read_string(entry.read_text())
+        command = record.get('Desktop Entry', 'Exec', fallback='').split()
+        require(command and Path(command[0]).name != GATE_IDENTIFIER
+                and record.get('Desktop Entry', 'X-Oh-No-Parent-Control-Gate', fallback='') != 'true',
+                'gdm-gnome-session-not-exempt-' + name)
+        found.add(name)
+    require(found.intersection(DEFAULT_GNOME), 'gdm-gnome-session-missing')
+    return {'result': 'gnome-exempt'}
 
 
 # SSH ------------------------------------------------------------------------
@@ -808,6 +843,8 @@ def guest_main(packet):
             return {**result, 'result': 'root-signed-in'}
         if action in ('select-sddm', 'restore-display-manager'):
             return {**result, **select_display_manager(action)}
+        if action == 'gnome-exemptions':
+            return {**result, **gnome_exemptions()}
         account = pwd.getpwnam(ACCOUNTS[role])
         require(account.pw_uid >= 1000, 'fixture-identity')
         if action.startswith('sddm-'):
@@ -850,6 +887,8 @@ def expected_reply(result, binding, role, action, desktop):
     if action in ('select-sddm', 'restore-display-manager'):
         return body == {'result': 'selected', 'display_manager':
                         '/usr/bin/sddm' if action == 'select-sddm' else '/usr/sbin/gdm3'}
+    if action == 'gnome-exemptions':
+        return body == {'result': 'gnome-exempt'}
     if action == 'autologin-enable':
         return body.keys() == {'result', 'manager'} and value == 'enabled' and body['manager'] in ('sddm', 'gdm')
     if action == 'autologin-refused':

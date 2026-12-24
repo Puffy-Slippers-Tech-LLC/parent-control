@@ -653,11 +653,14 @@ sessions on the greeter would invalidate the packaged sign-in check's session
 evidence.
 
 `check_ubuntu_sddm_sign_in` runs on an Ubuntu general VM whose baseline holds
-the downloaded SDDM packages. It selects SDDM, reboots, enters Plasma (Wayland)
-from SDDM, restores GDM with exact readback and reboots again. It then sets
-the child's GDM automatic sign-in, reboots and checks only the refusal: GDM
-shows no greeter afterwards, even without the product. GDM remains the
-display manager for every other Ubuntu check.
+the downloaded SDDM packages. It installs SDDM after the product and checks
+the product's activation receipt before selecting SDDM. It reboots, enters
+Plasma (Wayland) from SDDM, restores GDM with exact readback and reboots again.
+With SDDM still installed it checks that the effective GNOME Wayland entries
+are ungated. It then sets the child's GDM automatic sign-in, reboots and checks
+the refusal. GDM shows no greeter afterwards, even when the product is absent.
+E2E 283 also installs SDDM temporarily and signs the limited child in to GNOME
+after restoring GDM.
 
 `check_kubuntu_station_approval` uses the same Kubuntu baseline. The parent
 sets the child's daily time to zero, locks the desktop and switches users.

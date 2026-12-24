@@ -447,7 +447,16 @@ reload picks up the new rules, including for a second child.
 
 Before requesting a live reload to enforce limits, the
 [broker](../../broker/oh_no_parent_control/plasma_lock.py)
-checks the verified KWin process's own `XDG_CONFIG_DIRS`. The runtime path
+verifies that KWin still belongs to the same live desktop. The
+[session adapter](../../broker/oh_no_parent_control/adapters.py) reads
+the native lock again for that KWin process and verifies the session,
+seat and graphics device. If switching to the sign-in screen or back
+interrupts verification, the adapter can retry once within the same
+deadline. The desktop must stay in the same foreground or background
+state during the retry. When enabling limits, the broker uses the
+fresh lock state to end any existing grace period.
+
+The broker checks the verified KWin process's own `XDG_CONFIG_DIRS`. The runtime path
 must be the final entry and have no earlier lexical equivalent.
 [Qt](https://github.com/qt/qtbase/blob/v6.10.2/src/corelib/io/qstandardpaths_unix.cpp#L370-L413)
 cleans paths and keeps the first occurrence. The broker collapses repeated

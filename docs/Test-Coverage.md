@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `fk44` | `f45` | `fk45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6973 | — | — | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6974 | — | — | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 323 | — | — | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 380 | — | — | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -18,7 +18,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 118 | 113 | 113 | 119 | 112 | 119 | 112 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
 | E2E | — | 154 | 14 | 14 | 154 | 155 | 155 | 155 | 155 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7690** | **282** | **132** | **127** | **267** | **274** | **267** | **274** | **267** |  |
+| **Total** | **7691** | **282** | **132** | **127** | **267** | **274** | **267** | **274** | **267** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -2466,7 +2466,7 @@ Variant: route: greeter sign in
 
 - Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma.
 - Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again.
-- On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, select SDDM; Jamie takes Riley's daily time away in Plasma, Riley types a wrong password and then the right one, Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics once.
+- On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice.
 
 ### Scenario 284
 

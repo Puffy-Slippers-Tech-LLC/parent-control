@@ -8,7 +8,8 @@ from installed_journey import InstalledJourney, JourneyPlan, validate_boundary
 from journey_blocks import (desktop_entry, fresh_desktop, lock_challenge, lock_recipient,
                             lock_wrong_attempt, parent_management, native_activity_entry,
                             plasma_locker_unlock, prefixed_stages, rejected_gdm_return, restart_reentry,
-                            sddm_challenges, sddm_entries, sddm_sign_in, sddm_station_entry)
+                            sddm_challenges, sddm_entries, sddm_sign_in, sddm_station_entry,
+                            sddm_station_x11_refusal)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
 
 ENTRY = fresh_desktop('parent')
@@ -232,8 +233,8 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
 
 
 STATION_STEPS = {
-    # One press of the tile; the caller checks the refusal independently.
-    'refused': {'station-greeter': 'ui:sddm-greeter-ready', 'station-open': 'ui:sddm-station-open'},
+    'refused': {**sddm_station_x11_refusal(), 'x11-restore-greeter': 'ui:sddm-greeter-ready',
+                'x11-restore-focus': 'ui:sddm-session-focus', 'x11-restore': 'ui:sddm-session-plasma'},
     'entry': sddm_station_entry(),
     # After a pause the form can show Approved time; Cancel is on the Request tab.
     'exit': {'station-child': 'ui:kiosk-request-child', 'station-request-tab': 'ui:kiosk-saved-tab-request',

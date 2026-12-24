@@ -1083,7 +1083,7 @@ SDDM_ENTRY_RESULTS = {
 # chosen press the tile once; no station or other desktop session opens.
 SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned', 'sddm-station-current',
                                      'sddm-station-away', 'sddm-station-neighbor', 'sddm-station-x11-refused'})
-SDDM_STATION_REFUSALS = ('greeter-restarted', *SDDM_REFUSAL_MESSAGES)
+SDDM_STATION_REFUSALS = SDDM_REFUSAL_MESSAGES
 SDDM_GREETER_OPERATIONS = frozenset({
     'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', *SDDM_GREETER_ACCOUNTS,
     *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS, *SDDM_STATION_OPERATIONS,
@@ -14938,15 +14938,15 @@ class AccessibleUI:
                 tile = self.wait(x11_tile, operation)
                 before = no_station_session()
                 act(tile, 'Press', 'ui:sddm-station-open')
-                # SDDM shows its failure notice or restarts its greeter.
+                # The refused command must leave this greeter in place for Plasma retry.
                 deadline = time.monotonic() + 120
                 while True:
                     current_sessions = no_station_session(before)
                     greeter = None if current_sessions is None else session_control.sddm_greeter(current_sessions)
-                    if greeter is not None and greeter != self.plasma_binding:
-                        return {'refusal': 'greeter-restarted'}
+                    require(greeter is None or greeter == self.plasma_binding,
+                            'ui:sddm-station-refusal-replaced-greeter')
                     if greeter == self.plasma_binding:
-                        # A replaced greeter can vanish during this read; keep observing.
+                        # The accessibility tree can churn while the failure label appears.
                         try:
                             result = surface()
                         except (UiError, *self.query_errors):

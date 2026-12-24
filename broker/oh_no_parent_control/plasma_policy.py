@@ -289,11 +289,11 @@ class PlasmaPolicy:
             pid, = call(BUS_NAME, BUS_PATH, BUS_NAME, "GetConnectionUnixProcessID",
                         GLib.Variant("(s)", (owner,)), "(u)")
             with verified_compositor(pid, uid, POLICY_PATH.parent if enabled else None):
-                self._sessions.verify_plasma_compositor(session, pid, timeout_seconds=remaining())
+                verified = self._sessions.verify_plasma_compositor(session, pid, timeout_seconds=remaining())
                 call(owner, "/ScreenSaver", LOCKER_NAME_ON_BUS, "configure", None, "()")
-            if enabled and session.locked:
+            if enabled and verified.locked:
                 # End any grace period established under the old policy.
-                self._sessions.lock(session.session_id, timeout_seconds=remaining())
+                self._sessions.lock(verified.session_id, timeout_seconds=remaining())
 
     def _ensure_loaded(self, content: bytes | None) -> None:
         if content != self._loaded:

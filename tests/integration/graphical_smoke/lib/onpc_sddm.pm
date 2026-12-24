@@ -96,6 +96,15 @@ sub enter_station {
     return _station_branch($journey, 'station-branch');
 }
 
+sub _refuse_station_x11 {
+    my ($journey) = @_;
+    _key($journey, 'x11-greeter', 'shift');
+    _key($journey, 'x11-session-focus', 'spc');
+    _key($journey, 'x11-session', 'shift');
+    _consume_input_receipt($journey, 'x11-refused');
+    $journey->seen('x11-returned');
+}
+
 # One key only after the controller's fresh read of its declared recipient.
 sub _key {
     my ($journey, $stage, $key) = @_;
@@ -369,11 +378,7 @@ sub run_station_entry_layout {
     $journey->seen('ordinary-logout');
     _keyed_station($journey, 'enter', undef, 'ret');
     _keyed_station($journey, 'space', 'gnome', 'spc');
-    _key($journey, 'x11-greeter', 'shift');
-    _key($journey, 'x11-session-focus', 'spc');
-    _key($journey, 'x11-session', 'shift');
-    _consume_input_receipt($journey, 'x11-refused');
-    $journey->seen('x11-returned');
+    _refuse_station_x11($journey);
     sign_in($journey, 'parent', 'plasma-choice', 'plasma', 'desktop');
     $journey->seen('plasma-choice-logout');
     $journey->finish();
@@ -403,11 +408,12 @@ sub run_greeter_sign_in {
 
 # E2E limited-child-signs-in-at-greeter on Ubuntu: GDM desktop choices before
 # and after Jamie's limit, refused automatic sign-in, then SDDM selected for
-# Plasma entries and refusals and Parent's export.
+# Plasma entries and refusals and Parent's export. Restore GDM and sign the
+# limited child in without touching the saved desktop choice.
 sub run_ubuntu_greeter_sign_in {
     onpc_progress::operation('Checking that a limited child signs in at GDM and at SDDM');
     die 'sddm:plan' unless @_ == 3;
-    my $journey = _journey('ubuntu-greeter-sign-in', @_, 13);
+    my $journey = _journey('ubuntu-greeter-sign-in', @_, 14);
     onpc_sign_in_routes::desktop_login($journey, 'riley-plasma');
     $journey->seen('riley-saved-plasma');
     onpc_sign_in_routes::parent_visit($journey, 'enable', 'child', qw(enable-limit enable-notice));
@@ -427,6 +433,8 @@ sub run_ubuntu_greeter_sign_in {
     $journey->seen('child-logout');
     sign_in($journey, 'child', "child-$_", $_, 'refused') for qw(gnome xfce);
     _report($journey, 'plasma');
+    $journey->seen($_) for qw(report-logout restore-gdm gdm-greeter);
+    onpc_sign_in_routes::desktop_login($journey, 'riley-gnome-restored');
     $journey->finish();
 }
 
@@ -450,9 +458,8 @@ sub fixture_desktop {
 }
 
 # Matches desktop_session.fixture_station_plan: one station step for an
-# installed check. `refused` presses the tile once, `entry` also reads the
-# form, and `exit` only observes the Request tab, Cancel and the returned
-# account list.
+# installed check. `refused` presses the tile with Xfce selected and restores
+# Plasma. `entry` opens the form. `exit` uses Cancel and reads the account list.
 sub fixture_station {
     onpc_progress::operation('Using the request station for an installed check');
     my ($exchange, $invocations, $challenges, $step) = @_;
@@ -470,9 +477,10 @@ sub fixture_station {
     if ($step eq 'entry') {
         enter_station($journey);
     } elsif ($step eq 'refused') {
-        _consume_input_receipt($journey, 'station-greeter');
-        testapi::send_key('shift');
-        _consume_input_receipt($journey, 'station-open');
+        _refuse_station_x11($journey);
+        _key($journey, 'x11-restore-greeter', 'shift');
+        _key($journey, 'x11-restore-focus', 'spc');
+        _consume_input_receipt($journey, 'x11-restore');
     } else {
         $journey->seen($_) for qw(station-child station-request-tab station-cancel station-returned);
     }
@@ -630,7 +638,7 @@ sub run_ubuntu {
     $journey->seen('select-sddm');
     sign_in($journey, 'parent', 'parent', 'plasma', 'desktop');
     _limits($journey);
-    $journey->seen($_) for qw(restore-gdm gdm-greeter autologin-enable autologin-refused
+    $journey->seen($_) for qw(restore-gdm gdm-greeter gdm-exemptions autologin-enable autologin-refused
         autologin-restore);
     $journey->finish();
 }

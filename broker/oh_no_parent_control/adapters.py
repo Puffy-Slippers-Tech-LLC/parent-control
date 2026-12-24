@@ -284,11 +284,32 @@ class LogindSessions:
                 and replace(current, locked=session.locked, idle=session.idle,
                             idle_since_monotonic=session.idle_since_monotonic) == session)
 
-    def verify_plasma_compositor(self, session, pid, *, timeout_seconds):
+    def verify_plasma_compositor(self, session, pid, *, timeout_seconds) -> SessionState:
         deadline = _bounded_deadline(timeout_seconds)
-        _current, seat = self._read_session(session.path, deadline)
-        if not seat or not self._plasma_compositor_matches(session, seat, pid, deadline):
-            raise PlasmaSessionMismatch("Plasma locker does not belong to the selected desktop")
+        candidate, seat = self._read_session(session.path, deadline)
+        candidate_seat = seat
+        original_foreground = session.state, session.active
+        for allow_original in (True, False):
+            foreground = candidate.state, candidate.active
+            switched = {original_foreground, foreground} == {
+                ("active", True), ("online", False),
+            }
+            if (not seat or candidate_seat != seat
+                    or not (switched or (allow_original and foreground == original_foreground))):
+                break
+            if replace(candidate, active=session.active, state=session.state, locked=session.locked,
+                       idle=session.idle, idle_since_monotonic=session.idle_since_monotonic) != session:
+                break
+
+            # The reload caller pins KWin. Confirm the same desktop and
+            # foreground state after observing its native lock.
+            locked = native_lock_active(candidate.uid, deadline, lambda peer_pid: peer_pid == pid)
+            if self._plasma_compositor_matches(candidate, seat, pid, deadline):
+                return replace(candidate, locked=locked)
+            if switched:
+                break
+            candidate, candidate_seat = self._read_session(session.path, deadline)
+        raise PlasmaSessionMismatch("Plasma locker does not belong to the selected desktop")
 
     def _read_session(self, path, deadline):
         if type(path) is not str or not LOGIN_SESSION_PATH.fullmatch(path):

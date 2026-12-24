@@ -1039,11 +1039,13 @@ On Kubuntu the history probes SDDM's `sddm` service in place of `gdm-password`.
 Its second fault refuses the exact
 `systemd-tmpfiles --create /usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf`
 that begins the owned SDDM/Plasma activation after distro PAM activation. At
-that pause no SDDM drop-in exists and installed readiness refuses. The station
-keeps its native password lock throughout, so no passwordless fixture applies.
-After the reboot the controller opens the station from its SDDM tile and exits
-to the greeter through the guarded request-station route, in place of GDM's
-empty-token probe.
+that pause the gate wraps the Plasma entry, the SDDM drop-in is absent and
+installed readiness refuses. The station has a native empty password while
+account expiry denies admission. After retry, a standalone SDDM account check
+must fail with the shared route's journal record because it has no verified
+greeter request. After reboot, the controller opens
+the station from its SDDM tile and exits to the account list through the
+guarded request-station route.
 
 `enforcement` → `test_kiosk_execution_confinement` includes checks of the installed
 `gdm-password`, `login` and `sshd` account stacks through libpam's `pam_start`
@@ -1110,10 +1112,12 @@ each dependent history's readiness. See the
 [installed-package reboot observation](#installed-package-reboot-observation).
 On Kubuntu the history captures and restores the SDDM and native KScreenLocker
 PAM services and checks GNOME extension state only where GNOME's schema exists.
+Before removal, the active Plasma integration must be ready even when GNOME is
+also installed. Clearing any recorded GNOME extension state remains a removal check.
 Like a computer in use, the child first signs in to Plasma once at SDDM. The
 package is then installed with its recommendations, so both GNOME Kiosk example
 sessions stay installed throughout.
-Removal must drop the owned SDDM drop-in, session command, Plasma environment
+Removal must drop the owned SDDM drop-in, Plasma environment
 scripts, locker socket and policy, and session-gate overrides. An administrator's
 locker configuration and the distribution's Plasma files survive. An edited
 `/etc/pam.d/kde` is the representative Plasma-owned conflict. Synthetic station
@@ -1145,14 +1149,16 @@ does a fresh account, while an explicit personal choice is kept. The parent's
 sign-out brings the child's lock screen forward. Its password box stays open
 for over five minutes, then a real password unlocks the same session. Parent
 then names Kubuntu as experimental, or shows no platform notice once the
-installed support map marks Kubuntu as supported. SDDM's remembered entry name stays the same. Only then is the paused balance with soft-app time
+installed support map marks Kubuntu as supported. SDDM still remembers the
+gated Plasma entry. Only then is the paused balance with soft-app time
 seeded, because a child's sign-in would start it. The station is then opened
 from its tile, and its lease must be held. The same package is reinstalled.
 Configuration must close the station and release the lease. Both locked
 desktops must be retained, and the greeter must be reachable. SDDM may hand
 the seat to a retained desktop, whose lock screen returns to the greeter.
 Saved choices and the exact balance must be unchanged before a fresh station
-entry and exit. The station's user manager then stops before the purge.
+entry. Cancel must return directly to the account list. The station's user
+manager then stops before the purge.
 After the purge reinstall an administrator's `/etc/sddm.conf` theme must
 survive a further reinstall and removal, with no station tile selected.
 
@@ -1718,13 +1724,12 @@ unchanged. Customer ordering stays in the Kubuntu E2E histories.
 System **330** (`session::test_sddm_station_recovery`) runs on Kubuntu only,
 alone in the session phase like the other Plasma histories. The child signs in
 to Plasma with daily time ticking and no one-time grant, then locks and returns
-to SDDM. An owned later drop-in replaces the
-[station route](../../docs/SystemDesign/Kiosk-Confinement.md#sddm-station-routing)'s
-Wayland session command. One press of the station tile must produce only the
-identity check's `sddm-route` refusal, with no logind session start for the
-station and the child's locked desktop unchanged. Removing exactly that file
-restores the local SDDM settings. A fresh press must pass every identity stage
-and open a Wayland session with the station desktop and no Plasma processes.
+to SDDM. The test chooses Xfce and presses the station tile once. The
+[shared station check](../../docs/SystemDesign/Kiosk-Confinement.md#plasma-station-routing)
+must record only a `plasma-route` refusal, with no logind session start for the
+station. The same greeter and the child's locked desktop stay in place. After
+choosing Plasma, a fresh press must pass every identity stage and open a Wayland
+session with the station desktop and no Plasma processes.
 
 A broker caller is then placed in that station session's scope and drops to
 the station account. Its `PauseAllowance` call, confirmed with the child's

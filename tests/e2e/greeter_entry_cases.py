@@ -14,7 +14,8 @@ from contextlib import ExitStack
 from attachment_composition import DiagnosticExportJourney
 from desktop_choice_case import DesktopAttemptJourney, desktop_attempt, visit_login
 from installed_journey import JourneyPlan, record_installed_journey
-from journey_blocks import limit_visit, plasma_locker_unlock, sddm_challenges, sddm_sign_in, sddm_station_entry
+from journey_blocks import (limit_visit, plasma_locker_unlock, sddm_challenges, sddm_sign_in,
+                            sddm_station_entry, sddm_station_x11_refusal)
 from journey_checks import AllowanceJourney
 from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, EXPORT_SIGN_IN_RESULTS, LOCKER_REQUEST,
                                   REPORT_ACTIONS, ZERO_LIMIT_CHECKS, PlasmaLockerJourney, SddmExportJourney,
@@ -191,8 +192,8 @@ KUBUNTU_GREETER_PLAN = history('kubuntu-greeter-sign-in', 'kubuntu_greeter_sign_
 # Plasma. GDM refuses Riley's automatic sign-in. With SDDM selected Jamie takes
 # the time away in Plasma; Riley's wrong and zero-time passwords are refused.
 # With 30 minutes again Riley enters SDDM's retained Plasma choice, while GNOME
-# and Xfce are refused. Jamie exports diagnostics last; the outer reset
-# restores GDM.
+# and Xfce are refused. Jamie exports diagnostics and signs out. With GDM
+# restored and SDDM still installed, Riley enters GNOME without choosing a desktop.
 # Both targets share the scenario's three steps.
 UBUNTU_GREETER_PLAN = history('ubuntu-greeter-sign-in', 'ubuntu_greeter_sign_in', (
     {'riley-plasma': 'system:desktop-child-plasma-runs',
@@ -219,7 +220,11 @@ UBUNTU_GREETER_PLAN = history('ubuntu-greeter-sign-in', 'ubuntu_greeter_sign_in'
      'child-logout': 'system:child-plasma-logout',
      **sddm_sign_in('child', 'child-gnome', session='gnome', result='refused'),
      **sddm_sign_in('child', 'child-xfce', session='xfce', result='refused'),
-     **report(session='plasma')},
+     **report(session='plasma'),
+     'report-logout': 'system:parent-plasma-logout',
+     'restore-gdm': 'system:display-manager-restore',
+     'gdm-greeter': 'ui:gdm-list',
+     'riley-gnome-restored': 'system:desktop-child-default-runs'},
 ), entries=(('parent', 'zero'), ('child', 'child-wrong'), ('child', 'child-zero'), ('parent', 'daily'),
             ('child', 'child'), ('child', 'child-gnome'), ('child', 'child-xfce'), ('parent', 'report')),
    visits=('enable',), child_bindings={'enable-notice': 'child'},
@@ -233,8 +238,8 @@ UBUNTU_GREETER_PLAN = history('ubuntu-greeter-sign-in', 'ubuntu_greeter_sign_in'
    # restored daily balance is checked through its saved setting only.
    balance_checks={'enable-limit': 30 * 60, 'zero-allowance-configured': 0},
    reboot_transition=('autologin-enable', 'autologin-refused'),
-   additional_reboot_transitions=(('select-sddm', 'zero-greeter'),),
-   stage_actions={'zero-desktop': 'keep-ssh-session', **REPORT_ACTIONS})
+   additional_reboot_transitions=(('select-sddm', 'zero-greeter'), ('restore-gdm', 'gdm-greeter')),
+   stage_actions={'zero-desktop': 'keep-ssh-session', 'report-logout': 'end-ssh-session', **REPORT_ACTIONS})
 
 
 def keyed_station(name, session=None):
@@ -290,11 +295,7 @@ LAYOUT_PLAN = history('kubuntu-station-entry-and-layout', 'kubuntu_station_entry
      'ordinary-logout': 'system:parent-plasma-logout'},
     keyed_station('enter'),
     keyed_station('space', 'gnome'),
-    {'x11-greeter': 'ui:sddm-greeter-ready',
-     'x11-session-focus': 'ui:sddm-session-focus',
-     'x11-session': 'ui:sddm-session-xfce',
-     'x11-refused': 'ui:sddm-station-x11-refused',
-     'x11-returned': 'ui:sddm-station-returned'},
+    sddm_station_x11_refusal(),
     {**sddm_sign_in('parent', 'plasma-choice', session='plasma'),
      'plasma-choice-desktop': 'system:parent-plasma-desktop',
      'plasma-choice-logout': 'system:parent-plasma-logout'},

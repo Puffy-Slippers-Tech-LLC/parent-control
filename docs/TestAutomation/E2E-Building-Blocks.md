@@ -554,7 +554,10 @@ and the H denial. The command launches run in the child's Plasma session.
   and leave the same SDDM greeter and its saved session in place.
 - 283: PARENT21 (Plasma on Kubuntu, GNOME on Ubuntu), refused automatic sign-in,
   password entries for Jamie, Riley and Jordan. Ubuntu adds case 278's GDM
-  attempts for Riley, SDDM selection with Riley's attempts and FEED08 export.
+  attempts for Riley, the local SDDM package transaction and its activation
+  receipt, Riley's SDDM attempts and FEED08 export. It restores GDM with SDDM
+  still installed and uses SIGN01 to enter GNOME for Riley without changing the
+  saved selection.
 - 284: SDDM attempts with a wrong password, no time and usable time, the lock
   screen at zero and late unlock after a grant, then FEED08 with both
   lock-screen rows.

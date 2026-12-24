@@ -1,23 +1,20 @@
 """Refuse a changed SDDM station route, then pause daily time from the real station (system 330).
 
-Under an owned, later SDDM drop-in that replaces the managed Wayland session
-command, pressing the station tile must fail in the station's PAM identity
-check before logind registers any station session. Removing only that drop-in
-restores the exact configuration; a fresh press then opens just the
-passwordless Wayland kiosk. A broker caller placed in that real station
+With Xfce selected, pressing the station tile must fail in the shared Plasma
+route check before logind registers any station session. Choosing Plasma
+and pressing again opens just the passwordless Wayland kiosk.
+A broker caller placed in that real station
 session, as the station account, pauses the signed-in child's ticking daily
 allowance. The child's desktop must end while the station stays in front with
 a stopped balance, and after the station exits the child signs in again at once.
 Graphical input belongs to the runner's named guarded operations.
 """
 
-from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import pwd
 import re
-import stat
 import time
 
 import system_guest as guest
@@ -31,13 +28,6 @@ from system_saved_time_lock import grant_status, temporary_password
 from system_session_expiry import LIMITS, identities
 
 DAILY_MINUTES = 600
-SDDM_CONFIG = Path('/etc/sddm.conf.d')
-SDDM_MAIN_CONFIG = Path('/etc/sddm.conf')
-# Sorts after the managed 90- drop-in, so SDDM's helper would use this command.
-CONFLICT = SDDM_CONFIG / '99-onpc-system-station-route.conf'
-CONFLICT_TEXT = (b'# Owned by installed system check 330; removed when it finishes.\n'
-                 b'[Wayland]\nSessionCommand=/usr/share/sddm/scripts/wayland-session\n')
-LOGIN_CHECK = '/usr/libexec/oh-no-parent-control-login-check'
 STATION_DESKTOP = 'oh-no-parent-control'
 IDENTITY_LINE = re.compile(r'onpc\.pam kiosk identity stage=(auth|account|session) outcome=(\S+) reason=(\S+)')
 # systemd-logind's structured "New session" record (SD_MESSAGE_SESSION_START).
@@ -85,44 +75,6 @@ def station_sessions_started(cursor, station):
                      'MESSAGE_ID=' + SESSION_START, '_COMM=systemd-logind', 'USER_ID=' + station.pw_name,
                      '--output-fields=SESSION_ID'], timeout=30)
     return [json.loads(line)['SESSION_ID'] for line in raw.splitlines()[:100]]
-
-
-def route_snapshot():
-    """Every visible local SDDM setting, which outranks the vendor directory."""
-    files = {path.name: guest.sha(path) for path in SDDM_CONFIG.iterdir() if not path.is_dir()}
-    if SDDM_MAIN_CONFIG.exists():
-        files['/etc/sddm.conf'] = guest.sha(SDDM_MAIN_CONFIG)
-    return files
-
-
-def route_verified():
-    guest.commands.run([LOGIN_CHECK, '--verify-sddm-configuration'], timeout=30, check=False,
-                       merge_stderr=False)
-    return guest.commands.last_returncode == 0
-
-
-@contextmanager
-def conflicting_route():
-    """Add one owned later drop-in; remove exactly that file, even on failure."""
-    before = route_snapshot()
-    require(CONFLICT.name not in before and route_verified(), 'route-not-managed-before')
-    descriptor = os.open(CONFLICT, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
-    owned = os.fstat(descriptor)
-    try:
-        try:
-            # The identity check accepts only root-owned, non-writable settings.
-            os.fchmod(descriptor, 0o644)
-            require(os.write(descriptor, CONFLICT_TEXT) == len(CONFLICT_TEXT), 'route-conflict-write')
-        finally:
-            os.close(descriptor)
-        require(not route_verified(), 'route-conflict-accepted')
-        yield
-    finally:
-        current = CONFLICT.lstat()
-        require(stat.S_ISREG(current.st_mode) and current.st_nlink == 1
-                and (current.st_dev, current.st_ino) == (owned.st_dev, owned.st_ino), 'route-conflict-replaced')
-        CONFLICT.unlink()
-        require(route_snapshot() == before and route_verified(), 'managed-route-not-restored')
 
 
 class StationCaller(PersistentCaller):
@@ -201,15 +153,17 @@ def verify(record, enter):
             require(greeter_in_front() and desktop_session(child, plasma=True) == (*original[:2], 'yes', 'no'),
                     'child-not-retained-behind-greeter')
 
-        with stage('route-refused'), conflicting_route():
+        with stage('route-refused'):
+            greeter = seat_session()
             cursor = journal_cursor()
             enter('sddm-station-route-refused')
             records = wait_for(lambda: identity_records(cursor), 'sddm-station:refusal-not-recorded', timeout=60)
-            require(all(outcome == 'unavailable' and reason == 'sddm-route' for _, outcome, reason in records),
+            require(all(outcome == 'unavailable' and reason == 'plasma-route' for _, outcome, reason in records),
                     'refusal-reason')
             require(not station_sessions_started(cursor, station) and desktop_session(station.pw_uid, plasma=True)
                     is None and not plasma_processes(station.pw_uid), 'station-session-opened')
-            require(greeter_in_front() and desktop_session(child, plasma=True) == (*original[:2], 'yes', 'no'),
+            require(seat_session() == greeter and greeter_in_front()
+                    and desktop_session(child, plasma=True) == (*original[:2], 'yes', 'no'),
                     'greeter-or-child-changed')
             result('refused', {'stages': sorted({item[0] for item in records}), 'session_started': False})
 

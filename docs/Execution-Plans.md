@@ -753,6 +753,10 @@ exits unexpectedly. Another submission to that scope can restart the helper.
 If a run is interrupted without finishing, use `--resume` where supported
 or the original run command with `--start-fresh`. That run starts before
 the waiting tickets. The remaining tickets advance after it finishes.
+When an execution plan's admitted VMs cannot cover its next task, stop the
+active run and wait for cleanup. Start the same plan with `--start-fresh` and
+an explicit `--vm` selection for that task. The launcher retains the plan
+checkpoint and admits a new VM reservation through the shared capacity check.
 A checkout-wide `run-tests --reset` holds queued starts through cleanup
 and admission of its replacement run. A startup
 error stays visible on its ticket. Correct the error and submit again to wake

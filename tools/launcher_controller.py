@@ -375,7 +375,8 @@ def _entry(root, name, pinned_branch, arguments, entry, *, public_argv=None, res
     if fresh and any(arg.partition('=')[0] in (*_CONTROLS, '--resume') for arg in options):
         raise ValueError('--start-fresh requires a new run command.')
     agent = [arg for arg in options if arg.startswith('--agent=')]
-    request_arguments = [arg for arg in options if arg != '--start-fresh' and arg not in agent] + forwarded
+    request_arguments = [arg for arg in options
+                         if arg not in agent and (arg != '--start-fresh' or name == 'execute-plan')] + forwarded
     arguments = vm_config.host_arguments(request_arguments) if name == 'execute-plan' else request_arguments
     sys.argv[1:] = arguments
     if any(arg in ('--help', '-h') for arg in arguments):

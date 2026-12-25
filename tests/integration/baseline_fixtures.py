@@ -94,11 +94,18 @@ def verify_flatpaks(g):
     return saved
 
 
+UBUNTU_RELEASE_NOTIFIER_PATH = '/etc/systemd/user/update-notifier-release.path'
+
+
 def environment_files(identities, os_id='ubuntu'):
     from tests.fixtures.baseline_environment import (
         desktop_settings_files, automatic_update_files, native_policy_files, software_policy_files)
-    return (desktop_settings_files(identities) | automatic_update_files(os_id)
-            | native_policy_files(os_id) | software_policy_files(os_id))
+    files = (desktop_settings_files(identities) | automatic_update_files(os_id)
+             | native_policy_files(os_id) | software_policy_files(os_id))
+    if os_id == 'ubuntu':
+        # A queued release check can make Plasma reject logout.
+        files[UBUNTU_RELEASE_NOTIFIER_PATH] = (b'', 0o644, 'system')
+    return files
 
 
 def _clean_declaration(g):
@@ -399,7 +406,7 @@ def _retirement_plan(g, script_digest, *, publish=True):
 
 def _prior_environment_files(declaration):
     from tests.fixtures.baseline_environment import FEDORA_FLATPAK_METADATA_RULE, NATIVE_POLICY_FILES
-    previous = set(declaration) - {FEDORA_FLATPAK_METADATA_RULE}
+    previous = set(declaration) - {FEDORA_FLATPAK_METADATA_RULE, UBUNTU_RELEASE_NOTIFIER_PATH}
     return previous, previous - set(NATIVE_POLICY_FILES)
 
 

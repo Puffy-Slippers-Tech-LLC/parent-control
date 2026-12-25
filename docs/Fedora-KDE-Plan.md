@@ -32,19 +32,19 @@ them. Publishing is outside this plan.
 
 ## Execution
 
-Use `--vmhost 'myserver'` for the plan and direct VM tests. Select the
+Use `--vmhost 'local'` for the plan and direct VM tests. Select the
 full pool for the plan and the named families for each installed check.
-Run independent tests in parallel up to the server's
+Run independent tests in parallel up to the local host's
 [configured capacity](../tests/integration/Environment.md#shared-vm-configuration).
-The runner shares that capacity with other work on the server.
+The runner shares that capacity with other VM work on the host.
 
-The [VM registry](../config/environment.json) includes both `fk44` and
-`fk45` on `myserver`. Check [eligibility](Mandates/VM-Mandate.MD#target-selection)
+The [VM registry](../config/environment.json) includes a local VM for each
+required family. Check [eligibility](Mandates/VM-Mandate.MD#target-selection)
 at launch and verify the actual starting packages in 010.
 
 ```sh
 tools/execute-plan 'docs/Fedora-KDE-Plan.md' --check
-tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'myserver' \
+tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local' \
   --vm 'fk44,fk45,ku26,u26,f44,f45'
 ```
 

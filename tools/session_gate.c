@@ -9,10 +9,11 @@
  *
  * It runs as the signing-in account with that account's environment, which
  * the account can influence. The limit check therefore gets a fixed
- * environment. Desktop startup adjustments happen only after the check. */
+ * environment. Desktop startup adjustments happen only after admission. */
 #include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,6 +73,19 @@ limit_status(const char *account)
     return WEXITSTATUS(status) <= 1 ? WEXITSTATUS(status) : 2;
 }
 
+static void
+clear_sddm_greeter_display(bool is_station)
+{
+    /* SDDM can carry its X11 greeter DISPLAY into a Wayland retry after a
+     * refusal. It interferes with KWin and the station's accessibility bus.
+     * PAM replaces DESKTOP_SESSION for the station before it reaches the gate. */
+    const char *desktop = getenv("DESKTOP_SESSION");
+    const char *type = getenv("XDG_SESSION_TYPE");
+    if (getenv("XDG_SEAT_PATH") != NULL && type != NULL && strcmp(type, "wayland") == 0 &&
+            (is_station || (desktop != NULL && strcmp(desktop, "plasma") == 0)))
+        unsetenv("DISPLAY");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -87,6 +101,7 @@ main(int argc, char **argv)
         if (uid == 0)
             goto unknown_identity;
         char *const arguments[] = {GNOME_SESSION_PATH, "--session", "oh-no-parent-control", NULL};
+        clear_sddm_greeter_display(true);
         execv(GNOME_SESSION_PATH, arguments);
         syslog(LOG_ERR, "onpc.session-gate outcome=failed reason=kiosk-exec errno=%d", errno);
         return 127;
@@ -107,14 +122,7 @@ main(int argc, char **argv)
     /* Like the PAM side, root is never a limited account. */
     status = uid == 0 ? 0 : limit_status(account->pw_name);
     if (status == 0) {
-        /* SDDM merges the next attempt into the previous environment.
-         * After a refused X11 choice, its greeter DISPLAY makes KWin
-         * try to start nested in the greeter's X server. */
-        const char *desktop = getenv("DESKTOP_SESSION");
-        const char *type = getenv("XDG_SESSION_TYPE");
-        if (getenv("XDG_SEAT_PATH") != NULL && desktop != NULL && strcmp(desktop, "plasma") == 0 &&
-                type != NULL && strcmp(type, "wayland") == 0)
-            unsetenv("DISPLAY");
+        clear_sddm_greeter_display(false);
         closelog();
         execvp(argv[1], argv + 1);
         openlog(GATE_IDENTITY, LOG_PID, LOG_AUTHPRIV);

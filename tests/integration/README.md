@@ -1728,8 +1728,10 @@ to SDDM. The test chooses Xfce and presses the station tile once. The
 [shared station check](../../docs/SystemDesign/Kiosk-Confinement.md#plasma-station-routing)
 must record only a `plasma-route` refusal, with no logind session start for the
 station. The same greeter and the child's locked desktop stay in place. After
-choosing Plasma, a fresh press must pass every identity stage and open a Wayland
-session with the station desktop and no Plasma processes.
+choosing Plasma, a fresh press must pass native passwordless authentication and
+the product's account and session checks. The first entry completes language
+setup through the request form. The Wayland session must have the station
+desktop and no Plasma processes.
 
 A broker caller is then placed in that station session's scope and drops to
 the station account. Its `PauseAllowance` call, confirmed with the child's

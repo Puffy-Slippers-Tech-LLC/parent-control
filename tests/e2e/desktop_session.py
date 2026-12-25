@@ -235,7 +235,8 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
 STATION_STEPS = {
     'refused': {**sddm_station_x11_refusal(), 'x11-restore-greeter': 'ui:sddm-greeter-ready',
                 'x11-restore-focus': 'ui:sddm-session-focus', 'x11-restore': 'ui:sddm-session-plasma'},
-    'entry': sddm_station_entry(),
+    'entry': {**sddm_station_entry(), 'station-branch': 'ui:station-initial-entry',
+              'station-form': 'ui:kiosk-request-form'},
     # After a pause the form can show Approved time; Cancel is on the Request tab.
     'exit': {'station-child': 'ui:kiosk-request-child', 'station-request-tab': 'ui:kiosk-saved-tab-request',
              'station-cancel': 'ui:kiosk-request-cancel', 'station-returned': 'ui:sddm-station-returned'},

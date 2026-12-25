@@ -65,8 +65,8 @@ def greeter_in_front():
         'Class': 'greeter', 'Service': 'sddm-greeter'}
 
 
-def identity_records(cursor):
-    return [match.groups() for _, message in journal_lines(cursor)
+def identity_records(lines):
+    return [match.groups() for _, message in lines
             if (match := IDENTITY_LINE.fullmatch(message))]
 
 
@@ -157,7 +157,8 @@ def verify(record, enter):
             greeter = seat_session()
             cursor = journal_cursor()
             enter('sddm-station-route-refused')
-            records = wait_for(lambda: identity_records(cursor), 'sddm-station:refusal-not-recorded', timeout=60)
+            records = wait_for(lambda: identity_records(journal_lines(cursor)),
+                               'sddm-station:refusal-not-recorded', timeout=60)
             require(all(outcome == 'unavailable' and reason == 'plasma-route' for _, outcome, reason in records),
                     'refusal-reason')
             require(not station_sessions_started(cursor, station) and desktop_session(station.pw_uid, plasma=True)
@@ -176,8 +177,11 @@ def verify(record, enter):
             properties = session_properties(current[0], 'Type', 'Desktop', 'Class')
             require(properties == {'Type': 'wayland', 'Desktop': STATION_DESKTOP, 'Class': 'user'},
                     'station-session-identity')
-            stages = {(item[0], item[1]) for item in identity_records(cursor)}
-            require({('auth', 'allowed'), ('account', 'allowed'), ('session', 'allowed')} <= stages
+            lines = journal_lines(cursor)
+            native_auth = f'pam_unix(sddm:auth): user [{station.pw_name}] has blank password; authenticated without it'
+            require(any(message == native_auth for _, message in lines), 'station-native-authentication')
+            stages = {(stage, outcome) for stage, outcome, _ in identity_records(lines)}
+            require({('account', 'allowed'), ('session', 'allowed')} <= stages
                     and all(outcome == 'allowed' for _, outcome in stages), 'station-identity-checks')
             # Positive control for the refusal's journal read. logind can also
             # start a separate manager-class session for the user's services.

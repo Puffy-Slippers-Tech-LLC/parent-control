@@ -23,6 +23,7 @@ exit "$status"
     station = directory / "gnome-session"
     station.write_text(f'''#!/bin/sh
 printf '%s\\n' "$@" > '{directory}/station-arguments'
+printf 'station:%s' "${{DISPLAY-unset}}"
 ''')
     station.chmod(0o700)
     nss = directory / "nss.c"
@@ -109,16 +110,19 @@ def test_account_without_limits_starts_the_desktop_unchanged(gate, identity):
     assert environment["PAM_USER"] == "ordinary"
 
 
-@pytest.mark.parametrize("desktop,kind,seat,expected", [
-    ("plasma", "wayland", True, "unset"),
-    ("plasma", "wayland", False, ":0"),
-    ("plasma", "x11", True, ":0"),
-    ("ubuntu", "wayland", True, ":0"),
+@pytest.mark.parametrize("identity,desktop,kind,seat,expected", [
+    ("ordinary", "plasma", "wayland", True, "unset"),
+    ("ordinary", "plasma", "wayland", False, ":0"),
+    ("ordinary", "plasma", "x11", True, ":0"),
+    ("ordinary", "ubuntu", "wayland", True, ":0"),
+    # PAM replaces the selected desktop name before the station gate runs.
+    ("station", "oh-no-parent-control", "wayland", True, "station:unset"),
+    ("station", "oh-no-parent-control", "wayland", False, "station::0"),
 ])
-def test_sddm_plasma_retry_drops_the_greeters_x11_display(gate, desktop, kind, seat, expected):
+def test_sddm_plasma_retry_drops_the_greeters_x11_display(gate, identity, desktop, kind, seat, expected):
     program, directory = gate
     (directory / "status").write_text("0\n")
-    env = {"DESKTOP_SESSION": desktop, "XDG_SESSION_TYPE": kind, "DISPLAY": ":0"}
+    env = {"ONPC_TEST_NSS": identity, "DESKTOP_SESSION": desktop, "XDG_SESSION_TYPE": kind, "DISPLAY": ":0"}
     if seat:
         env["XDG_SEAT_PATH"] = "/org/freedesktop/DisplayManager/Seat0"
     result = subprocess.run(

@@ -35,7 +35,8 @@ def general_system_cases(vm):
 
 
 def classic_capable(vm):
-    dependencies = guest_dependencies(vm.require_build_target().distribution)
+    dependencies = guest_dependencies(vm.require_build_target().distribution,
+                                      fedora_kde=vm_config.is_fedora_kde_family(vm.family))
     return not {'gnome-classic-session', 'gnome-classic'}.isdisjoint(dependencies)
 
 
@@ -81,10 +82,18 @@ def preflight(argv, *, root=ROOT, allow_missing_artifacts=False):
     qualification.add_argument('--qualify-minecraft-entry-exit', action='store_true')
     qualification.add_argument('--qualify-minecraft-access', action='store_true')
     args = parser.parse_args(argv)
+    # Family collection binds the VM without --vm. Listing can inspect a remote VM.
+    vm = configured or vm_config.selected(required=False,
+                                          **({'local': False} if args.list else {}))
+    fedora_kde = vm is not None and vm_config.is_fedora_kde_family(vm.family)
     classic = args.subcategory == 'gnome-classic'
+    qualifying = any(name.startswith('qualify_') and enabled for name, enabled in vars(args).items())
+    if fedora_kde and classic:
+        raise ValueError('e2e:gnome-classic-unsupported-for-family')
+    if fedora_kde and qualifying:
+        raise ValueError('e2e:qualification-unsupported-for-family')
     if classic:
-        if args.ready or any(name.startswith('qualify_') and enabled
-                             for name, enabled in vars(args).items()):
+        if args.ready or qualifying:
             raise ValueError('e2e:gnome-classic-requires-its-focused-coverage')
         args.subcategory = 'general'
         if args.id is None and args.scenario is None:
@@ -181,23 +190,26 @@ def preflight(argv, *, root=ROOT, allow_missing_artifacts=False):
     api = runpy.run_path(str(confined_file(root, 'tests/e2e/inventory.py')))
     document, digest = api['read_json'](confined_file(root, 'tests/e2e/scenarios.json'))
     ready_only = args.ready or (not args.list and args.scenario is None and args.id is None)
+    environment = (api['family_environment'](vm.family, fedora_kde=fedora_kde)
+                   if vm is not None and (not args.list or fedora_kde) else None)
     # The queue owns cross-category dispatch. A graphical worker only receives
     # its own scenarios. Route execution per family, never by the first VM.
     system_cases = ()
     if not classic and (args.list or allow_missing_artifacts):
-        system_cases = general_system_cases(configured if args.list else None)
+        system_cases = general_system_cases(vm if args.list or fedora_kde else None)
     try:
         plan = api['resolve_selection'](document, args.scenario, ready_only=ready_only,
                                         coverage_id=args.id,
                                         subcategory=args.subcategory,
-                                        require_runnable=not args.list, root=root, system_cases=system_cases)
+                                        require_runnable=not args.list, root=root, system_cases=system_cases,
+                                        environment=environment)
     except api['InventoryError'] as error:
         if str(error) == 'selection:pending':
             # Diagnose the exact refused in-memory selection without rereading
             # a changing inventory or relaxing the execution refusal.
             refused = api['resolve_selection'](document, args.scenario,
                 ready_only=ready_only, coverage_id=args.id, subcategory=args.subcategory, root=root,
-                system_cases=system_cases)
+                system_cases=system_cases, environment=environment)
             error.add_note('e2e:pending-selection ' + json.dumps({
                 'inventory_sha256': digest,
                 'selector_kind': 'id' if args.id is not None else 'scenario' if args.scenario else 'ready',
@@ -215,19 +227,12 @@ def preflight(argv, *, root=ROOT, allow_missing_artifacts=False):
         plan['desktop_session'] = 'gnome-classic'
     plan['inventory_sha256'] = digest
     plan['mode'] = 'list-only' if args.list else 'execution-preflight'
+    if environment is not None:
+        plan['environment'] = environment
     if fixture_selection is not None:
         plan['fixture_selection'] = fixture_selection
     if args.list:
         return plan
-    # Queue collection binds the family's VM without --vm; execution names it.
-    vm = configured or vm_config.selected(required=False)
-    if vm is not None:
-        environment = api['family_environment'](vm.family)
-        plan['environment'] = environment
-        plan['cases'] = [case for case in plan['cases'] if 'environment' not in case
-                         or environment in api['case_environments'](case)]
-        if not plan['cases']:
-            raise ValueError('e2e:no-cases-for-family')
     if system_cases:
         plan['system_cases'] = [case for case in plan['cases'] if case in system_cases]
         plan['cases'] = [case for case in plan['cases'] if case not in system_cases]

@@ -57,9 +57,15 @@ The launcher then runs
 [manual preparation](#reusable-preparation-ownership). Ubuntu GNOME and Fedora
 Workstation use `--installapps` to install [tagged apps](#tagged-third-party-apps)
 and capture the baseline and current app snapshot. Kubuntu and Fedora KDE use
-`--baseline-only` for a product-free baseline. Kubuntu can use auto preparation
-for installed checks that need the current app snapshot. Fedora KDE provisioning
-is for OS investigation.
+`--baseline-only` for a product-free baseline. Use auto preparation for
+installed checks that need the current app snapshot. On Fedora KDE, clean
+installation checks require a baseline with Plasma Login Manager selected and
+both GDM and GNOME Shell absent. Keep `--installapps` out of this preparation
+because the general desktop fixtures include alternate desktops. If an earlier
+baseline includes either GNOME package, use the authorized
+[registered VM replacement](#recreating-registered-vms)
+route for a clean installation. A preparation refresh keeps packages that are
+already present.
 Both paths refresh the test tool UUID pins and leave the guest off.
 
 Full provisioning also needs `xorriso`, `openssl` and the existing
@@ -455,9 +461,10 @@ lease and retention journal. The guest hostname is the lowercase form of that na
 (hostname labels, at most 63 characters). The active image can be a backing-chain
 member; capture still verifies that its chain ends at the selected anchor.
 Each entry has separate baseline provenance and an individually pinned UUID.
-The E2E inventory names distributions (`ubuntu` and `fedora`). The selected
-family supplies the release and the matching package. Individual cases use the
-provided VM and package and check the behavior and capabilities they exercise.
+The E2E inventory selects the desktop family (`ubuntu`, `kubuntu`, `fedora` or
+`fedora-kde`) separately from the package. Fedora KDE uses the same release RPM
+and shared fixtures as Fedora Workstation. It runs only cases with a Fedora KDE
+binding. The baseline records the verified KDE edition for that selection.
 A newly registered release gains installed
 qualification by running the applicable tests on its prepared guest.
 
@@ -798,6 +805,9 @@ fixture check. Both files and their staging paths must be absent. This permits
 owned cleanup and refresh; new attempts still require current preparation.
 The guest dependency inventory declares the distribution's `fapolicyd` package
 on both platforms, so its native trust tools are available on clean baselines.
+Fedora Workstation preparation and verification also include Ptyxis and GNOME
+Classic. Fedora KDE uses the shared Fedora dependencies and its own desktop
+tools from the base installation.
 Both preparation modes follow the package's native daemon dependency. The RPM
 provider query for `fedora-release-common >= 45` selects the requirement for
 `fapolicyd >= 2.0.2`. Preparation then updates the daemon from the guest's

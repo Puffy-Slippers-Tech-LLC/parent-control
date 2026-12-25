@@ -6,6 +6,8 @@ import unittest
 from unittest import mock
 from types import SimpleNamespace
 
+import pytest
+
 from oh_no_parent_control.config import ConfigurationError, load, validate, validate_target
 
 
@@ -105,6 +107,43 @@ def test_upgrade_replaces_machine_configuration_before_broker_reads_it(tmp_path,
         assert json.loads(config.read_text()) == {"version": 4, "kiosk_uid": 1006}
         assert load(config, require_secure_file=False).kiosk_uid == 1006
         assert stat.S_IMODE(config.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("interfaces, missing", [
+    ('''<interface name="org.freedesktop.Accounts.User"/>
+        <interface name="com.endlessm.ParentalControls.SessionLimits"/>''', "no"),
+    ('''<interface name="org.freedesktop.Accounts.User"/>
+        <node name="child"><interface name="com.endlessm.ParentalControls.SessionLimits"/></node>''', "yes"),
+    ('<interface name="com.endlessm.ParentalControls.SessionLimits"/>', None),
+], ids=["present", "missing-on-user", "invalid-user-object"])
+def test_session_limits_probe_reads_only_the_owned_user(monkeypatch, capsys, interfaces, missing):
+    from tools import provision
+
+    user = SimpleNamespace(pw_uid=1006)
+    path = "/org/freedesktop/Accounts/User1006"
+    bus = mock.Mock(side_effect=["ao 0", f'o "{path}"', f"<node>{interfaces}</node>"])
+    configure = mock.Mock()
+    monkeypatch.setattr(provision.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(provision, "kiosk_account", mock.Mock(return_value=user))
+    monkeypatch.setattr(provision, "provision_configuration", configure)
+    monkeypatch.setattr(provision, "busctl", bus)
+
+    arguments = ["--kiosk-user", provision.KIOSK_USER, "--session-limits-missing"]
+    if missing is None:
+        with pytest.raises(SystemExit, match="invalid introspection"):
+            provision.main(arguments)
+        assert capsys.readouterr().out == ""
+    else:
+        assert provision.main(arguments) == 0
+        assert capsys.readouterr().out == f"{missing}\n"
+
+    provision.kiosk_account.assert_called_once()
+    configure.assert_not_called()
+    assert bus.call_args_list == [
+        mock.call("call", provision.BUS, provision.MANAGER, provision.BUS, "ListCachedUsers"),
+        mock.call("call", provision.BUS, provision.MANAGER, provision.BUS, "FindUserById", "x", "1006"),
+        mock.call("--xml-interface", "introspect", provision.BUS, path),
+    ]
 
 
 if __name__ == "__main__":

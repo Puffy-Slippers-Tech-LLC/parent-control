@@ -222,8 +222,15 @@ with each other; unexpected expiry values refuse recovery.
 Provisioning verifies account/home/admin-group identity, generates broker/system-bus
 configuration, and establishes/readbacks `Session=oh-no-parent-control`,
 `SessionType=wayland`, `SystemAccount=false`, `Saved=true`.
-Fresh state uses `CacheUser`; already visible/saved state avoids it. Retained hidden
-state first uses owned visibility migration at AccountsService start-pre.
+Fresh state uses `CacheUser`. Already visible and saved state avoids it.
+Retained hidden state first uses owned visibility migration at AccountsService
+start-pre. That restart also loads any newly installed Malcontent interfaces.
+When visibility needs no repair, configuration checks the station's public
+AccountsService object and requests a restart only if `SessionLimits` is
+missing. Ubuntu applies its package service policy to the restart.
+Provisioning resolves the account again and verifies that `LimitType` is zero.
+A failed query or a still-missing interface leaves the station quarantined
+for configuration retry.
 Before resolving the kiosk object, provisioning uses public `ListCachedUsers`
 to finish pending account reloads caused by account creation or credential changes.
 Optional icon failures cannot veto routing.

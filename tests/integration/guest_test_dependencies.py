@@ -43,11 +43,11 @@ FEDORA_REMOTE_VERSIONS = {'openldap-servers': '2.6.10', 'openldap-clients': '2.6
 FEDORA_VERSIONS = {'openssh-server': '10.2p1', 'python3-pytest': '8.4.2',
                    'snapd': '0', 'flatpak': '0',
                    'python3-gobject': '0', 'gtk4': '0', 'spice-vdagent': '0', 'fapolicyd': '0',
-                   'ptyxis': '0', 'gnome-classic-session': '0',
                    'xdg-dbus-proxy': '0', 'rpm': '0', 'python3-rpm': '0', 'man-db': '0',
                    'make': '0',
                    **FEDORA_REMOTE_VERSIONS,
                    **dict.fromkeys(FEDORA_CHINESE_PACKAGES, '0')}
+FEDORA_WORKSTATION_VERSIONS = {'ptyxis': '0', 'gnome-classic-session': '0'}
 # Fedora's RPM generates its own default slapd.d. The fixture uses separate
 # configuration/database paths and leaves those package defaults untouched.
 FEDORA_DORMANT_PATHS = ('/etc/sssd/sssd.conf',
@@ -86,11 +86,12 @@ def dormant_paths(os_id):
     raise ValueError('guest-tools:unsupported-os')
 
 
-def versions(os_id, *, snap_prepared=True):
+def versions(os_id, *, snap_prepared=True, fedora_kde=False):
     if os_id == 'ubuntu':
         expected = VERSIONS
     elif os_id == 'fedora':
-        expected = FEDORA_VERSIONS
+        expected = (FEDORA_VERSIONS if fedora_kde else
+                    FEDORA_VERSIONS | FEDORA_WORKSTATION_VERSIONS)
     else:
         raise ValueError('guest-tools:unsupported-os')
     return {name: version for name, version in expected.items()
@@ -134,8 +135,8 @@ def verify_fedora_packages(packages, expected=None):
     return found
 
 
-def verify_installed(os_id, *, runner, root, snap_prepared=True):
-    expected = versions(os_id, snap_prepared=snap_prepared)
+def verify_installed(os_id, *, runner, root, snap_prepared=True, fedora_kde=False):
+    expected = versions(os_id, snap_prepared=snap_prepared, fedora_kde=fedora_kde)
     if os_id == 'ubuntu':
         found = verify_packages((root / 'var/lib/dpkg/status').read_text(),
                                 [name + '=' + version for name, version in expected.items()])

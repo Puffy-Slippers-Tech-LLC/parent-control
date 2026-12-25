@@ -585,6 +585,7 @@ def execution_groups(root, argv, vms):
                 or arg in ('--resume-case-only', '--resume-area-only')]
     focused_retry = any(arg.startswith('--resume-case=') for arg in controls)
     classic_coverage = set()
+    kde_vms = {vm.name for vm in vms if vm_config.is_fedora_kde_family(vm.family)}
 
     def add_group(key, category, tag, args, candidates):
         if key in by_key:
@@ -607,6 +608,7 @@ def execution_groups(root, argv, vms):
         spec = CATEGORIES[category]
         desktop_session = None
         classic_ids = []
+        kde_subcategories = set()
         children = [(None, spec.vm_tags or 'general', list(options))]
         if spec.subcategories:
             if category != 'e2e':
@@ -614,6 +616,19 @@ def execution_groups(root, argv, vms):
             import runpy
             runner = runpy.run_path(str(root / 'tests/e2e/runner.py'))
             selected = runner['preflight'](list(options), root=root, allow_missing_artifacts=True)
+            desktop_session = selected.get('desktop_session')
+            if kde_vms:
+                if desktop_session:
+                    raise ValueError('e2e:gnome-classic-unsupported-for-family')
+                if 'cases' not in selected:
+                    raise ValueError('e2e:qualification-unsupported-for-family')
+                kde_cases = [case for case in selected['cases'] if 'fedora-kde' in case['environment']]
+                if selected['selector'] is not None and (
+                        kde_cases != selected['cases'] or selected.get('system_cases')):
+                    raise ValueError('e2e:unsupported-selection-for-family')
+                if not kde_cases:
+                    raise ValueError('e2e:no-cases-for-family')
+                kde_subcategories = {case['subcategory'] for case in kde_cases}
             for case in selected.get('system_cases', ()):
                 key = 'system.' + str(case['coverage_id'])
                 if key in by_key or _system_includes(selection, case):
@@ -634,7 +649,6 @@ def execution_groups(root, argv, vms):
                 add_group(key, 'system', tag, args, matching(eligible, key, tag))
                 if focused_retry:
                     selected['cases'] = []
-            desktop_session = selected.get('desktop_session')
             if not desktop_session and not focused_retry:
                 classic_ids = sorted({case['coverage_id'] for case in selected.get('cases', ())}
                                      .intersection(runner['CLASSIC_COVERAGE_IDS']) - classic_coverage)
@@ -663,7 +677,11 @@ def execution_groups(root, argv, vms):
             key = category + ('.' + name if name else '')
             if desktop_session:
                 key += '.' + desktop_session
-            candidates = matching(vms, key, tag)
+            pool = ([vm for vm in vms if vm.name not in kde_vms]
+                    if category == 'e2e' and name not in kde_subcategories else vms)
+            if vms and not pool:
+                continue
+            candidates = matching(pool, key, tag)
             add_group(key, category, tag, args, candidates)
             if name == 'general' and classic_ids:
                 classic_vms = [vm for vm in candidates if runner['classic_capable'](vm)]

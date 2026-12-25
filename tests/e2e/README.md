@@ -398,8 +398,10 @@ are mutually exclusive. Refresh installed dispatchers with
 `tools/run-tests e2e` runs every runnable E2E case and reports pending exclusions.
 Cases declare a subcategory. The runner uses its VM tag to choose eligible
 workers and schedules each selected case once per admitted VM family. Scenario
-environment labels name distributions (`ubuntu` and `fedora`). Every supported
-release family of those distributions uses the same scenario declarations.
+environment labels distinguish Fedora KDE (`fedora-kde`) from Fedora Workstation
+(`fedora`). Fedora KDE runs only cases with a ready KDE binding. Explicit
+selections that include an unbound case are refused. Both Fedora editions use
+the same release RPM and Fedora fixtures.
 To narrow coverage to a release family, pass a selector such as `--vm f45`.
 
 On Ubuntu and Kubuntu, `e2e` and `e2e-general` include
@@ -806,7 +808,8 @@ checkpoint and repair results. Targeted E2E runs add only the Classic cases
 in their selection. The runner identifies capable families from the baseline's
 guest dependency inventory, so new releases use the same cases.
 
-Fedora baseline preparation supplies `gnome-classic-session`. The Classic run
+Fedora Workstation baseline preparation supplies `gnome-classic-session`. Fedora
+KDE does not participate in Classic coverage. The Classic run
 requires the Classic Wayland session entry before it sets the fixture child's
 session through AccountsService on the owned attempt. It verifies
 the active Wayland session and Classic Shell units before acknowledging the

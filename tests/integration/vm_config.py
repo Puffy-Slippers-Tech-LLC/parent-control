@@ -33,6 +33,10 @@ VM_FIELDS = frozenset({
 })
 
 
+def is_fedora_kde_family(family):
+    return bool(re.fullmatch(r'fedora[1-9][0-9]*-kde-x86_64', family or ''))
+
+
 @dataclass(frozen=True)
 class HostConfig:
     name: str = 'local'
@@ -80,6 +84,10 @@ class VMConfig:
         if self.package_format not in ('deb', 'rpm'):
             raise ValueError('vm-config:package_format must explicitly be deb or rpm for ' + self.name)
         return self.package_format
+
+    @property
+    def fedora_kde(self):
+        return is_fedora_kde_family(self.family)
 
     @property
     def selectors(self):

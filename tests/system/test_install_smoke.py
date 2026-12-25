@@ -3,11 +3,12 @@
 from functools import cache
 import json
 import os
+import pwd
 
 import pytest
 
 import system_guest as guest
-from system_assertions import validation_stage, verify_package_readiness
+from system_assertions import session_limits, validation_stage, verify_package_readiness
 
 pytestmark = [pytest.mark.system, pytest.mark.guest_mutating]
 
@@ -19,20 +20,34 @@ def require_isolated_guest():
 
 
 @pytest.fixture(scope='module')
-def installed_readiness(record_testsuite_property):
+def before_install():
+    return json.loads((guest.PAYLOAD / 'before.json').read_text())
+
+
+@pytest.fixture(scope='module')
+def installed_readiness(record_testsuite_property, before_install):
     # Each pytest invocation handles one phase. Guarded test bodies share only
     # the unchanged readiness observation, not the kiosk's mutations or results.
     @cache
     def check(*, reboot_required):
         outcomes = guest.installed(reboot_required=reboot_required, package_boot=not reboot_required)
+        if 'fedora_kde' in before_install:
+            guest.verify_fedora_kde_install(before_install, reboot_required=reboot_required)
         record_testsuite_property('onpc.installed.initial-service-state',
                                   json.dumps(outcomes, sort_keys=True))
 
     return check
 
 
-def test_installed_package(installed_readiness):
+def test_installed_package(installed_readiness, before_install):
     verify_package_readiness(installed_readiness)
+    if 'fedora_kde' in before_install:
+        # The first transaction must have made Malcontent available to
+        # AccountsService already, and the station must stay unrestricted.
+        from system_kiosk_accounts import NAME, resolve
+        station = pwd.getpwnam(NAME)
+        resolve(station)
+        guest.require(session_limits(station.pw_uid)[0] == 0, 'fedora-kde:station-time-limit')
 
 
 def test_enforcement_startup_failure_recovery(record_testsuite_property):
@@ -115,16 +130,22 @@ def test_pam_environment_installation_variants(variant, record_testsuite_propert
         verify_removed_reboot(record_testsuite_property, variant)
 
 
-def test_kiosk_account_classification_survives_reboot(record_testsuite_property, installed_readiness):
-    from system_kiosk_accounts import exercise, verify_reboot
-    from system_kiosk_admission import verify as verify_admission, verify_gates
-    from system_kiosk_confinement import verify_session_composition
-
+def test_kiosk_account_classification_survives_reboot(
+        record_testsuite_property, installed_readiness, before_install):
     phase = os.environ['ONPC_SYSTEM_PHASE']
     guest.require(phase in ('installed', 'rebooted'), 'kiosk-accounts:test-phase')
     pending = phase == 'installed'
     with validation_stage('kiosk-accounts', 'installed-readiness', record=record_testsuite_property):
         verify_package_readiness(installed_readiness)
+    if 'fedora_kde' in before_install:
+        from system_kiosk_accounts import verify_fresh_plasma_account
+        with validation_stage('kiosk-accounts', 'classification', record=record_testsuite_property):
+            verify_fresh_plasma_account(pending=pending, record=record_testsuite_property)
+        return
+    from system_kiosk_accounts import exercise, verify_reboot
+    from system_kiosk_admission import verify as verify_admission, verify_gates
+    from system_kiosk_confinement import verify_session_composition
+
     rules_before = guest.execution_rule_state() if pending else None
     if pending:
         # Routing mutations precede the retained-metadata witness. Subsequent

@@ -839,6 +839,9 @@ case "$name" in
                 test -f "$AUDIT_ROOT/canary-loaded" || exit 92
                 exit "${READINESS_STATUS:-0}"
                 ;;
+            'restart accounts-daemon.service')
+                touch "$AUDIT_ROOT/session-limits-loaded"
+                ;;
             '--system start oh-no-parent-control-broker.service'|\
             '--system restart oh-no-parent-control-broker.service')
                 test ! -e "$AUDIT_ROOT/var/lib/oh-no-parent-control/migration-in-progress" || exit 90
@@ -847,8 +850,13 @@ case "$name" in
         esac
         ;;
     deb-systemd-invoke)
-        # Reproduce the installed helper's behavior for an inactive static unit.
         case "$*" in
+            'restart accounts-daemon.service')
+                # Model a policy refusal as a successful call without a restart.
+                if "$AUDIT_ROOT/usr/sbin/policy-rc.d" accounts-daemon.service restart; then
+                    systemctl "$@"
+                fi
+                ;;
             'start fapolicyd.service '*)
                 if [ "${FAPOLICYD_STARTS:-0}" = 1 ]; then
                     touch "$AUDIT_ROOT/fapolicyd-active"
@@ -859,6 +867,7 @@ case "$name" in
                 exit "${BROKER_STOP_STATUS:-0}"
                 ;;
             *oh-no-parent-control-broker.service*)
+                # The installed helper skips inactive static units.
                 printf 'inactive static unit skipped\n' >&2
                 ;;
         esac
@@ -880,11 +889,29 @@ case "$name" in
         ;;
     oh-no-parent-control-kiosk-lifecycle)
         case "$3" in
-            visibility-needed) printf 'no\n'; exit 0 ;;
+            visibility-needed) printf '%s\n' "${KIOSK_VISIBILITY_NEEDED:-no}"; exit 0 ;;
             commit) exit "${LIFECYCLE_COMMIT_STATUS:-0}" ;;
             *) exit 0 ;;
         esac ;;
-    oh-no-parent-control-provision|oh-no-parent-control-session-gate-sync) ;;
+    oh-no-parent-control-provision)
+        limits_missing=${SESSION_LIMITS_MISSING:-no}
+        if [ -f "$AUDIT_ROOT/session-limits-loaded" ]; then
+            limits_missing=no
+        fi
+        case "${3:-}" in
+            --session-limits-missing)
+                test "${SESSION_LIMITS_PROBE_STATUS:-0}" = 0 || exit "$SESSION_LIMITS_PROBE_STATUS"
+                printf '%s\n' "$limits_missing"
+                ;;
+            '')
+                if [ "$limits_missing" = yes ]; then
+                    echo 'provision: SessionLimits is unavailable' >&2
+                    exit 1
+                fi
+                ;;
+        esac
+        ;;
+    oh-no-parent-control-session-gate-sync) ;;
     *) exit 99 ;;
 esac
 ''')

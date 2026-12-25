@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from xml.etree import ElementTree
 
 
 KIOSK_USER = "oh-no-parent-control"
@@ -127,14 +128,32 @@ def provision_icon(path, *, fresh):
         print("provision: optional kiosk artwork unavailable", file=sys.stderr)
 
 
-def provision_accounts_service(user):
-    """Retain main metadata while setting the release's dedicated session."""
+def kiosk_object_path(user):
     # Drain already-queued account reloads after creation/credential changes.
     # ListCachedUsers waits for pending reloads; FindUserById alone does not.
     busctl("call", BUS, MANAGER, BUS, "ListCachedUsers")
     path = f"{MANAGER}/User{user.pw_uid}"
     if shlex.split(busctl("call", BUS, MANAGER, BUS, "FindUserById", "x", str(user.pw_uid))) != ["o", path]:
         fail("AccountsService returned an invalid object for [Kiosk user]")
+    return path
+
+
+def has_session_limits(user):
+    """Check whether the running daemon loaded Malcontent's user interface."""
+    try:
+        path = kiosk_object_path(user)
+        node = ElementTree.fromstring(busctl("--xml-interface", "introspect", BUS, path))
+    except (OSError, ValueError, subprocess.SubprocessError, ElementTree.ParseError):
+        fail("could not inspect AccountsService interfaces for [Kiosk user]")
+    if (node.tag != "node" or node.get("name", path) != path or
+            node.find(f"interface[@name='{USER_INTERFACE}']") is None):
+        fail("AccountsService returned invalid introspection for [Kiosk user]")
+    return node.find(f"interface[@name='{LIMIT_INTERFACE}']") is not None
+
+
+def provision_accounts_service(user):
+    """Retain main metadata while setting the release's dedicated session."""
+    path = kiosk_object_path(user)
     fresh = cache_kiosk(user, path)
     provision_icon(path, fresh=fresh)
 
@@ -204,16 +223,23 @@ def main(arguments=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--kiosk-user", required=True, choices=(KIOSK_USER,))
     parser.add_argument("--prefix", default="/")
-    parser.add_argument("--check-account", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-account", action="store_true")
+    mode.add_argument("--session-limits-missing", action="store_true")
     args = parser.parse_args(arguments)
     if os.geteuid() != 0:
         fail("must run as root")
     prefix = Path(args.prefix)
     if not prefix.is_absolute():
         parser.error("--prefix must be absolute")
+    if args.session_limits_missing and prefix != Path("/"):
+        parser.error("--session-limits-missing requires the live system prefix")
     user = kiosk_account(prefix)
     if args.check_account:
         print("Validated package kiosk identity [Kiosk user]", file=sys.stderr)
+        return 0
+    if args.session_limits_missing:
+        print("no" if has_session_limits(user) else "yes")
         return 0
     provision_configuration(prefix, user)
     if prefix == Path("/"):

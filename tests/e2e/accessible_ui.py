@@ -1093,9 +1093,13 @@ OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
 PLASMALOGIN_OPERATIONS = frozenset({
     'plasmalogin-greeter-ready', 'plasmalogin-manual-username', 'plasmalogin-child-username-set',
     'plasmalogin-child-recipient', 'plasmalogin-child-recipient-rechecked',
+    'plasmalogin-parent-manual-username', 'plasmalogin-parent-username-set',
+    'plasmalogin-parent-recipient', 'plasmalogin-parent-recipient-rechecked',
+    'plasmalogin-installed-accounts', 'plasmalogin-product-free-account',
+    'plasmalogin-station-open', 'plasmalogin-station-returned',
 })
 GREETER_OPERATIONS |= PLASMALOGIN_OPERATIONS
-OPERATIONS |= PLASMALOGIN_OPERATIONS
+OPERATIONS |= PLASMALOGIN_OPERATIONS | {'plasmalogin-parent-command-launch'}
 # Plasma's application launcher (Alt+F1): the administrator's ready desktop,
 # the open launcher's focused empty search and the selected Parent result.
 # Parent's platform notice then follows the installed support map.
@@ -1119,8 +1123,8 @@ CHILD_DESKTOP_OPERATIONS |= PLASMA_LOCKER_OPERATIONS
 
 def greeter_recipient_operation(surface, role):
     if surface == 'plasmalogin':
-        require(role == 'child', 'ui:challenge-provider')
-        return 'plasmalogin-child-recipient'
+        require(role in ('parent', 'child'), 'ui:challenge-provider')
+        return f'plasmalogin-{role}-recipient'
     if surface == 'sddm':
         recipient = f'sddm-{role}-recipient'
         require(recipient in SDDM_GREETER_ACCOUNTS, 'ui:challenge-provider')
@@ -8288,7 +8292,7 @@ class AccessibleUI:
         self.wait(lambda: overview_active() is False, 'launch-overview-closed')
         self.input_uncertain = False
 
-    def launch_parent_command(self, *, standard=False, plasma=False):
+    def launch_parent_command(self, *, standard=False, plasma_provider=None):
         """PARENT01: submit one fixed public executable as the desktop user.
 
         The user service manager supplies the graphical session environment.
@@ -8297,8 +8301,15 @@ class AccessibleUI:
         """
         require(not self.input_uncertain, 'ui:uncertain-input')
         require_active_launch_session()
-        if plasma:
-            session_control.plasma_metadata(session_control.sessions(desktop_metadata=True), os.getuid())
+
+        def verify_plasma():
+            snapshot = session_control.sessions(desktop_metadata=True)
+            identity = session_control.source_identity(snapshot, os.getuid())
+            expected = {**session_control.PLASMA_DESKTOP, 'Service': plasma_provider}
+            require(expected.items() <= snapshot[identity].items(), 'ui:launch-plasma-session')
+            return identity
+
+        source = verify_plasma() if plasma_provider else None
 
         def prompt_free():
             self.invalidate_observation()
@@ -8327,13 +8338,13 @@ class AccessibleUI:
             if str(error) == 'ui:timeout:parent-launch-prompt' and startup_prompt is not None:
                 raise startup_prompt from error
             raise
-        if not plasma:
+        if not plasma_provider:
             self.desktop_result(EXISTING_CHILD if standard else getattr(self, 'management_parent', PARENT), 'success')
             self.prepare_launch_desktop()
         require_active_launch_session()
         self.wait(prompt_free, 'parent-launch-final-prompt', prompt_in_predicate=True)
-        if plasma:
-            session_control.plasma_metadata(session_control.sessions(desktop_metadata=True), os.getuid())
+        if plasma_provider:
+            require(verify_plasma() == source, 'ui:launch-session-changed')
         self.input_uncertain = True
         subprocess.run([
             '/usr/bin/systemd-run', '--user', '--quiet', '--collect',
@@ -14863,13 +14874,43 @@ class AccessibleUI:
         def account_list(nodes, account):
             return account_button(nodes, account) is not None
 
-        if operation in SDDM_STATION_OPERATIONS:
+        if operation in ('plasmalogin-installed-accounts', 'plasmalogin-product-free-account'):
+            installed = operation == 'plasmalogin-installed-accounts'
+            names = ((*APPROVER_ACCOUNTS.values(), CHILD_ACCOUNTS[CHILD],
+                      CHILD_ACCOUNTS[EXISTING_CHILD], KIOSK_USERNAME) if installed else (APPROVER_ACCOUNTS[PARENT],))
+            accounts = [pwd.getpwnam(name) for name in names]
+
+            def account_rows():
+                result = surface()
+                if result is None:
+                    return None
+                nodes = result[2]
+                return all(account_list(nodes, account) for account in accounts) and (
+                    installed or unique(nodes, 'button', KIOSK) is None)
+
+            self.wait(account_rows, operation)
+            return None
+
+        if operation in SDDM_STATION_OPERATIONS or operation in (
+                'plasmalogin-station-open', 'plasmalogin-station-returned'):
             # The product's tile keeps Breeze's accessible button and press action.
             station = pwd.getpwnam(KIOSK_USERNAME)
+            admin = (pwd.getpwnam(APPROVER_ACCOUNTS[PARENT])
+                     if operation == 'plasmalogin-station-returned' else None)
 
             def station_tile():
                 result = surface()
-                return None if result is None else account_button(result[2], station)
+                if result is None:
+                    return None
+                nodes = result[2]
+                if operation == 'plasmalogin-station-open':
+                    box = chooser(nodes)
+                    if not usable(box) or box.get_name() not in (
+                            SDDM_SESSION_LABEL + 'Plasma', SDDM_SESSION_LABEL + SDDM_SESSIONS['plasma']):
+                        return None
+                if admin is not None and not account_list(nodes, admin):
+                    return None
+                return account_button(nodes, station)
 
             def no_station_session(before=None):
                 # The station's desktop, or with `before` any new desktop. After
@@ -14959,9 +15000,9 @@ class AccessibleUI:
                     time.sleep(.2)
 
             tile = self.wait(station_tile, operation)
-            if operation == 'sddm-station-open':
+            if operation == provider + '-station-open':
                 # Opens the passwordless station once; its form is read separately.
-                act(tile, 'Press', 'ui:sddm-station-open')
+                act(tile, 'Press', 'ui:' + operation)
             return None
 
         if operation == 'sddm-session-focus':
@@ -15073,7 +15114,7 @@ class AccessibleUI:
             require(re.fullmatch(r'[A-Za-z0-9.+:~-]{1,128}', version), 'ui:greeter-version')
             return {'version': version, 'locale': locale[0], 'keyboard': [['xkb', 'us']]}
 
-        manual = operation == provider + '-manual-username'
+        manual = operation.endswith('-manual-username')
         if manual:
             def manual_button():
                 result = surface()
@@ -15085,7 +15126,8 @@ class AccessibleUI:
             act(self.wait(manual_button, 'sddm-other-entry'), 'Press', 'ui:sddm-other-action')
 
         recipient = not manual and not operation.endswith('-username-set')
-        account = ('child' if provider == 'plasmalogin' else
+        account = ('parent' if operation.startswith('plasmalogin-parent-') else
+                   'child' if provider == 'plasmalogin' else
                    None if manual else SDDM_GREETER_ACCOUNTS[operation])
 
         def verified_fields():
@@ -15457,21 +15499,31 @@ class AccessibleUI:
     def parent_platform_notice(self):
         """Parent's platform notice follows the installed support map on every family.
 
-        The family comes from public facts as in the product: os-release, with
-        Ubuntu under SDDM counted as Kubuntu. The packaged map is release
-        metadata, not policy or storage. A supported family shows no notice;
-        any other names itself as experimental.
+        Read the OS release and configured login manager independently of Parent.
+        The packaged support map determines whether the family shows a notice.
         """
         release = platform.freedesktop_os_release()
-        os_id, name, version = release.get('ID', ''), release.get('NAME', 'Linux'), release.get('VERSION_ID', '')
-        if os_id == 'ubuntu' and DISPLAY_MANAGER.resolve().name == 'sddm.service':
+        os_id, name = release.get('ID', ''), release.get('NAME', 'Linux')
+        version, manager = release.get('VERSION_ID', ''), DISPLAY_MANAGER.resolve().name
+        fedora_kde = os_id == 'fedora' and manager == 'plasmalogin.service'
+        if os_id == 'ubuntu' and manager == 'sddm.service':
             os_id, name = 'kubuntu', 'Kubuntu'
+        family = f'{os_id}{version}'
+        if os_id == 'fedora':
+            if fedora_kde:
+                family += '-kde'
+                name = 'Fedora KDE'
+            elif manager != 'gdm.service':
+                family = ''
         try:
             support = json.loads(PLATFORM_SUPPORT.read_text(encoding='utf-8'))['official_support']
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise UiError('ui:platform-support-map') from error
         require(isinstance(support, dict), 'ui:platform-support-map')
-        if support.get(f'{os_id}{version}-{platform.machine()}') is True:
+        official = support.get(f'{family}-{platform.machine()}') if family else None
+        if fedora_kde:
+            require(official is False, 'ui:platform-support-map-fedora-kde')
+        if official is True:
             def absent():
                 require(self.absent_id('parent-platform-notice-title', within='parent-window',
                                        incomplete_raises=True), 'ui:parent-platform-notice')
@@ -17434,7 +17486,7 @@ class AccessibleUI:
             value = self.plasma_greeter_operation(operation, provider)
             if operation == provider + '-greeter-ready':
                 result[provider + '_provider'] = value
-            elif operation in ('plasmalogin-manual-username', 'plasmalogin-child-username-set'):
+            elif provider == 'plasmalogin' and operation.endswith(('-manual-username', '-username-set')):
                 result['entry_focus'] = value
             elif operation in SDDM_SESSION_OPERATIONS:
                 result['sddm_session'] = value
@@ -17607,9 +17659,10 @@ class AccessibleUI:
         elif operation == 'standard-system-prompt':
             self.desktop_result(EXISTING_CHILD, 'success')
         elif operation in ('parent-command-launch', 'standard-parent-command-launch',
-                           'plasma-parent-command-launch'):
+                           'plasma-parent-command-launch', 'plasmalogin-parent-command-launch'):
             self.launch_parent_command(standard=operation == 'standard-parent-command-launch',
-                                       plasma=operation == 'plasma-parent-command-launch')
+                                       plasma_provider={'plasma-parent-command-launch': 'sddm',
+                                           'plasmalogin-parent-command-launch': 'plasmalogin'}.get(operation))
         elif operation == 'child-command-launch':
             self.require_child_overlay_session(bound_child)
             self.launch_child_command(child=bound_child)
@@ -19290,7 +19343,7 @@ def main():
     branch_owner = None
     plasma_binding = None
     if plasma_provider:
-        plasma_binding = plasma_greeter_binding(plasma_provider, station_exit=sys.argv[1] == 'sddm-station-returned')
+        plasma_binding = plasma_greeter_binding(plasma_provider, station_exit=sys.argv[1].endswith('-station-returned'))
         account = pwd.getpwuid(plasma_binding[1])
     elif sys.argv[1] in STATION_BRANCH_OPERATIONS:
         account, branch_owner = greeter_account(

@@ -17,6 +17,7 @@ import sys
 import time
 
 from evidence import EvidenceContract
+from inventory import case_environments
 from private_artifacts import EvidenceError, require
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -189,10 +190,15 @@ def baseline_inputs(lease):
         raise EvidenceError('provenance:environment') from None
     require((distribution, version) == (target.distribution, target.version),
             'provenance:environment')
+    fedora_kde = guest.get('fedora_kde', False)
+    require(type(fedora_kde) is bool and (not fedora_kde or distribution == 'fedora'),
+            'provenance:environment')
+    environment = 'fedora-kde' if fedora_kde else distribution
+    release = target.name.replace('.', '-') + ('-kde' if fedora_kde else '')
     # A safe content identity of the verified guest preparation, including its
     # account contract. Never export raw baseline/account records.
-    return target, {'baseline_sha256': baseline_sha256,
-                    'environment_id': target.name.replace('.', '-') + '-' + digest(guest)}
+    return target, environment, {'baseline_sha256': baseline_sha256,
+                                 'environment_id': release + '-' + digest(guest)}
 
 
 def preflight_source(assets, *, root=ROOT, upgrade=False, package_only=False):
@@ -233,16 +239,15 @@ class VerifiedInputs:
                     'provenance:package-only-scope')
             self._source = snapshot(self.root, source=True)
             self._baseline = baseline_inputs(lease)
-            target, baseline = self._baseline
+            target, self._environment, baseline = self._baseline
             if self._plan is not None:
-                # The selected family's environment; Kubuntu installs the Ubuntu target.
-                environment = self._plan.get('environment', target.distribution)
-                require({'kubuntu': 'ubuntu'}.get(environment, environment) == target.distribution,
+                environment = self._plan.get('environment', self._environment)
+                # Historical Kubuntu baseline records identify their Ubuntu release.
+                require({'kubuntu': 'ubuntu'}.get(environment, environment) == self._environment,
                         'provenance:family-environment')
                 for case in self._plan['cases']:
-                    environments = case['environment']
-                    require(environment in ([environments] if isinstance(environments, str)
-                            else environments), 'provenance:scenario-environment')
+                    require(environment in case_environments(case), 'provenance:scenario-environment')
+                self._environment = environment
             self._assets = snapshot(self.assets) if self.assets is not None else None
             package_sha256 = None
             if self.assets is not None:
@@ -300,6 +305,10 @@ class VerifiedInputs:
     @property
     def inputs(self):
         return copy.deepcopy(self._inputs)
+
+    @property
+    def environment(self):
+        return self._environment
 
     @property
     def source_files(self):

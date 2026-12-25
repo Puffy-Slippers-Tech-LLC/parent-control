@@ -2208,8 +2208,9 @@ def bootstrap(commands, lease, directory, guestfs, *, observation_only=False,
             target = package_target(lease.capture.state['guest'])
             require((os_id, version) == (target.distribution, target.version),
                     'guest:configured-build-target-mismatch')
-        dependencies = baseline.guest_contract.guest_tools.versions(os_id,
-            snap_prepared=baseline.guest_contract.vm_config.snap_is_healthy())
+        dependencies = baseline.guest_contract.guest_tools.versions(
+            os_id, snap_prepared=baseline.guest_contract.vm_config.snap_is_healthy(),
+            fedora_kde=lease.capture.state['guest'].get('fedora_kde', False))
         if os_id == 'ubuntu':
             baseline.guest_contract.guest_tools.verify_packages(g.read_file('/var/lib/dpkg/status').decode(),
                 [name + '=' + version for name, version in dependencies.items()])
@@ -3302,6 +3303,11 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                                if PHASE_SEMANTICS.get(phase, phase) == 'installed')
         reboot_phases = tuple(phase for phase in selection.phases
                               if PHASE_SEMANTICS.get(phase, phase) == 'rebooted')
+        configured = baseline.guest_contract.vm_config.selected(required=False)
+        fedora_kde = configured is not None and configured.fedora_kde
+        clean_kde_install = fedora_kde and not has_previous and any(
+            item.area == 'package' and item.case_id in (*PACKAGE_READINESS_CASES, KIOSK_ACTIVATION_CASE)
+            for item in selection.executions)
         require(len(install_phases) <= 1 and len(reboot_phases) <= 1,
                 'selection:multiple-installation-histories')
         require(not already_installed or (not has_previous and
@@ -3357,15 +3363,17 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             with ledger.measure('install', operation='upgrade' if has_previous else 'install'):
                 # Kubuntu's removal history keeps the session menu of a normal install.
                 upgrade_options = (('--match-activation',) if previous_policy else
-                                   ('--kiosk-examples',) if kubuntu_removal else ())
+                                   ('--kiosk-examples',) if kubuntu_removal else
+                                   ('--clean-fedora-kde',) if clean_kde_install else ())
                 vm.call(guest_command(run, 'upgrade' if has_previous else 'install', *upgrade_options),
                         timeout=2400)
         if install_phases:
             phase = install_phases[0]
             # Observe fresh installation before deliberate account metadata
             # changes establish their retained reboot oracle.
-            with ledger.measure('test', operation='kiosk-activation-' + phase):
-                run_kiosk_activation(vm, lease, directory, selection, phase, ledger)
+            if not fedora_kde:
+                with ledger.measure('test', operation='kiosk-activation-' + phase):
+                    run_kiosk_activation(vm, lease, directory, selection, phase, ledger)
             log('stage:pytest-' + phase)
             with ledger.measure('test', operation='pytest-' + phase):
                 run_phase(phase)
@@ -3398,7 +3406,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     history.start(owner, at_boot=True)
 
             def after_rebooted():
-                if owner.case_id == KIOSK_ACTIVATION_CASE:
+                if owner.case_id == KIOSK_ACTIVATION_CASE and not fedora_kde:
                     with ledger.measure('test', operation='kiosk-activation-' + phase):
                         run_kiosk_activation(vm, lease, directory, selection, phase, ledger)
                 vm.call(guest_command(run, 'restore-baseline-display-gate'), timeout=180)

@@ -837,7 +837,7 @@ def test_fedora_rpm_scriptlet_owns_configuration_and_preserves_failures(
     assert commands.index(release) < commands.index('systemctl --system restart oh-no-parent-control-broker.service')
     assert not any('kiosk-confinement-integration' in command for command in commands)
     assert commands.index(readiness) < commands.index('systemctl --system restart oh-no-parent-control-broker.service')
-    assert any(command.startswith('oh-no-parent-control-provision --kiosk-user ') for command in commands)
+    assert 'oh-no-parent-control-provision --kiosk-user oh-no-parent-control' in commands
     assert any(command.startswith('restorecon -R ') for command in commands)
     assert 'systemctl --system restart oh-no-parent-control-broker.service' in commands
     assert not (root / 'etc/gdm/PreSession/Default').exists()

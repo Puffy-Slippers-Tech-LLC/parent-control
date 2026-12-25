@@ -156,17 +156,23 @@ if [ "$1" = configure ]; then
             --home "/home/$kiosk_user" --shell /usr/sbin/nologin "$kiosk_user"
         passwd --delete "$kiosk_user"
     fi
-    visibility_needed=$(/usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ visibility-needed)
-    case "$visibility_needed" in
+    restart_accounts=$(/usr/libexec/oh-no-parent-control-kiosk-lifecycle --distribution @kiosk_distribution@ visibility-needed)
+    if [ "$restart_accounts" = no ]; then
+        # AccountsService may already be running from before Malcontent was installed.
+        restart_accounts=$(/usr/libexec/oh-no-parent-control-provision --kiosk-user "$kiosk_user" --session-limits-missing)
+    fi
+    case "$restart_accounts" in
         yes)
             # The owned cache adapter runs only before the daemon loads its
             # retained metadata; do not write underneath a running daemon.
             systemctl --system daemon-reload
-            systemctl restart accounts-daemon.service
+            @service_command@ restart accounts-daemon.service
             ;;
         no) ;;
         *) exit 1 ;;
     esac
+    # Package-service policy can defer the restart. Provisioning still
+    # requires the live SessionLimits interface before releasing admission.
     /usr/libexec/oh-no-parent-control-provision --kiosk-user "$kiosk_user"
 
     # These live integrations are generated, not conffiles. Deleting a

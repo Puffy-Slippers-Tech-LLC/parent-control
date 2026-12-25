@@ -1277,6 +1277,7 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
     add_options(parser)
     parser.add_argument('--resume', action='store_true',
                         help='resume the saved execution plan (the default behavior)')
+    parser.add_argument('--start-fresh', action='store_true', help=argparse.SUPPRESS)
     owner_args = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(owner_args)
     if (args.reload or args.cancel_stop or args.add_session is not None) and (args.check or args.reconcile):
@@ -1402,7 +1403,7 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
             save_binding(selected, binding)
         from launcher_view import publish_plan_view
         run, started = launcher.select(root, 'plans', command, stop=args.stop, stop_marker='stop',
-                                       resume_compute=True,
+                                       resume_compute=not (args.start_fresh and args.vm is not None),
                                        cancel_stop=args.cancel_stop,
                                        on_attach=attach, on_start=start,
                                        namespace=plan_namespace(path), resumable_start=True,

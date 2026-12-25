@@ -88,12 +88,13 @@ sub sign_in {
 # station's tile once, then reads the station's request form.
 sub enter_station {
     onpc_progress::operation('Opening the request station from SDDM');
-    my ($journey) = @_;
-    die 'sddm:station-binding' unless @_ == 1 && ref($journey) eq 'onpc_journey' && !$journey->{review};
+    my ($journey, $entry) = @_;
+    die 'sddm:station-binding' unless (@_ == 1 || (@_ == 2 && ($entry // '') eq 'initial-request-window'))
+        && ref($journey) eq 'onpc_journey' && !$journey->{review};
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
     _key($journey, 'station-greeter', 'shift');
     _consume_input_receipt($journey, 'station-open');
-    return _station_branch($journey, 'station-branch');
+    return _station_branch($journey, 'station-branch', $entry);
 }
 
 sub _refuse_station_x11 {
@@ -113,10 +114,10 @@ sub _key {
 }
 
 sub _station_branch {
-    my ($journey, $stage) = @_;
+    my ($journey, $stage, $entry) = @_;
     my $branch = $journey->seen($stage);
     die 'sddm:station-destination' unless ref($branch) eq 'HASH'
-        && ($branch->{station_destination} // '') eq 'default-request-form';
+        && ($branch->{station_destination} // '') eq ($entry // 'default-request-form');
     return $journey->consume_observation($stage, $branch);
 }
 
@@ -475,7 +476,8 @@ sub fixture_station {
     $journey->declare_invocations($invocations) if @$invocations;
     onpc_gdm::reattach_functional();
     if ($step eq 'entry') {
-        enter_station($journey);
+        enter_station($journey, 'initial-request-window');
+        $journey->seen('station-form');
     } elsif ($step eq 'refused') {
         _refuse_station_x11($journey);
         _key($journey, 'x11-restore-greeter', 'shift');

@@ -303,11 +303,14 @@ a mismatched command or an ambiguous selection.
 **Retry after an X11 refusal.** SDDM [adds the X display for X11](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L458-L477)
 and [merges the next attempt's environment](https://github.com/sddm/sddm/blob/4fe234b/src/auth/Auth.cpp#L308-L310).
 On the same greeter, a subsequent Plasma Wayland launch can inherit that
-`DISPLAY`, even for another account. KWin then tries to use the greeter's
-X server and exits. After admission, the [session gate](../../tools/session_gate.c)
-unsets `DISPLAY` when `DESKTOP_SESSION=plasma`, `XDG_SESSION_TYPE=wayland`
-and `XDG_SEAT_PATH` is present, as SDDM sets it. These variables affect
-desktop startup only and supply no admission evidence.
+`DISPLAY`, even for another account. KWin can try to use the greeter's
+X server and exit. At the station the accessibility bus can inherit that
+display before the station starts Xwayland, preventing registration.
+After admission, the [session gate](../../tools/session_gate.c) unsets
+`DISPLAY` for Wayland sessions with SDDM's `XDG_SEAT_PATH` before starting
+either Plasma (`DESKTOP_SESSION=plasma`) or the fixed station session.
+The gate identifies the station by UID because PAM has already replaced
+the selected desktop name. Environment variables supply no admission evidence.
 
 **PAM integration.** Both distributions use one [common session hook](../../data/pam-configs/oh-no-parent-control-kiosk-only)
 with `requisite` control. It checks the station's identity independently

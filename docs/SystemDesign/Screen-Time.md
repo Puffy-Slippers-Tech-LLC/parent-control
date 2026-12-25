@@ -1048,8 +1048,8 @@ GDM merges the account's `environment.d` into the session
 environment, so the [gate](../../tools/session_gate.c) runs the session-limit
 helper through `execve` with a fixed environment, never the inherited one. An
 account without limits continues to the original command. The gate preserves
-the desktop environment variables except for [clearing the X display for a
-Plasma Wayland retry](Plasma.md#shared-greeter-checks). The helper reads
+the desktop environment variables except for [clearing the greeter's X display
+when starting Plasma or the station on Wayland](Plasma.md#shared-greeter-checks). The helper reads
 the manager from logind's `Service` of the gate's
 own session. For a limited account under GDM or an unpaired manager, or any
 account whose check fails, the gate exits with status 2 and the login manager

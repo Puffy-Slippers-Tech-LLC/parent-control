@@ -201,7 +201,8 @@ class RemainingTimeIndicator extends PanelMenu.Button {
         this._softAppLockAgain = false;
         this._softAppLockTimerId = 0;
         this._softAppLockRetries = 0;
-        this._softAppLockReported = false;
+        // Failed answers in a row, not counting Busy.
+        this._softAppLockFailures = 0;
         // Whether the desktop was locked since the last unlocked refresh.
         this._sessionLockSeen = false;
         this._softAppLockCancellable = this._preview ? null : new Gio.Cancellable();
@@ -666,27 +667,33 @@ class RemainingTimeIndicator extends PanelMenu.Button {
             const now = GLib.get_monotonic_time();
             this._softAppLockUsec = softAppDeadline(this._softAppLockUsec, seconds, now);
             this._softAppLockRetries = 0;
-            this._softAppLockReported = false;
+            this._softAppLockFailures = 0;
         }, error => {
             if (this._destroyed || !this._brokerAnswered(owner))
                 return;
-            // Keep the last answer. Busy means another transaction is writing,
-            // as when a new approval lands, so ask again with growing delays.
+            // Keep the last answer and ask again with growing delays. Busy means
+            // another transaction is writing, as when a new approval lands. Any
+            // other failure, as a reply that timed out over a suspend, takes the
+            // countdown read's retries and is reported once when they run out.
             // After the last retry or another answer, the next change asks afresh.
             const remote = error instanceof GLib.Error
                 ? Gio.DBusError.get_remote_error(error) : null;
             const busy = remote === `${BROKER_NAME}.Error.Busy`;
-            const delay = busy ? busyRetryDelay(remote, this._softAppLockRetries) : undefined;
-            this._softAppLockRetries = delay === undefined ? 0 : this._softAppLockRetries + 1;
+            const delay = busy ? busyRetryDelay(remote, this._softAppLockRetries)
+                : REFRESH_RETRY_DELAYS_MS[this._softAppLockFailures];
+            if (busy) {
+                this._softAppLockRetries = delay === undefined ? 0 : this._softAppLockRetries + 1;
+            } else {
+                if (this._softAppLockFailures === REFRESH_RETRY_DELAYS_MS.length)
+                    this._onError?.(error, 'soft-app-lock');
+                this._softAppLockFailures++;
+            }
             if (delay !== undefined) {
                 this._softAppLockTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
                     this._softAppLockTimerId = 0;
                     this._askSoftAppLock();
                     return GLib.SOURCE_REMOVE;
                 });
-            } else if (!busy && !this._softAppLockReported) {
-                this._softAppLockReported = true;
-                this._onError?.(error, 'soft-app-lock');
             }
         }).finally(() => {
             this._softAppLockPending = false;

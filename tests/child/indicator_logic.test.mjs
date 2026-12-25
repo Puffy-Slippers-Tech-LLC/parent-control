@@ -846,7 +846,7 @@ test('the tooltip says when the countdown is game time', () => {
     assert.equal(indicator._tooltip.text, 'PANEL_TOOLTIP:00:45:00');
 });
 
-test('asking for game time keeps a pending lock decision, retries Busy and reports other failures once', async () => {
+test('asking for game time keeps a pending lock decision, retries failures and reports a lasting one once', async () => {
     const broker = 'com.puffyslippers.OhNoParentControl1.Error';
     class GLibError extends Error {
         constructor(remote) { super('private failure'); this.remote = remote; }
@@ -871,7 +871,7 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     const decision = {until: 315_000_000, next: 0};
     Object.assign(indicator, {_preview: false, _deadlineUsec: 300_000_000, _statusLoaded: true,
         _refreshSerial: 4, _deadlineSerial: 4, _lockDecision: decision, _softAppLockRetries: 0,
-        _brokerOwner: ':1.42',
+        _softAppLockFailures: 0, _brokerOwner: ':1.42',
         _recordCountdownState() {}, _prepareSession() {}, _clearTimeout() {},
         _stopRequestIconSpin() {}, _setShown() {}, _schedule() {}, _updateLabel() {},
         _lockSession() { locks++; }, _onError: (_error, operation) => reports.push(operation)});
@@ -900,21 +900,39 @@ test('asking for game time keeps a pending lock decision, retries Busy and repor
     assertDecisionKept();
     assert.ok(locks > 0, 'locking carries on while the answer is late');
 
-    runTimer();
-    answers.shift().reject(new GLibError(`${broker}.BackendFailure`));
-    await settle();
+    // Other failures, as a reply that timed out over a suspend, take the
+    // countdown read's retries from their own count, so the Busy retries
+    // before them change nothing. Only the fourth in a row is reported.
+    const failStreak = async () => {
+        for (const failure of [new GLibError(`${broker}.BackendFailure`), new Error('unavailable'),
+            new GLibError(null), new Error('unavailable')]) {
+            if (timers.size)
+                runTimer();
+            else
+                indicator._askSoftAppLock();
+            answers.shift().reject(failure);
+            await settle();
+        }
+    };
+    delays.length = 0;
+    await failStreak();
+    assert.deepEqual(delays, [1000, 3000, 10000]);
+    assert.deepEqual(reports, ['soft-app-lock'], 'reported when the retries run out');
+    assert.equal(timers.size, 0);
     indicator._askSoftAppLock();
     answers.shift().reject(new Error('unavailable'));
     await settle();
     assert.deepEqual(reports, ['soft-app-lock'], 'one report per failure streak');
-    assert.equal(timers.size, 0);
+    assert.equal(timers.size, 0, 'the next change asks afresh');
     indicator._askSoftAppLock();
     answers.shift().resolve(60);
     await settle();
+    await failStreak();
+    assert.deepEqual(reports, ['soft-app-lock', 'soft-app-lock'], 'an answer starts a new streak');
     indicator._askSoftAppLock();
-    answers.shift().reject(new Error('unavailable'));
+    answers.shift().resolve(60);
     await settle();
-    assert.deepEqual(reports, ['soft-app-lock', 'soft-app-lock']);
+    assert.equal(timers.size, 0);
 
     // Questions during an open one ask once more after it answers.
     indicator._askSoftAppLock();

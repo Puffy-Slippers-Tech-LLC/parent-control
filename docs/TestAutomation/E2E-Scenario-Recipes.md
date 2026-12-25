@@ -1008,6 +1008,8 @@ the personal accounts and station tile on the fresh greeter after LIFE02.
 Sign in with the default Plasma desktop, require the Fedora KDE experimental
 notice, and read the same fresh settings. Switch User, click the station tile
 once with Plasma selected, read the request form and Cancel to a usable greeter.
+The greeter hides its session chooser when Plasma is the only visible
+installed session; that session list then shows the selection.
 
 ### E2E-003
 

@@ -222,8 +222,10 @@ class Transport:
             # keepalives while the guest intentionally sleeps.
             argv = ssh(self.config, transition=True, keepalive=not across_suspend)
             self.guard(self.config)
+            # Idle waits, such as host disk admission, have no fixed bound;
+            # the owner below closes the master explicitly.
             self.commands.run([*argv[:-1], '-M', '-N', '-f', '-S', str(path),
-                               '-o', 'ControlPersist=60', argv[-1]],
+                               '-o', 'ControlPersist=yes', argv[-1]],
                               timeout=20)
             control = path.lstat()
             require(stat.S_ISSOCK(control.st_mode) and control.st_uid == os.geteuid(),

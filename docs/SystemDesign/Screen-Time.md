@@ -100,11 +100,13 @@ stays on total time; the broker's own pass locks at the soft-app end. One
 question is in flight at a time, and requests during it ask once more after
 the reply. A failed answer keeps the last one, which still counts down. The
 broker's `Error.Busy` refusal, expected while another transaction writes,
-retries after 100, 250, 500, 1000 and 2000 ms without a report. Requests while
-a retry waits leave its delay in place; after the last retry, the next request
-asks afresh. Other failures open the error reporter once until an answer
-succeeds, unless the [broker was away](#broker-restarts). The preview counts
-total time only.
+retries after 100, 250, 500, 1000 and 2000 ms without a report. Any other
+failure, such as a reply that timed out while the computer slept, retries after
+1, 3 and 10 seconds like the deadline read. Requests while a retry waits leave
+its delay in place; after the last retry, the next request asks afresh. The
+fourth such failure with no answer in between opens the error reporter, once
+until an answer succeeds, unless the [broker was away](#broker-restarts). The
+preview counts total time only.
 
 ### Native Wellbeing banner suppression
 

@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **010 — [Check installation on a clean Fedora KDE desktop](Fedora-KDE-Tasks/010.md)**.
+Next task: **011 — [Check that a locked desktop stays protected](Fedora-KDE-Tasks/011.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).

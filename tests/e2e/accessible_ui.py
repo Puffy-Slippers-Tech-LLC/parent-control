@@ -14876,7 +14876,8 @@ class AccessibleUI:
 
         if operation in ('plasmalogin-installed-accounts', 'plasmalogin-product-free-account'):
             installed = operation == 'plasmalogin-installed-accounts'
-            names = ((*APPROVER_ACCOUNTS.values(), CHILD_ACCOUNTS[CHILD],
+            # The on-demand spare approver is absent from the clean baseline.
+            names = ((APPROVER_ACCOUNTS[PARENT], APPROVER_ACCOUNTS[OTHER_PARENT], CHILD_ACCOUNTS[CHILD],
                       CHILD_ACCOUNTS[EXISTING_CHILD], KIOSK_USERNAME) if installed else (APPROVER_ACCOUNTS[PARENT],))
             accounts = [pwd.getpwnam(name) for name in names]
 
@@ -14897,6 +14898,12 @@ class AccessibleUI:
             station = pwd.getpwnam(KIOSK_USERNAME)
             admin = (pwd.getpwnam(APPROVER_ACCOUNTS[PARENT])
                      if operation == 'plasmalogin-station-returned' else None)
+            # The footer hides its chooser when the computer offers one session;
+            # then that public session list itself must be Plasma alone.
+            offered = [path.name for directory in ('wayland-sessions', 'xsessions')
+                       for path in sorted((Path('/usr/share') / directory).glob('*.desktop'))
+                       if not re.search(r'^(NoDisplay|Hidden)=true$', path.read_text(), re.M)]
+            plasma_only = offered == ['plasma.desktop']
 
             def station_tile():
                 result = surface()
@@ -14905,8 +14912,8 @@ class AccessibleUI:
                 nodes = result[2]
                 if operation == 'plasmalogin-station-open':
                     box = chooser(nodes)
-                    if not usable(box) or box.get_name() not in (
-                            SDDM_SESSION_LABEL + 'Plasma', SDDM_SESSION_LABEL + SDDM_SESSIONS['plasma']):
+                    if (box is not None or not plasma_only) and (not usable(box) or box.get_name() not in (
+                            SDDM_SESSION_LABEL + 'Plasma', SDDM_SESSION_LABEL + SDDM_SESSIONS['plasma'])):
                         return None
                 if admin is not None and not account_list(nodes, admin):
                     return None

@@ -296,6 +296,38 @@ def state_path():
     return directory / 'kiosk-accounts-reboot.json'
 
 
+def verify_fresh_plasma_account(*, pending, record):
+    """Observe the installed classification and re-read it after the real boot."""
+    account = pwd.getpwnam(NAME)
+    shell = Path('/usr/libexec/oh-no-parent-control-nologin')
+    guest.require(account.pw_uid > 0 and account.pw_shell == str(shell)
+                  and shell.is_symlink() and shell.lstat().st_uid == 0
+                  and shell.resolve() == Path('/usr/sbin/nologin').resolve(),
+                  'kiosk-accounts:plasma-station-shell')
+    # ListCachedUsers drains pending account reloads before reading the properties.
+    cached = shlex.split(guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
+                                   '/org/freedesktop/Accounts', 'org.freedesktop.Accounts',
+                                   'ListCachedUsers']))
+    guest.require(cached[:1] == ['ao'] and f'/org/freedesktop/Accounts/User{account.pw_uid}' in cached[2:],
+                  'kiosk-accounts:plasma-station-not-listed')
+    visibility(account)
+    routing(account)
+    guest.require(re.findall(rb'(?mi)^SystemAccount=(\w+)$', owned_bytes(CACHE)) == [b'false'],
+                  'kiosk-accounts:plasma-station-saved-visible')
+    current = {'boot': BOOT.read_text().strip(), 'uid': account.pw_uid, 'gid': account.pw_gid}
+    path = state_path()
+    if pending:
+        with path.open('x') as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump(current, stream)
+    else:
+        previous = json.loads(owned_bytes(path, private=True))
+        guest.require(previous['boot'] != current['boot']
+                      and (previous['uid'], previous['gid']) == (current['uid'], current['gid']),
+                      'kiosk-accounts:plasma-reboot-identity')
+    record('onpc.kiosk.accounts.plasma-saved-visible', True)
+
+
 def save_witness(account, ordinary):
     path = state_path()
     guest.require(not path.exists() and not path.is_symlink(),

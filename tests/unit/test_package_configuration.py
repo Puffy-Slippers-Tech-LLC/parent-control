@@ -1541,6 +1541,9 @@ def test_owned_passwordless_configuration_stays_expired_until_both_guards_pass(p
         test "$(cat "$AUDIT_ROOT/account-expiry")" = 1 || exit 91
         test "${CONFIGURE_FAILURE:-}" != provision || exit 71
         ;;
+    oh-no-parent-control-provision:*' --session-limits-missing')
+        test "$(cat "$AUDIT_ROOT/account-expiry")" = 1 || exit 91
+        ;;
     oh-no-parent-control-provision:*)
         # Full provisioning sets up the kiosk's AccountsService session routing.
         test "$(cat "$AUDIT_ROOT/account-expiry")" = 1 || exit 91
@@ -1572,6 +1575,75 @@ esac
     commands = audit.read_text()
     assert 'oh-no-parent-control-provision --kiosk-user oh-no-parent-control' in commands[retry_start:].splitlines()
     assert not any(line.startswith('runuser ') for line in commands.splitlines())
+
+
+@pytest.mark.parametrize('package_machine', ['fedora'], indirect=True)
+@pytest.mark.parametrize('accounts_state', ['healthy', 'missing-interface', 'probe-failure', 'hidden-account'])
+def test_configuration_restarts_accounts_service_only_when_needed(package_machine, accounts_state):
+    root, state, run = package_machine
+    result = run(
+        KIOSK_VISIBILITY_NEEDED='yes' if accounts_state == 'hidden-account' else 'no',
+        SESSION_LIMITS_MISSING='yes' if accounts_state == 'missing-interface' else 'no',
+        SESSION_LIMITS_PROBE_STATUS='71' if accounts_state == 'probe-failure' else '0',
+    )
+    provision = 'oh-no-parent-control-provision --kiosk-user oh-no-parent-control'
+    visibility = 'oh-no-parent-control-kiosk-lifecycle --distribution fedora visibility-needed'
+    probe = provision + ' --session-limits-missing'
+    restart = 'systemctl restart accounts-daemon.service'
+    commands = (root / 'commands').read_text().splitlines()
+    expected = [visibility]
+    if accounts_state != 'hidden-account':
+        expected.append(probe)
+    if accounts_state in ('missing-interface', 'hidden-account'):
+        expected.append(restart)
+    if accounts_state == 'probe-failure':
+        assert result.returncode == 71, result.stderr
+        assert (state / 'migration-in-progress').exists()
+    else:
+        assert result.returncode == 0, result.stderr
+        expected.append(provision)
+    relevant = {visibility, probe, restart, provision}
+    assert [command for command in commands if command in relevant] == expected
+    if restart in expected:
+        assert commands[commands.index(restart) - 1] == 'systemctl --system daemon-reload'
+
+
+def test_ubuntu_accounts_service_denial_preserves_station_quarantine_for_retry(package_machine):
+    root, state, run = package_machine
+    use_real_account_lifecycle(root)
+    (state / 'package-created-kiosk-uid').chmod(0o600)
+    (root / 'account-ready').touch()
+    expiry = root / 'account-expiry'
+    expiry.write_text('unset\n')
+    (root / 'home/oh-no-parent-control').mkdir(parents=True)
+
+    request = 'deb-systemd-invoke restart accounts-daemon.service'
+    policy = 'policy-rc.d accounts-daemon.service restart'
+    restart = 'systemctl restart accounts-daemon.service'
+    provision = 'oh-no-parent-control-provision --kiosk-user oh-no-parent-control'
+    commit = 'oh-no-parent-control-kiosk-lifecycle --distribution ubuntu commit'
+    release = 'oh-no-parent-control-kiosk-lifecycle --distribution ubuntu release'
+    relevant = {request, policy, restart, provision, commit, release}
+
+    denied = run(SESSION_LIMITS_MISSING='yes', POLICY_STATUS='101')
+    assert denied.returncode == 1, denied.stderr
+    assert 'SessionLimits is unavailable' in denied.stderr
+    commands = (root / 'commands').read_text().splitlines()
+    assert [line for line in commands if line in relevant] == [request, policy, provision]
+    assert (state / 'migration-in-progress').exists()
+    quarantine = state / 'kiosk-configuration-account.json'
+    assert json.loads(quarantine.read_text())['phase'] == 'quarantined'
+    assert expiry.read_text() == '1\n'
+
+    retry = run(SESSION_LIMITS_MISSING='yes')
+    assert retry.returncode == 0, retry.stderr
+    retried_commands = (root / 'commands').read_text().splitlines()[len(commands):]
+    assert [line for line in retried_commands if line in relevant] == [
+        request, policy, restart, provision, commit, release,
+    ]
+    assert expiry.read_text() == 'unset\n'
+    assert not quarantine.exists()
+    assert not (state / 'migration-in-progress').exists()
 
 
 @pytest.mark.parametrize('package_machine', ['ubuntu', 'fedora'], indirect=True)

@@ -12,9 +12,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / 'tests/e2e/scenarios.json'
 CATEGORIES = {'customer-journey', 'runner-smoke', 'fault-recovery', 'environment-boundary'}
-# Each VM family runs only the scenarios declaring its environment. Kubuntu's
-# SDDM and Plasma are separate from Ubuntu GNOME although both use the DEB.
-ENVIRONMENTS = frozenset(('ubuntu', 'kubuntu', 'fedora'))
+# Environments distinguish the desktop and greeter bindings of shared packages.
+ENVIRONMENTS = frozenset(('ubuntu', 'kubuntu', 'fedora', 'fedora-kde'))
 PHASES = ('setup', 'start', 'steps', 'end', 'cleanup')
 EVIDENCE = {'action-trace', 'screen', 'backend', 'other-user', 'continuity',
             'input-provenance', 'outcomes', 'cleanup', 'intervention', 'delivery'}
@@ -36,11 +35,11 @@ def require(condition, category):
         raise InventoryError(category)
 
 
-def family_environment(family):
-    """A VM family's scenario environment: its leading distribution name."""
+def family_environment(family, *, fedora_kde=False):
+    """Translate a registered VM family to its scenario environment."""
     match = re.match(r'[a-z]+', family or '')
     require(match is not None and match[0] in ENVIRONMENTS, 'selection:family-environment')
-    return match[0]
+    return 'fedora-kde' if fedora_kde else match[0]
 
 
 def case_environments(case):
@@ -325,7 +324,8 @@ def parse_ids(value):
 
 
 def resolve_selection(document, scenario=None, *, coverage_id=None, ready_only=False,
-                      require_runnable=False, subcategory=None, root=ROOT, system_cases=()):
+                      require_runnable=False, subcategory=None, root=ROOT, system_cases=(),
+                      environment=None):
     """A family expands all variants; an explicit case remains a partial result."""
     validate_inventory(document, root=root)
     if isinstance(coverage_id, str):
@@ -383,6 +383,13 @@ def resolve_selection(document, scenario=None, *, coverage_id=None, ready_only=F
         # suite so a blocked inventory can never be mistaken for a pass.
         require(bool(selected) or not require_runnable, 'selection:no-ready-cases')
     require(not require_runnable or not pending, 'selection:pending')
+    if environment is not None:
+        admitted = [case for case in selected if 'environment' not in case
+                    or environment in case_environments(case)]
+        require(bool(admitted), 'e2e:no-cases-for-family')
+        require(environment != 'fedora-kde' or scenario is None or admitted == selected,
+                'e2e:unsupported-selection-for-family')
+        selected = admitted
     return {'schema_version': 1, 'scope': 'full' if scenario is None and not ready_only and subcategory is None else 'partial',
             'selector': scenario, 'vm_required_for_execution': True,
             'ready_only': ready_only, 'excluded_pending_cases': excluded,

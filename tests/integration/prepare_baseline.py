@@ -574,8 +574,14 @@ def inspect_guest(guestfs, disk, script_digest):
         marker = parse_json(raw)
         require(isinstance(marker, dict) and type(marker.get("schema_version")) is int, "guest:marker-schema")
         guest_contract.validate_marker(marker, os_id=os_id)
-        dependencies = guest_contract.guest_tools.versions(os_id, snap_prepared=(
-            guest_contract.vm_config.snap_is_healthy() and marker.get('snap_prepared', True)))
+        fedora_kde = marker.get('fedora_kde', False)
+        configured_kde = bool(guest_contract.VM and guest_contract.VM.fedora_kde)
+        current_sources = script_digest == guest_contract.preparation_digest()
+        require((not fedora_kde or configured_kde) and (not current_sources or fedora_kde == configured_kde),
+                'guest:fedora-kde-preparation')
+        dependencies = dict(marker['test_dependencies'])
+        if not guest_contract.vm_config.snap_is_healthy():
+            dependencies.pop('snapd', None)
         if os_id == 'ubuntu':
             guest_contract.guest_tools.verify_packages(g.read_file('/var/lib/dpkg/status').decode(),
                 packages=[name + '=' + version for name, version in dependencies.items()])
@@ -586,13 +592,17 @@ def inspect_guest(guestfs, disk, script_digest):
                 ((row['app2_name'], row['app2_version']) for row in applications), expected=dependencies)
             require(not any(row['app2_name'].startswith('oh-no-parent-control')
                             for row in applications), 'guest:residue:package')
+        if fedora_kde:
+            release = guest_contract.parse_os_release(g.read_file('/etc/os-release').decode('utf-8'))
+            require(os_id == 'fedora' and release.get('VARIANT_ID') == 'kde',
+                    'guest:fedora-kde-edition')
         from chinese_language_assets import verify as verify_chinese
         verify_chinese(g, os_id)
         require(not any(g.exists(path) or g.is_symlink(path)
                         for path in guest_contract.guest_tools.dormant_paths(os_id)),
                 'guest:directory-fixture-not-clean')
         require(marker["preparation_script_sha256"] == script_digest, "guest:script-digest")
-        if script_digest == guest_contract.preparation_digest():
+        if current_sources:
             from baseline_guest import RETIRED_KDE_LOGIN_SOURCE, reject_retired_kde_login
             reject_retired_kde_login(g)
             require(not (g.exists(RETIRED_KDE_LOGIN_SOURCE) or g.is_symlink(RETIRED_KDE_LOGIN_SOURCE)),
@@ -627,9 +637,8 @@ def inspect_guest(guestfs, disk, script_digest):
         from baseline_console import verify as verify_console
         clean = guest_contract.fixture_boundary(marker) == 'clean'
         if clean:
-            verify_clean(g, allow_prior_environment=(
-                script_digest != guest_contract.preparation_digest()))
-            if script_digest == guest_contract.preparation_digest():
+            verify_clean(g, allow_prior_environment=not current_sources)
+            if current_sources:
                 from baseline_fixtures import verify_snaps, verify_flatpaks
                 if (guest_contract.vm_config.snap_is_healthy()
                         and marker.get('snap_prepared', True)):
@@ -659,6 +668,7 @@ def inspect_guest(guestfs, disk, script_digest):
                 'ssh_host_key': read_ssh_host_public_key(g),
                 **({'snap_prepared': marker['snap_prepared']} if 'snap_prepared' in marker else {}),
                 **({'fixture_boundary': 'clean'} if clean else {}),
+                **({'fedora_kde': True} if fedora_kde else {}),
                 **({'ubuntu_version': version} if os_id == 'ubuntu' else {'os_id': os_id, 'version': version}),
                 "accounts": marker["accounts"]}
     finally:

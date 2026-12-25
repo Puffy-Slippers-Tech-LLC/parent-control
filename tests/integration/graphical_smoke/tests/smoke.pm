@@ -478,10 +478,11 @@ sub run {
         onpc_lifecycle::run_removal(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
-    if ($ready->{clean_install}) {
+    if ($ready->{clean_install} || $ready->{clean_install_plasma}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_clean_install::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_clean_install::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{clean_install_plasma} ? 1 : 0);
         return;
     }
     if ($ready->{customer_reboot}) {

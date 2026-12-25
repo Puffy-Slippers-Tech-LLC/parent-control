@@ -991,8 +991,9 @@ product API, reads private state or invokes a fault control.
 
 ### E2E-002
 
-Implementation status: Case 2 composes `package_journey.record_package_journey` /
-`onpc_clean_install::run`; see the [qualified composition](E2E-Building-Blocks.md#clean-installation-journey).
+Implementation status: Case 2 composes `package_journey.record_package_journey` with
+`onpc_clean_install::run`. See the
+[composition and qualification scope](E2E-Building-Blocks.md#clean-installation-journey).
 
 **Install the app and begin managing a child.** Cases 2.
 
@@ -1001,6 +1002,12 @@ Bindings: installation = clean.
 1. V(parent,fresh) → LIFE04(install) → FILE06(notice).
 2. LIFE02 → GDM01 → UI13(personal accounts, station).
 3. P0 → platform notice (`AccessibleUI.parent_platform_notice`: experimental unless the installed support map marks this family supported, otherwise absent) → PARENT03(defaults) → PARENT04(App Limits) → UI13(unblocked rows) → DESK03 → REQUEST01 → REQUEST03 → REQUEST12(cancel).
+
+On Fedora KDE, use Plasma Login Manager for both administrator sign-ins. Read
+the personal accounts and station tile on the fresh greeter after LIFE02.
+Sign in with the default Plasma desktop, require the Fedora KDE experimental
+notice, and read the same fresh settings. Switch User, click the station tile
+once with Plasma selected, read the request form and Cancel to a usable greeter.
 
 ### E2E-003
 

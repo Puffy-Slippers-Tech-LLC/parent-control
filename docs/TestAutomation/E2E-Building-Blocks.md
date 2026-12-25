@@ -6114,6 +6114,13 @@ its ordinary entry. No in-journey restore occurs. The complete clean-install
 binding is qualified on pinned Ubuntu 26.04 English-GDM; other lifecycle/provider
 bindings retain separate acceptance.
 
+The Fedora KDE binding uses `onpc_clean_install::run` with the guarded
+[Plasma Login Manager password route](#greeter-entry-unlock-and-return-compositions).
+It observes the personal accounts and station on the fresh greeter after reboot,
+reads Parent's notice and default settings from the default Plasma desktop,
+and uses the station tile and Cancel. Installed qualification on Fedora KDE 44
+and 45 is pending.
+
 ### Reachability and result checks
 
 Resolve product controls through public IDs, current owner, explicit surface and
@@ -6332,6 +6339,8 @@ for Jordan in the current boot and a closed login session. SIGN01's
 `desktop-standard-saved-default` checks that the broker reset the choice
 to GNOME. Jordan then signs in without the test changing the saved session.
 Case 7 passed on Ubuntu 26.04 and Fedora Workstation 45 with this sequence.
+This is a GDM case. Plasma Login Manager offers the station as an account
+while keeping it out of the desktop menu.
 
 ### Saved-routing variation and recovery
 

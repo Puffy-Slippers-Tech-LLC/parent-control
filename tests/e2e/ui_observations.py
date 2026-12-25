@@ -965,8 +965,9 @@ OPERATION_LABELS.update({operation: 'Entering Sam’s own administrator desktop'
                         for operation in accessible_ui.SECOND_PARENT_GREETER_OPERATIONS |
                         {'second-parent-desktop'}})
 OPERATION_LABELS['time-explanation-enabled-thirty-read'] = 'Saving thirty daily minutes for the selected child'
-OPERATION_LABELS['plasma-parent-command-launch'] = 'Opening the Parent App on Plasma'
 OPERATION_LABELS.update({
+    'plasma-parent-command-launch': 'Opening the Parent App on Plasma',
+    'plasmalogin-parent-command-launch': 'Opening the Parent App on Plasma',
     'plasma-launcher-ready': 'Checking the administrator’s Plasma desktop before opening the launcher',
     'plasma-launcher-search': 'Checking the Plasma launcher’s empty search field',
     'plasma-launcher-result': 'Checking that the Plasma launcher selected the Parent App',
@@ -2193,7 +2194,8 @@ class UiObservations:
                 and (display['before'] != display['after']) == changes == (display['announcements'] > 0),
                 'ui:station-display-response')
             expected['station_display'] = display
-        if operation in ('plasmalogin-manual-username', 'plasmalogin-child-username-set'):
+        if operation in accessible_ui.PLASMALOGIN_OPERATIONS and operation.endswith(
+                ('-manual-username', '-username-set')):
             require(result.get('entry_focus') in ('username', 'password'), 'ui:greeter-focus-response')
             expected['entry_focus'] = result['entry_focus']
         if ('-recipient' in operation and

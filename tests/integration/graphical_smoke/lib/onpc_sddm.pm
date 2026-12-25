@@ -33,21 +33,22 @@ sub _consume_input_receipt {
 # desktop first and ends at its desktop, the account list after a wrong
 # password, a refused desktop or the right password refused at zero time
 # (`time-denied`), or that list after cancelling the entry.
-# Consumes and returns the final stage's observation.
+# Consumes the final observation directly or gives it to the caller's next action.
 sub sign_in {
     onpc_progress::operation('Signing in through the declared Plasma greeter');
-    my ($journey, $role, $name, $session, $result) = @_;
+    my ($journey, $role, $name, $session, $result, $on_desktop) = @_;
     my $provider = $journey->{provider} // 'sddm';
     $name //= $role;
     $result //= 'desktop';
-    die 'sddm:sign-in-binding' unless (@_ == 2 || @_ == 5) && ref($journey) eq 'onpc_journey'
+    die 'sddm:sign-in-binding' unless (@_ == 2 || @_ == 5
+        || (@_ == 6 && $result eq 'desktop' && ref($on_desktop) eq 'CODE')) && ref($journey) eq 'onpc_journey'
         && !$journey->{review} && defined($role) && !ref($role) && exists($usernames{$role})
         && $name =~ /\A[a-z][a-z0-9-]*\z/ && (!defined($session) || $session =~ /\A[a-z]+\z/)
         && $result =~ /\A(?:desktop|cancel|wrong|refused|time-denied)\z/
         && ($result ne 'refused' || defined($session));
     my $id = "$name-login";
     die 'plasma:sign-in-binding' unless $provider eq 'sddm' || ($provider eq 'plasmalogin'
-        && $role eq 'child' && !defined($session) && $result eq 'desktop');
+        && ($role eq 'child' || $role eq 'parent') && !defined($session) && $result eq 'desktop');
     if ($result ne 'cancel') {
         my $binding = $journey->{challenges}{$id};
         die 'sddm:sign-in-binding' unless ref($binding) eq 'ARRAY'
@@ -78,7 +79,8 @@ sub sign_in {
     onpc_password::enter_sign_in_challenge($journey, $id, $provider, $result eq 'wrong' ? ('wrong') : ());
     testapi::send_key('ret');
     if ($result eq 'desktop') {
-        return $journey->consume_observation("$name-desktop", $journey->seen("$name-desktop"));
+        my $desktop = $journey->seen("$name-desktop");
+        return $on_desktop ? $on_desktop->($desktop) : $journey->consume_observation("$name-desktop", $desktop);
     }
     $journey->seen("$name-desktop-refused") if $result eq 'refused';
     return $journey->consume_observation("$name-refused", $journey->invoke("$name-refused"));
@@ -87,12 +89,17 @@ sub sign_in {
 # Matches journey_blocks.sddm_station_entry. The controller presses the
 # station's tile once, then reads the station's request form.
 sub enter_station {
-    onpc_progress::operation('Opening the request station from SDDM');
-    my ($journey, $entry) = @_;
-    die 'sddm:station-binding' unless (@_ == 1 || (@_ == 2 && ($entry // '') eq 'initial-request-window'))
-        && ref($journey) eq 'onpc_journey' && !$journey->{review};
+    onpc_progress::operation('Opening the request station from the Plasma greeter');
+    my ($journey, $entry, $provider) = @_;
+    $provider //= 'sddm';
+    die 'sddm:station-binding' unless $provider eq 'sddm' &&
+        (@_ == 1 || (@_ == 2 && ($entry // '') eq 'initial-request-window'))
+        || @_ == 3 && $provider eq 'plasmalogin' && !defined($entry);
+    die 'sddm:station-binding' unless
+        ref($journey) eq 'onpc_journey' && !$journey->{review};
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
-    _key($journey, 'station-greeter', 'shift');
+    _consume_input_receipt($journey, 'station-greeter');
+    testapi::send_key('shift') if $provider eq 'sddm';
     _consume_input_receipt($journey, 'station-open');
     return _station_branch($journey, 'station-branch', $entry);
 }

@@ -2726,6 +2726,7 @@ def test_e2e_listing_is_host_safe_and_pending_execution_refused(monkeypatch, tmp
     import fix_tests
     import launcher_controller
     from agent_adapter import AgentSelection
+    from host_compute import VARIABLE as COMPUTE_RESERVATION
     from vm_selection import VARIABLE, vm_config
 
     targets = [vm_config.load(vm_name(index), local=False) for index in (0, 1)]
@@ -2733,6 +2734,8 @@ def test_e2e_listing_is_host_safe_and_pending_execution_refused(monkeypatch, tmp
     request = ['e2e', '--id', '22,30', '--vm', selector]
     monkeypatch.setattr(sys, 'argv', ['tools/fix-tests', *request])
     monkeypatch.delenv(VARIABLE)
+    # This mocked launcher records a new selection without acquiring a reservation.
+    monkeypatch.delenv(COMPUTE_RESERVATION, raising=False)
 
     def start(root, kind, command, *, on_start, **kwargs):
         assert kind == 'fix-tests'

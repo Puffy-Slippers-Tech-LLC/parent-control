@@ -131,13 +131,17 @@ def prepare_native(os_id='ubuntu'):
         raise ValueError('baseline:native-not-ready')
 
 
+def verify_guest_dependencies(os_id):
+    vm = prepare_vm.vm_config.selected(local=False)
+    prepare_vm.guest_tools.verify_installed(os_id, runner=prepare_vm.Runner(), root=Path('/'),
+        snap_prepared=prepare_vm.vm_config.snap_is_healthy(), fedora_kde=vm.fedora_kde)
+
+
 def update_system(os_id='ubuntu'):
     """Update the guest and recheck the baseline's native prerequisites."""
-    snap_is_healthy = prepare_vm.vm_config.snap_is_healthy()
-    update_guest(os_id, snap_is_healthy=snap_is_healthy)
+    update_guest(os_id, snap_is_healthy=prepare_vm.vm_config.snap_is_healthy())
     reconcile_native_packages(os_id)
-    prepare_vm.guest_tools.verify_installed(os_id, runner=prepare_vm.Runner(), root=Path('/'),
-        snap_prepared=snap_is_healthy)
+    verify_guest_dependencies(os_id)
 
 
 def main(argv=None):
@@ -150,8 +154,7 @@ def main(argv=None):
         return 1
     if args == ['--prepare-native']:
         os_id, _ = prepare_vm.release_identity(prepare_vm._read_os_release(Path('/etc/os-release')))
-        prepare_vm.guest_tools.verify_installed(os_id, runner=prepare_vm.Runner(), root=Path('/'),
-            snap_prepared=prepare_vm.vm_config.snap_is_healthy())
+        verify_guest_dependencies(os_id)
         try:
             prepare_native(os_id)
         except subprocess.SubprocessError as error:
@@ -170,8 +173,7 @@ def main(argv=None):
         os_id, _ = prepare_vm.release_identity(prepare_vm._read_os_release(Path('/etc/os-release')))
         if os_id == 'ubuntu':
             cleanup_ubuntu_kernels()
-        prepare_vm.guest_tools.verify_installed(os_id, runner=prepare_vm.Runner(), root=Path('/'),
-            snap_prepared=prepare_vm.vm_config.snap_is_healthy())
+        verify_guest_dependencies(os_id)
         (root / 'reboot-required').unlink()
         (root / 'success').write_text('success\n')
         return 0

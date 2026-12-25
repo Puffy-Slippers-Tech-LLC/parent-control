@@ -98,11 +98,13 @@ LABELS['plasma-lock'] = 'Locking the Plasma desktop'
 LABELS['plasma-desktop'] = 'Reading the active Plasma Wayland session'
 LABELS['plasma-retained-desktop'] = 'Reading the same retained Plasma session after the login screen'
 # SDDM names the retained session when leaving it. Plasma Login Manager also
-# records its identity from the fresh sign-in through each qualification stage.
+# records its identity from fresh sign-in through each entry and switch stage.
 RETAINED_PLASMA = '/run/onpc-e2e-retained-plasma-{uid}'
 PLASMALOGIN_STAGES = ('plasma-desktop', 'plasma-lock', 'plasma-return-greeter', 'plasma-retained-desktop')
 PLASMALOGIN_BINDINGS = {'child-plasmalogin-' + action.removeprefix('plasma-'): ('child', action)
                        for action in PLASMALOGIN_STAGES}
+PLASMALOGIN_BINDINGS.update({'parent-plasmalogin-' + action.removeprefix('plasma-'): ('parent', action)
+                            for action in PLASMALOGIN_STAGES[:-1]})
 BINDINGS.update(PLASMALOGIN_BINDINGS)
 # Remove every panel of the child's Plasma desktop through Plasma's scripting
 # interface, or read that none came back. Removing just a widget invites repair.
@@ -921,7 +923,7 @@ def plasma_return_greeter(uid, *, provider='sddm', expected=None):
 
 
 def plasmalogin_stage(account, action):
-    """Carry the fresh Plasma Login Manager identity through the fixed child return."""
+    """Carry the fresh Plasma Login Manager identity through lock and switch."""
     provider = 'plasmalogin'
     uid = account.pw_uid
     marker = Path(RETAINED_PLASMA.format(uid=uid))
@@ -947,7 +949,10 @@ def plasmalogin_stage(account, action):
         result = plasma_entry(account, provider=provider, retained=expected)
         marker.unlink()
         return {**result, 'retained': True}
-    marker.write_text(action + ' ' + expected)
+    if action == 'plasma-return-greeter' and account.pw_name == ACCOUNTS['parent']:
+        marker.unlink()  # The administrator's composition ends at the greeter.
+    else:
+        marker.write_text(action + ' ' + expected)
     return {**result, 'session_sha256': expected}
 
 

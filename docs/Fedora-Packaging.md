@@ -246,6 +246,9 @@ existing policy service active. No permanent residue is needed after purge.
 
 RPM `%pre` maps instance counts to install/upgrade and stops/excludes the broker
 before unpack. `%posttrans` runs migration and configuration after dependencies.
+On a clean KDE installation the same transaction can install Malcontent
+while AccountsService is already running. The [shared station setup](SystemDesign/Lifecycle.md#kiosk-provisioning-and-selected-session)
+loads the new time-limit interface before provisioning the account.
 A failure preserves migration/activation records. Unlike dpkg, RPM may still
 record that package as installed; resolve the cause and retry configuration as
 root through the installed script:

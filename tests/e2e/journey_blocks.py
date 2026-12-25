@@ -548,7 +548,7 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     """
     from accessible_ui import SDDM_SESSIONS
     name = role if name is None else name
-    require(provider == 'sddm' or provider == 'plasmalogin' and role == 'child'
+    require(provider == 'sddm' or provider == 'plasmalogin' and role in ('parent', 'child')
             and session is None and result == 'desktop', 'journey:plasma-provider')
     require(role in ('parent', 'child', 'other-child') and type(name) is str
             and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
@@ -561,7 +561,8 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     if session is not None:
         stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
                        f'{name}-session': f'ui:sddm-session-{session}'})
-    stages.update({f'{name}-username': f'ui:{provider}-manual-username',
+    manual = 'plasmalogin-parent' if provider == 'plasmalogin' and role == 'parent' else provider
+    stages.update({f'{name}-username': f'ui:{manual}-manual-username',
                    f'{name}-username-set': f'ui:{provider}-{role}-username-set'})
     if result == 'cancel':
         return {**stages, f'{name}-cancel': f'ui:sddm-{role}-cancel'}
@@ -574,13 +575,14 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     return stages
 
 
-def sddm_station_entry():
-    """Press the station's SDDM tile once and read the passwordless request form.
+def sddm_station_entry(*, provider='sddm'):
+    """Press the station's Plasma greeter tile once and read its passwordless form.
 
     `onpc_sddm::enter_station` performs the same entry. After the station
-    exits, the caller reads `ui:sddm-station-returned`.
+    exits, the caller reads the provider's `station-returned` operation.
     """
-    return {'station-greeter': 'ui:sddm-greeter-ready', 'station-open': 'ui:sddm-station-open',
+    require(provider in ('sddm', 'plasmalogin'), 'journey:plasma-provider')
+    return {'station-greeter': f'ui:{provider}-greeter-ready', 'station-open': f'ui:{provider}-station-open',
             'station-branch': 'ui:station-default-entry'}
 
 
@@ -652,7 +654,7 @@ def plasma_leave(role, name, *, logout=False, provider='sddm'):
     With `logout` the account signs out to SDDM instead, while other desktops
     stay locked. `onpc_plasma_lifecycle::leave` observes the same stages.
     """
-    require(provider == 'sddm' or provider == 'plasmalogin' and role == 'child' and not logout,
+    require(provider == 'sddm' or provider == 'plasmalogin' and role in ('parent', 'child') and not logout,
             'journey:plasma-provider')
     routes = 'standard' if role == 'other-child' else role
     if logout:

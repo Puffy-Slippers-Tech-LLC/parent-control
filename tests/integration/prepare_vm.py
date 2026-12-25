@@ -923,6 +923,7 @@ def marker_document(
     expected_users = {identity.username for identity in IDENTITIES}
     if set(accounts) != expected_users or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise PreparationError("marker:schema", "verified preparation data is incomplete")
+    fedora_kde = bool(VM and VM.fedora_kde)
     document: dict[str, object] = {
         "schema_version": CLEAN_MARKER_VERSION,
         "purpose": MARKER_PURPOSE,
@@ -935,7 +936,9 @@ def marker_document(
         "preparation_script_sha256": digest,
         "accounts": accounts,
         "snap_prepared": snap_prepared,
-        "test_dependencies": guest_tools.versions(guest.os_id, snap_prepared=snap_prepared),
+        **({'fedora_kde': True} if fedora_kde else {}),
+        "test_dependencies": guest_tools.versions(
+            guest.os_id, snap_prepared=snap_prepared, fedora_kde=fedora_kde),
     }
     validate_marker(document)
     return document
@@ -943,7 +946,7 @@ def marker_document(
 
 def validate_marker(document: dict[str, object], *, os_id=None, hostname=None,
                     current_dependencies=True) -> None:
-    if set(document) - {'snap_prepared'} != {"schema_version", "purpose", "guest", "preparation_script_sha256", "accounts", "test_dependencies"}:
+    if set(document) - {'snap_prepared', 'fedora_kde'} != {"schema_version", "purpose", "guest", "preparation_script_sha256", "accounts", "test_dependencies"}:
         raise PreparationError("marker:schema", "preparation record has unexpected fields")
     # Earlier records came from a contract that always required Snap. Preserve
     # their recovery path; every new record writes the verified capability.
@@ -965,12 +968,16 @@ def validate_marker(document: dict[str, object], *, os_id=None, hostname=None,
             or guest['hostname'] != (HOSTNAME if hostname is None else hostname)
             or (os_id is not None and os_id != platform)):
         raise PreparationError("marker:schema", "preparation record guest identity is invalid")
+    fedora_kde = document.get('fedora_kde', False)
+    if 'fedora_kde' in document and (fedora_kde is not True or platform != 'fedora'
+                                     or document['schema_version'] != CLEAN_MARKER_VERSION):
+        raise PreparationError('marker:schema', 'invalid Fedora KDE preparation identity')
     dependencies = document['test_dependencies']
     if (not isinstance(dependencies, dict)
             or any(not isinstance(key, str) or not isinstance(value, str)
                    for key, value in dependencies.items())
             or current_dependencies and dependencies != guest_tools.versions(
-                platform, snap_prepared=snap_prepared)):
+                platform, snap_prepared=snap_prepared, fedora_kde=fedora_kde)):
         raise PreparationError('marker:dependencies', 'prepared guest tool inventory is incompatible')
     if not isinstance(guest["machine_id"], str) or not re.fullmatch(r"[0-9a-f]{32}", guest["machine_id"]):
         raise PreparationError("marker:schema", "preparation record machine identity is invalid")
@@ -1031,7 +1038,8 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
     and identities belong to the selected runtime fixture, after product install.
     """
     snap_prepared = vm_config.snap_is_healthy()
-    dependencies = guest_tools.versions(os_id, snap_prepared=snap_prepared)
+    options = {'snap_prepared': snap_prepared, 'fedora_kde': bool(VM and VM.fedora_kde)}
+    dependencies = guest_tools.versions(os_id, **options)
     for path in guest_tools.dormant_paths(os_id):
         candidate = _rooted(root, path)
         if candidate.exists() or candidate.is_symlink():
@@ -1041,7 +1049,7 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
         from chinese_language_assets import LocalFiles, preflight
         preflight(LocalFiles(root), os_id)
         try:
-            guest_tools.verify_installed(os_id, runner=runner, root=root, snap_prepared=snap_prepared)
+            guest_tools.verify_installed(os_id, runner=runner, root=root, **options)
         except ValueError as error:
             if str(error) != 'guest-tools:missing-or-mismatched-package':
                 raise PreparationError('guest-tools:package-status', 'package database is ambiguous or unsupported') from error
@@ -1056,7 +1064,7 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
                         'fapolicyd >= 2.0.2'], timeout=1800)
             runner.run(['dnf5', '--best', '-y', 'upgrade', 'fapolicyd'], timeout=1800)
         try:
-            guest_tools.verify_installed(os_id, runner=runner, root=root, snap_prepared=snap_prepared)
+            guest_tools.verify_installed(os_id, runner=runner, root=root, **options)
         except ValueError as error:
             raise PreparationError('guest-tools:verification', 'required Fedora test packages are not configured') from error
         for path in guest_tools.dormant_paths(os_id):

@@ -28,6 +28,8 @@ BROKER = 'oh-no-parent-control-broker.service'
 DISPLAY = 'display-manager.service'
 POLICY = 'fapolicyd.service'
 FEDORA_POLICY_READY = 'oh-no-parent-control-execution-policy-ready.service'
+PLASMA_LOGIN = 'plasmalogin.service'
+PLASMA_LOGIN_PAM = ('plasmalogin', 'plasmalogin-autologin', 'plasmalogin-greeter')
 EXPIRY_DIAGNOSTICS = Path('/var/lib/onpc-test-graphical-expiry')
 KIOSK_CONFINEMENT_STATE = Path('/var/lib/oh-no-parent-control/kiosk-confinement.json')
 commands = Commands()
@@ -203,6 +205,12 @@ def check_prepared_hostname(expected_digest, hostname):
     require(hostname == prepared['guest']['hostname'], 'hostname')
 
 
+def os_release():
+    return {key: value.strip('"\'') for key, value in
+            (line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines()
+             if '=' in line)}
+
+
 def guard(*, expected_selinux='Enforcing'):
     # Only the explicit enforcement-fault fixture expects Permissive. Keep
     # every guest/run/input ownership check and require the exact planned state.
@@ -217,9 +225,7 @@ def guard(*, expected_selinux='Enforcing'):
                     Path('/sys/class/dmi/id/product_uuid').read_text().strip())
     require(run(['systemd-detect-virt', '--vm']) in {'kvm', 'qemu'}, 'virtualization')
     check_prepared_hostname(marker['preparation_sha256'], Path('/etc/hostname').read_text().strip())
-    release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines()
-                   if '=' in line)
-    fedora = release.get('ID', '').strip('"') == 'fedora'
+    fedora = os_release().get('ID') == 'fedora'
     require(fedora or expected_selinux == 'Enforcing', 'selinux-expected-state')
     package = PAYLOAD / ('package.rpm' if fedora else 'package.deb')
     require(package == package_path(), 'package-platform')
@@ -541,8 +547,8 @@ def pam_service_path(name):
     return local if local.exists() else Path('/usr/lib/pam.d') / name
 
 
-PLASMA_PAM_SERVICES = ('sddm', 'sddm-autologin', 'sddm-greeter', 'kde', 'kde-fingerprint',
-                       'kde-smartcard', 'kde-face', 'kde-u2f')
+LOCKER_PAM_SERVICES = ('kde', 'kde-fingerprint', 'kde-smartcard', 'kde-face', 'kde-u2f')
+PLASMA_PAM_SERVICES = ('sddm', 'sddm-autologin', 'sddm-greeter', *LOCKER_PAM_SERVICES)
 
 
 def sddm_active():
@@ -551,8 +557,11 @@ def sddm_active():
 
 
 def display_pam_services():
-    """The active manager's normal sign-in service first; SDDM adds Plasma's lockers."""
-    return PLASMA_PAM_SERVICES if sddm_active() else ('gdm-password',)
+    """Record the active manager's PAM services and any associated lockers."""
+    manager = unit_properties(DISPLAY, 'Id')['Id']
+    if manager == PLASMA_LOGIN:
+        return (*PLASMA_LOGIN_PAM, *LOCKER_PAM_SERVICES)
+    return PLASMA_PAM_SERVICES if manager == 'sddm.service' else ('gdm-password',)
 
 
 def pam_service_state():
@@ -585,25 +594,136 @@ def pam_service_state():
     return services
 
 
-def before_install():
+def fedora_kde_packages(phase):
+    """Save the transaction's two RPM inventories alongside normal diagnostics."""
+    enable_diagnostics()
+    release = os_release()
+    require((release.get('ID'), release.get('VARIANT_ID')) == ('fedora', 'kde'),
+            'fedora-kde:unexpected-os-edition')
+    packages = sorted(run(['rpm', '-qa', '--queryformat',
+                           '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n']).splitlines())
+    manager = unit_properties(DISPLAY, 'Id', 'FragmentPath')
+    observation = {'packages': packages, 'manager': manager}
+    path = commands.directory / f'fedora-kde-packages-{phase}.txt'
+    with path.open('x') as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        json.dump(observation, stream, indent=2)
+    names = {row.split('\t')[0] for row in packages}
+    require({'plasma-login-manager', 'plasma-workspace'} <= names
+            and names.isdisjoint({'gdm', 'gnome-shell'}), f'fedora-kde:package-set-{phase}')
+    require(manager['Id'] == PLASMA_LOGIN and Path(manager['FragmentPath']).name == PLASMA_LOGIN,
+            f'fedora-kde:display-manager-{phase}')
+    return observation
+
+
+def pam_rules(path, section):
+    return [rule for line in path.read_text().splitlines()
+            if (rule := ' '.join(line.split('#', 1)[0].split())).split(' ', 1)[0]
+            in (section, '-' + section, '@include')]
+
+
+def stock_fedora_kde_pam(state):
+    vendor = Path('/usr/lib/pam.d')
+    local = Path('/etc/pam.d')
+    records = run([
+        'rpm', '-q', '--queryformat', '[%{FILENAMES}\t%{FILEDIGESTS}\n]',
+        'plasma-login-manager']).splitlines()
+    rpm_digests = dict(row.split('\t', 1) for row in records if '\t' in row)
+    for name in PLASMA_LOGIN_PAM:
+        digest = state[name]
+        require(digest['source'] == 'vendor'
+                and digest['sha256'] == rpm_digests.get(str(vendor / name)),
+                'fedora-kde:modified-stock-manager-pam:' + name)
+    require(pam_rules(vendor / 'plasmalogin', 'account') ==
+            ['account required pam_nologin.so', 'account include password-auth']
+            and pam_rules(local / 'password-auth', 'account') == ['account required pam_unix.so']
+            and 'account include system-auth' in pam_rules(vendor / 'plasmalogin-autologin', 'account'),
+            'fedora-kde:stock-account-order')
+    run(['authselect', 'check'])
+    authselect = run(['authselect', 'current', '--raw']).split()
+    require(bool(authselect) and not authselect[0].startswith('custom/'), 'fedora-kde:stock-profile')
+    return {'authselect_features': authselect[1:], 'install_started': int(time.time())}
+
+
+def verify_fedora_kde_install(before, *, reboot_required):
+    require(unit_properties(DISPLAY, 'Id')['Id'] == before['fedora_kde']['manager']['Id'] == PLASMA_LOGIN,
+            'fedora-kde:display-manager-changed')
+    vendor = Path('/usr/lib/pam.d')
+    local = Path('/etc/pam.d')
+    for name in PLASMA_LOGIN_PAM:
+        require(sha(vendor / name) == before['pam_services'][name]['sha256'],
+                'fedora-kde:vendor-pam-changed:' + name)
+    features = run(['authselect', 'current', '--raw']).split()[1:]
+    require(features == before['fedora_kde']['authselect_features'], 'fedora-kde:authselect-features-changed')
+    module = 'pam_oh_no_parent_control.so'
+    kiosk = f'account required {module} kiosk'
+    normal = local / 'plasmalogin'
+    require(pam_rules(normal, 'auth') == [f'auth include {vendor}/plasmalogin']
+            and pam_rules(normal, 'account') ==
+            [f'account requisite {module} reset', 'account requisite pam_nologin.so',
+             'account include password-auth'], 'fedora-kde:normal-account-include')
+    password = pam_rules(local / 'password-auth', 'account')
+    require(password[:3] ==
+            ['account [success=1 auth_err=ignore default=die] pam_succeed_if.so quiet service != plasmalogin',
+             'account [success=ok default=die] pam_unix.so', kiosk]
+            and password[-2:] ==
+            ['account [success=1 auth_err=ignore default=die] pam_succeed_if.so quiet service = plasmalogin',
+             'account required pam_unix.so'], 'fedora-kde:protected-native-account-order')
+    require(pam_service_path('plasmalogin-autologin') == vendor / 'plasmalogin-autologin'
+            and pam_rules(local / 'system-auth', 'account')[:1] == [kiosk],
+            'fedora-kde:automatic-account-order')
+    require(pam_rules(local / 'plasmalogin-greeter', 'account') ==
+            [f'account include {vendor}/plasmalogin-greeter'], 'fedora-kde:greeter-account-order')
+    socket = 'oh-no-parent-control-plasma-locker.socket'
+    require(run(['systemctl', 'is-active', socket]) == 'active', 'fedora-kde:locker-socket-not-ready')
+    label = run(['stat', '--format=%C', '/run/oh-no-parent-control-plasma'])
+    require(label.split(':')[2:3] == ['system_dbusd_var_run_t'], 'fedora-kde:runtime-selinux-label')
+    audit = access_audit(related_only=True,
+                         since=before['fedora_kde']['install_started'] if reboot_required else 0)
+    print(json.dumps({'event': 'fedora-kde-selinux-audit', **audit}, sort_keys=True),
+          file=sys.stderr, flush=True)
+    require(audit.get('available'), 'fedora-kde:audit-unavailable')
+    require(not audit['denials'], 'fedora-kde:related-selinux-denial')
+
+
+def before_install(*, clean_fedora_kde=False):
     marker = guard()
-    status = run(['rpm', '-qa', '--queryformat', '%{NAME}\n'] if package_path().suffix == '.rpm'
-                 else ['dpkg-query', '-W', '-f=${Package}\t${db:Status-Abbrev}\n'])
-    require(not any(line.split('\t')[0] == 'oh-no-parent-control' for line in status.splitlines()),
+    kde = fedora_kde_packages('before') if clean_fedora_kde else None
+    status = (kde['packages'] if kde is not None else
+              run(['rpm', '-qa', '--queryformat', '%{NAME}\n'] if package_path().suffix == '.rpm'
+                  else ['dpkg-query', '-W', '-f=${Package}\t${db:Status-Abbrev}\n']).splitlines())
+    require(not any(line.split('\t')[0] == 'oh-no-parent-control' for line in status),
             'baseline-product-present')
     require(not Path('/etc/oh-no-parent-control').exists() and
             not Path('/var/lib/oh-no-parent-control').exists(), 'baseline-product-residue')
+    pam = pam_service_state()
+    if kde is not None:
+        del kde['packages']
+        kde.update(stock_fedora_kde_pam(pam))
     (PAYLOAD / 'before.json').write_text(json.dumps({
         'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
         'package_sha256': marker['package_sha256'], 'baseline_sha256': marker['baseline_sha256'],
-        'pam_services': pam_service_state(),
+        'pam_services': pam,
+        **({'fedora_kde': kde} if kde is not None else {}),
     }))
     print('onpc-system: stage=pre-install outcome=passed', flush=True)
 
 
-def install(*, kiosk_examples=False):
-    before_install()
-    install_package(recommends=kiosk_examples)
+def install(*, kiosk_examples=False, clean_fedora_kde=False):
+    before_install(clean_fedora_kde=clean_fedora_kde)
+    transaction = install_package(recommends=kiosk_examples)
+    if clean_fedora_kde:
+        after = fedora_kde_packages('after')
+        require('oh-no-parent-control' in {row.split('\t')[0] for row in after['packages']},
+                'fedora-kde:product-missing-after-install')
+        stdout = transaction.read_text(errors='replace')
+        stderr = transaction.with_name(transaction.stem + '-stderr.txt')
+        if stderr.exists():
+            stdout += '\n' + stderr.read_text(errors='replace')
+        require(not re.search(
+            r'(?im)^.*\bstop\b[^\n]*oh-no-parent-control-broker\.service[^\n]*'
+            r'(?:not loaded|not found|could not be found|does not exist|no such unit)', stdout),
+            'fedora-kde:stopped-missing-broker-at-first-install')
     if kiosk_examples:
         # Exercise the session menu users get from a normal Kubuntu install.
         sessions = Path('/usr/share/wayland-sessions')
@@ -1186,13 +1306,19 @@ def retain_identity_for_redaction(uid):
         json.dump((account.pw_name, account.pw_gecos, account.pw_dir), stream)
 
 
-def _audit_denials(raw):
+def _audit_denials(raw, *, related_only=False, since=0):
     """Retain denial coordinates, excluding audit command lines and PROCTITLE."""
     rows = []
     for line in raw.decode(errors='replace').splitlines():
         header = re.match(r'(?:node=\S+ )?type=(AVC|USER_AVC) '
                           r'msg=audit\(([0-9.]+):([0-9]+)\):', line)
         if header is None or re.search(r'\bavc:\s+denied\b', line) is None:
+            continue
+        if float(header[2]) < since:
+            continue
+        if related_only and not re.search(
+                r'oh[-_]no[-_]parent[-_]co|\bonpc[-_]|plasmalogin|plasma[-_]login|'
+                r'name="(?:limits\.conf|system\.kdeglobals)"', line, re.I):
             continue
         row = {'type': header[1], 'epoch': header[2], 'serial': header[3],
                'broker_unit': BROKER in line}
@@ -1207,7 +1333,7 @@ def _audit_denials(raw):
     return rows
 
 
-def access_audit():
+def access_audit(*, related_only=False, since=0):
     """Read bounded denial coordinates without exporting audit command lines."""
     # Fedora's audit daemon can own AVC evidence not present in the journal.
     # This optional reader neither installs tools nor changes security policy.
@@ -1219,13 +1345,21 @@ def access_audit():
         def retain_error(data, stream):
             if stream == 'stderr':
                 errors.append(data)
+        # The default format retains the record lines and reports an empty
+        # search explicitly. Raw output omits that distinction from errors.
+        output_format = [] if related_only else ['--raw']
         result = commands.run([reader, '--input-logs', '--start', 'boot',
-                               '--message', 'AVC,USER_AVC', '--raw'], timeout=30,
+                               '--message', 'AVC,USER_AVC', *output_format], timeout=30,
                               check=False, merge_stderr=False, on_output=retain_error)
-        rows = _audit_denials(result)
+        rows = _audit_denials(result, related_only=related_only, since=since)
+        stderr = b''.join(errors)[:4096].decode(errors='replace')
         audit = {'returncode': commands.last_returncode, 'denials': rows[-100:],
                  'truncated': len(rows) > 100,
-                 'stderr': b''.join(errors)[:4096].decode(errors='replace')}
+                 'stderr': stderr}
+        if related_only:
+            audit['available'] = (commands.last_returncode == 0 or
+                                  (commands.last_returncode == 1 and stderr.strip() == '<no matches>'))
+            del audit['stderr']
     return audit
 
 
@@ -1303,7 +1437,7 @@ def collect(marker, outcome):
 
     result = Commands().run(['journalctl', '--no-pager', '--utc', '-b', '-u', BROKER,
                              '-u', 'onpc-test-graphical-expiry-broker.service',
-                             '-u', POLICY, '-u', 'gdm.service', '-u', FEDORA_POLICY_READY,
+                             '-u', POLICY, '-u', 'gdm.service', '-u', PLASMA_LOGIN, '-u', FEDORA_POLICY_READY,
                              '-u', 'accounts-daemon.service',
                              '-u', 'slapd.service', '-u', 'sssd.service'],
                             timeout=60, check=False, merge_stderr=False)
@@ -1312,6 +1446,7 @@ def collect(marker, outcome):
     # can precede a broker outage. Only redacted copies leave the guest.
     result = Commands().run(['journalctl', '--no-pager', '--utc', '-b',
                              '_SYSTEMD_UNIT=gdm.service', '+',
+                             '_SYSTEMD_UNIT=plasmalogin.service', '+',
                              '_SYSTEMD_UNIT=systemd-logind.service', '+',
                              '_COMM=gnome-shell'], timeout=60, check=False, merge_stderr=False)
     session_journal = result.decode(errors='replace')
@@ -1515,6 +1650,8 @@ def main(argv=None):
             install_setup(kiosk_examples=True)
         elif argv == ['install', '--kiosk-examples']:
             install(kiosk_examples=True)
+        elif argv == ['install', '--clean-fedora-kde']:
+            install(clean_fedora_kde=True)
         else:
             require(argv in (['guard'], ['before-install'], ['install'],
                              ['install-previous'], ['upgrade'], ['install-setup'],

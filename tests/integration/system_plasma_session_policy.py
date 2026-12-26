@@ -1,4 +1,4 @@
-"""Installed Plasma policy on retained and freshly signed-in SDDM desktops."""
+"""Installed Plasma policy on retained and freshly signed-in Plasma desktops."""
 
 from contextlib import ExitStack, contextmanager
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 import pwd
 import re
 import secrets
+import signal
 import stat
 import sys
 import time
@@ -177,7 +178,13 @@ def kde_call(uid, destination, path, interface, method):
 
 
 def wait_locker_ready(uid, identity):
-    """KWin takes its sleep inhibitor after subscribing to this session's lock signals."""
+    """Wait for this session's KWin to hold its sleep inhibitor before asking logind to lock.
+
+    Plasma 6.6's lock daemon takes `Screen Locker` after subscribing to the
+    session's lock signals. Plasma 6.8 dropped that inhibitor: KWin holds
+    `compositor` from the start-up step that also starts the lock daemon,
+    whose bus interface the desktop entry has already seen answering.
+    """
     logind, _usage = installed_adapters()
     current = original_desktop(logind, uid, locked=False)
     require((current.session_id, str(current.started_monotonic)) == identity, 'desktop-identity-changed')
@@ -189,7 +196,7 @@ def wait_locker_ready(uid, identity):
                                  None, GLib.VariantType.new('(a(ssssuu))'),
                                  Gio.DBusCallFlags.NO_AUTO_START, 3000, None)
         for what, who, _why, mode, owner, pid in reply.unpack()[0]:
-            if (what, who, mode, owner) == ('sleep', 'Screen Locker', 'delay', uid):
+            if (what, mode, owner) == ('sleep', 'delay', uid) and who in ('Screen Locker', 'compositor'):
                 with verified_compositor(pid, uid):
                     logind.verify_plasma_compositor(current, pid, timeout_seconds=5)
                 return True
@@ -206,8 +213,33 @@ def native_locker(uid, identity):
     return current.locked
 
 
+def lock_screen_started(uid):
+    """Whether the one lock screen process of `uid` survives a repeated lock request.
+
+    Plasma 6.8 reports the lock as active before that process runs. Each
+    further lock request sends it SIGUSR1, which ends it until it has installed
+    its handler. KWin then starts another, and shows its emergency screen
+    after the fourth.
+    """
+    started = []
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            if (process / 'exe').readlink().name != 'kscreenlocker_greet':
+                continue
+            status = (process / 'status').read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        # A nondumpable process's directory belongs to root; its status names the owner.
+        owner = re.search(r'^Uid:\t(\d+)\t', status, re.M)
+        caught = re.search(r'^SigCgt:\t([0-9a-f]+)$', status, re.M)
+        require(owner is not None and caught is not None, 'lock-screen-process-state')
+        if int(owner[1]) == uid:
+            started.append(bool(int(caught[1], 16) >> signal.SIGUSR1 - 1 & 1))
+    return started == [True]
+
+
 def visible_native_lock(uid, identity):
-    if not native_locker(uid, identity):
+    if not native_locker(uid, identity) or not lock_screen_started(uid):
         return False
     saver = 'org.freedesktop.ScreenSaver'
     reply = json.loads(kde_call(uid, saver, '/ScreenSaver', saver, 'GetActive'))
@@ -233,8 +265,9 @@ def recover(root, uid, identity, route):
 
 def sign_out(uid, identity):
     logind, _usage = installed_adapters()
+    service = guest.plasma_login_service()
     sessions = [current for current in logind.for_user(uid, timeout_seconds=5, skip_vanished=True)
-                if not current.remote and current.service == 'sddm' and current.desktop == 'KDE'
+                if not current.remote and current.service == service and current.desktop == 'KDE'
                 and current.kind == 'wayland']
     if not sessions:
         return
@@ -543,8 +576,7 @@ def station_approval(enter, bus, root, parent, caller, accounts, child, session,
 
 def verify(record, enter):
     guest.guard()
-    require(Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name == 'sddm.service',
-            'sddm-required')
+    guest.plasma_login_service()
     accounts = provision_native('trusted-soft', trusted_variants=('trusted-hard', 'trusted-soft'))
     child, other, parent_uid = (accounts[role] for role in ('child', 'other', 'parent'))
     guest.enable_diagnostics()

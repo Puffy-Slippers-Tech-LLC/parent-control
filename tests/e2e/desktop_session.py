@@ -205,13 +205,14 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
 
     require(not retained or role == 'child', 'fixture-desktop:retained-role')
     require(not refused or greeter == 'sddm', 'fixture-desktop:refused-greeter')
-    if greeter == 'sddm':
+    if greeter in ('sddm', 'plasmalogin'):
+        # Either Plasma greeter: SDDM on Kubuntu, Plasma Login Manager on Fedora KDE.
         require(role in ('child', 'standard', 'parent'), 'fixture-desktop:role')
         account = {'child': 'child', 'standard': 'other-child', 'parent': 'parent'}[role]
-        entry = sddm_sign_in(account, result='time-denied' if refused else 'desktop')
+        entry = sddm_sign_in(account, result='time-denied' if refused else 'desktop', provider=greeter)
         desktop = {} if refused else {f'{account}-desktop': f'system:{role}-plasma-desktop'}
         return JourneyPlan(
-            prefix='fixture-desktop', worker_mode='fixture_sddm_desktop', greeter_provider='sddm',
+            prefix='fixture-desktop', worker_mode=f'fixture_{greeter}_desktop', greeter_provider=greeter,
             screen_tags={**entry, **desktop},
             phases={'ready': 'setup', 'setup-detached': 'setup',
                     **{stage: 'step-1' for stage in (*entry, *desktop)}},

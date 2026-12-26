@@ -17,7 +17,8 @@
 | [x] | 006 | Check that Ubuntu and Kubuntu still sign in safely | 005, 009, 020, 021 | Shared DEB, adding SDDM later, sign-in recovery, station, unlock, notices, diagnostics and removal | Ubuntu and Kubuntu 26.04 passed the installed checks. Both test VMs were restored. |
 | [x] | 022 | Make the request station ready on the first Fedora installation | 008 | Load the parental control interface before setting up the request station | Fedora 44 KDE installed Malcontent and set up the station in one transaction. Readiness passed before and after reboot. |
 | [x] | 010 | Check installation on a clean Fedora KDE desktop | 001, 008, 009, 022 | Clean preparation, family selection, stock PAM, RPM verification and first use after reboot | System checks 1 and 5 and E2E case 2 passed on Fedora 44 and 45 KDE. |
-| [ ] | 011 | [Check that a locked desktop stays protected](Fedora-KDE-Tasks/011.md) | 010 | Native locker, bus policy, usage, expiry and outage recovery | 2–4 h |
+| [x] | 023 | Keep Fedora test computers running after they wake from sleep | 010 | Sleep and wake of the test guests without an unexpected restart | Fedora 44 and 45 KDE guests kept the same boot 95 seconds after waking. Host checks passed. |
+| [ ] | 011 | [Check that a locked desktop stays protected](Fedora-KDE-Tasks/011.md) | 010, 023 | Native locker, bus policy, usage, expiry and outage recovery | 2–4 h |
 | [ ] | 012 | [Check requests and approvals at the Fedora sign-in screen](Fedora-KDE-Tasks/012.md) | 010 | Shared station tile, typed entry, desktop choices, real approval and confinement | 2–3 h |
 | [ ] | 013 | [Check when children can sign in and unlock](Fedora-KDE-Tasks/013.md) | 011, 012 | Three entry routes, refused choices and retry, saved time, app effects and exported outcomes | 2–4 h |
 | [ ] | 014 | [Recover unfinished work after time runs out](Fedora-KDE-Tasks/014.md) | 013 | Natural expiry, approval, retained input, suspend and pause | 2–4 h |

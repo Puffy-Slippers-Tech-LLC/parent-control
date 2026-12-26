@@ -201,6 +201,7 @@ def desktop_session(uid, *, plasma):
     """Identify the original local seat session independently of graphical input."""
     rows = guest.run(['loginctl', 'list-sessions', '--no-legend', '--no-pager'], timeout=10).splitlines()
     require(len(rows) <= 32, 'session-inventory')
+    service = guest.plasma_login_service() if plasma else 'gdm-password'
     sessions = []
     for row in rows:
         fields = row.split()
@@ -219,7 +220,7 @@ def desktop_session(uid, *, plasma):
                 or properties['Type'] not in ('wayland', 'x11') or properties['State'] == 'closing'):
             continue
         require(properties['Remote'] == 'no' and
-                properties['Service'] == ('sddm' if plasma else 'gdm-password') and
+                properties['Service'] == service and
                 properties['Scope'] == f'session-{session}.scope' and
                 properties['TimestampMonotonic'].isdecimal() and int(properties['TimestampMonotonic']) > 0,
                 'unexpected-desktop-session')

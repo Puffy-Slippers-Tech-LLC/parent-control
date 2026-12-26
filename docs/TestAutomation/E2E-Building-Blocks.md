@@ -519,6 +519,10 @@ It passed on Fedora 44 and 45 x86_64 with Plasma Login Manager
 `6.8.4-1.fc44` and `6.8.4-2.fc45`, respectively, with SELinux enforcing,
 `en_US.UTF-8` and `xkb/us`. On both guests **Other…** opened a blank
 username at first sign-in and returned with the child's name filled in.
+The form [fills in the last signed-in name](https://invent.kde.org/plasma/plasma-login-manager/-/blob/v6.8.4/src/frontend/greeter/qml/Login.qml)
+and then focuses the password. For another account the adapter focuses
+the name field once. The controller's Ctrl+A and typed name replace the
+old one, and the adapter reads the exact name back before Enter.
 The active display manager was `plasmalogin.service`. The child's logind
 session used `plasmalogin`, `seat0`, `wayland`, `KDE` and the session
 leader `/usr/libexec/plasmalogin-helper`.

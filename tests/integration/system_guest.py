@@ -556,6 +556,13 @@ def sddm_active():
     return unit_properties(DISPLAY, 'Id')['Id'] == 'sddm.service'
 
 
+def plasma_login_service():
+    """The live Plasma login manager's desktop PAM service: SDDM or Plasma Login Manager."""
+    manager = unit_properties(DISPLAY, 'Id')['Id']
+    require(manager in ('sddm.service', PLASMA_LOGIN), 'plasma:display-manager')
+    return manager.removesuffix('.service')
+
+
 def display_pam_services():
     """Record the active manager's PAM services and any associated lockers."""
     manager = unit_properties(DISPLAY, 'Id')['Id']

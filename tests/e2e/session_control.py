@@ -714,14 +714,21 @@ def plasma_metadata(current, uid, *, provider='sddm'):
     return identity, metadata
 
 
-def locked_front(current, active, deadline, uid=None):
+def locked_front(current, active, deadline, uid=None, *, provider='sddm'):
     """Whether the active user session is a retained Plasma desktop, `uid`'s if given, still locked."""
     if active is None or active[1]['Class'] != 'user' or uid is not None and active[1]['User'] != str(uid):
         return False
     uid = int(active[1]['User'])
-    identity, _metadata = plasma_metadata(current, uid)
+    identity, _metadata = plasma_metadata(current, uid, provider=provider)
     require(active[0] == identity, 'plasma-destination-changed')
     return session_locked(identity, uid, deadline=deadline)
+
+
+def plasma_provider():
+    """The live Plasma login manager: Plasma Login Manager on Fedora KDE, SDDM on Kubuntu."""
+    unit = call(['/usr/bin/systemctl', 'show', '--property=Id', '--value', 'display-manager.service']).strip()
+    require(unit in ('sddm.service', 'plasmalogin.service'), 'plasma-provider')
+    return unit.removesuffix('.service')
 
 
 def switch_to_greeter(deadline, *, provider='sddm'):
@@ -746,8 +753,8 @@ def plasma_entry(account, *, logout=None, retained=None, provider='sddm'):
     observed = retained if provider == 'sddm' else None
     switched = False
     if logout:
-        before = sessions(deadline=deadline, desktop_metadata=True)
-        source, _metadata = plasma_metadata(before, uid)
+        before = sessions(deadline=deadline, **plasma_session_fields(provider))
+        source, _metadata = plasma_metadata(before, uid, provider=provider)
         require(before[source]['LockedHint'] == 'no', 'plasma-session')
         as_user = dict(env=environment(account), user=uid, group=account.pw_gid,
                        extra_groups=os.getgrouplist(account.pw_name, account.pw_gid))
@@ -781,14 +788,14 @@ def plasma_entry(account, *, logout=None, retained=None, provider='sddm'):
                 reason = ':unstable'
             elif logout:
                 active = active_graphical(current)
-                if source not in current and logout in ('greeter', 'retained') and sddm_greeter(current):
+                if source not in current and logout in ('greeter', 'retained') and plasma_greeter(current, provider):
                     return {'destination': 'greeter'}
                 if source not in current and logout == 'locked' and locked_front(
-                        current, active, deadline, pwd.getpwnam(ACCOUNTS['child']).pw_uid):
+                        current, active, deadline, pwd.getpwnam(ACCOUNTS['child']).pw_uid, provider=provider):
                     return {'destination': 'locked'}
                 if (source not in current and logout == 'retained' and not switched
-                        and locked_front(current, active, deadline)):
-                    switch_to_greeter(deadline)
+                        and locked_front(current, active, deadline, provider=provider)):
+                    switch_to_greeter(deadline, provider=provider)
                     switched = True
                 if (source in current and current[source]['State'] == 'active'
                         and time.monotonic() - requested >= 1):
@@ -1767,10 +1774,11 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
     if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked', 'plasma-logout-retained'):
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_entry(account, logout={'plasma-logout': 'greeter', 'plasma-logout-locked': 'locked',
-                                                'plasma-logout-retained': 'retained'}.get(action))}
+                                                'plasma-logout-retained': 'retained'}.get(action),
+                               provider=plasma_provider())}
     if action == 'plasma-return-greeter':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
-                **plasma_return_greeter(account.pw_uid)}
+                **plasma_return_greeter(account.pw_uid, provider=plasma_provider())}
     if action == 'plasma-lock':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_lock(account.pw_uid)}
@@ -1980,10 +1988,16 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
         return result
     if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked', 'plasma-logout-retained',
                   'plasma-retained-desktop', 'plasma-lock', 'plasma-panels-remove', 'plasma-panels-absent'):
+        desktop = PLASMA_DESKTOP
+        if action == 'plasma-desktop' and type(result) is dict and result.get('Service') == 'plasmalogin':
+            # Plasma Login Manager's desktop also carries its session's origin digest.
+            identity = result.get('session_sha256')
+            require(type(identity) is str and re.fullmatch('[0-9a-f]{64}', identity), 'plasma-response')
+            desktop = {**PLASMA_DESKTOP, 'Service': 'plasmalogin', 'session_sha256': identity}
         require(result == {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                            **({'locked': True} if action == 'plasma-lock' else
                               {'panels': 0} if action.startswith('plasma-panels-') else
-                              PLASMA_DESKTOP if action == 'plasma-desktop' else
+                              desktop if action == 'plasma-desktop' else
                               {**PLASMA_DESKTOP, 'retained': True} if action == 'plasma-retained-desktop'
                               else {'destination': 'locked'}
                               if action == 'plasma-logout-locked'

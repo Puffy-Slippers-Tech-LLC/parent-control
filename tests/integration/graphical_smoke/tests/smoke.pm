@@ -1886,10 +1886,11 @@ sub run {
         onpc_fresh_thirty_allowance::run(\&exchange, 'existing');
         return;
     }
-    if ($ready->{fixture_sddm_desktop}) {
+    for my $provider (qw(sddm plasmalogin)) {
+        next unless $ready->{"fixture_${provider}_desktop"};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_sddm::fixture_desktop(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_sddm::fixture_desktop(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
     for my $step (qw(refused entry exit)) {

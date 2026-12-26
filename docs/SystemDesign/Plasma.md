@@ -1354,6 +1354,22 @@ the same child session, leader and start time. The VM keyboard appended
 The [focused check](../TestAutomation/E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
 ran with SELinux enforcing and the product absent.
 
+**Lock start.** On 25 December 2026 the installed product ran on both
+guests. KScreenLocker 6.8 [reports the lock as active](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/ksldapp.cpp)
+before its lock screen process runs. Each further lock request signals
+that process, which ends it until it has installed its handler. KWin
+starts another and shows its own emergency screen after the fourth exit.
+On VM 81, four `Lock` calls from the child within 10 ms of a new lock
+produced that screen. The session stayed locked and the bus refused every
+child unlock and idle call. The [native check](#direct-plasma-unlock)
+reported no lock, since no lock screen process was running. The policy
+then leaves the child unable to recover alone. KScreenLocker handles a
+logind unlock in that state; that recovery was not exercised. The
+[installed check](../../tests/integration/system_plasma_session_policy.py)
+now waits for the lock screen process before it sends further lock
+requests. Whether the product should accept KWin's emergency screen as
+locked is undecided.
+
 Both guests also had GDM, GNOME Shell and GNOME Classic installed.
 The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.

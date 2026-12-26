@@ -773,7 +773,7 @@ def configure_snapshot_memory(root):
 
 
 def configure_suspend(root):
-    """Enable ACPI S3 and configure the suspend-safe virtual display."""
+    """Enable ACPI S3 and make the virtual watchdog and display safe for it."""
     power = root.find('pm')
     if power is None:
         power = ET.SubElement(root, 'pm')
@@ -781,6 +781,11 @@ def configure_suspend(root):
     if memory is None:
         memory = ET.SubElement(power, 'suspend-to-mem')
     memory.set('enabled', 'yes')
+    # Q35 always has the chipset watchdog, and Fedora loads its driver. It
+    # fired after an S3 wake, and the default action reset the guest about
+    # 30 seconds later.
+    for watchdog in root.findall('devices/watchdog'):
+        watchdog.set('action', 'none')
     # The software virtio GPU can strand Shell in an uninterruptible queue
     # wait after S3 resume. Use QEMU's standard VGA device for this baseline;
     # its DRM path avoids that queue while retaining the same public desktop.
@@ -821,6 +826,9 @@ def boot_and_wait(capture):
     capture.revalidate(off=True)
     configured = ET.fromstring(source.domain.XMLDesc(inactive))
     require(not configured.findall('devices/filesystem'), 'guest:preparation-filesystems')
+    # Also covers a chipset watchdog that libvirt adds by default.
+    require(all(watchdog.get('action') == 'none' for watchdog in configured.findall('devices/watchdog')),
+            'guest:preparation-watchdog')
     resolution_path = "devices/video/model[@type='vga']/resolution"
     requested_resolution = root.find(resolution_path)
     if requested_resolution is not None:

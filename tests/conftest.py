@@ -59,12 +59,16 @@ def isolated_vm_pool(request, monkeypatch):
     if request.node.path.parent != Path(__file__).parent / 'unit':
         return
     tmp_path = request.getfixturevalue('tmp_path')
+    import host_compute
     import vm_pool
     from tools import host_disk
     monkeypatch.setattr(vm_pool, 'RUNTIME', tmp_path / 'vm-pool')
     monkeypatch.setattr(host_disk.vm_pool, 'RUNTIME', tmp_path / 'vm-pool')
     monkeypatch.delenv(vm_pool.VARIABLE, raising=False)
     monkeypatch.delenv(host_disk.VARIABLE, raising=False)
+    # Nor may a launcher's own VM reservation select or admit their VMs.
+    for name in (host_compute.VARIABLE, host_compute.TOKENS):
+        monkeypatch.delenv(name, raising=False)
     # Exercise the real FIFO algorithm privately, without privileged helpers.
     monkeypatch.setattr(host_disk, '_reserve', host_disk._host)
 

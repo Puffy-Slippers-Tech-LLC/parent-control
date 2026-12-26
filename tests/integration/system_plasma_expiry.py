@@ -49,8 +49,9 @@ def installed_adapters():
 
 
 def original_desktop(logind, uid, *, locked=False):
+    service = guest.plasma_login_service()
     sessions = [session for session in logind.for_user(uid, timeout_seconds=5)
-                if not session.remote and session.service == 'sddm'
+                if not session.remote and session.service == service
                 and session.kind == 'wayland' and session.desktop == 'KDE']
     guest.require(len(sessions) == 1 and sessions[0].active and sessions[0].state == 'active'
                   and (locked is None or sessions[0].locked == locked), 'plasma-expiry:fixture-session-state')

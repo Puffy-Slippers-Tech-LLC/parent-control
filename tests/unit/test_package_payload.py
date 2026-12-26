@@ -193,6 +193,8 @@ def test_ubuntu_ships_both_desktops_but_stages_sddm_until_pam_is_ready(productio
         'usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf': 'process-restart',
         'usr/lib/systemd/system/oh-no-parent-control-broker.service.d/plasma.conf': 'process-restart',
         'usr/lib/systemd/system/oh-no-parent-control-plasma-expiry.service': 'process-restart',
+        # Plasma reloads the user manager at each sign-in, which loads this setting.
+        'usr/lib/systemd/user/plasma-workspace.target.d/oh-no-parent-control.conf': 'session-renewal',
         'usr/share/dbus-1/services/com.puffyslippers.OhNoParentControl.Plasma.service': 'session-renewal',
         'usr/share/gnome-shell/extensions/oh-no-parent-control@tech.puffyslippers.com/extension.js': 'session-renewal',
         'usr/share/plasma/plasmoids/com.puffyslippers.ohnoParentControl/contents/ui/main.qml': 'session-renewal',

@@ -1,4 +1,4 @@
-"""Refuse a changed SDDM station route, then pause daily time from the real station (system 330).
+"""Refuse a changed Plasma greeter's station route, then pause daily time from the real station (system 330).
 
 With Xfce selected, pressing the station tile must fail in the shared Plasma
 route check before logind registers any station session. Choosing Plasma
@@ -62,7 +62,7 @@ def seat_session():
 def greeter_in_front():
     active = seat_session()
     return bool(active) and session_properties(active, 'Class', 'Service') == {
-        'Class': 'greeter', 'Service': 'sddm-greeter'}
+        'Class': 'greeter', 'Service': guest.plasma_login_service() + '-greeter'}
 
 
 def identity_records(lines):
@@ -126,8 +126,7 @@ def verify(record, enter):
     child, parent = accounts['child'], accounts['parent']
     account = pwd.getpwuid(child)
     station = pwd.getpwuid(json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid'])
-    manager = Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name
-    require(manager == 'sddm.service', 'requires-sddm')
+    service = guest.plasma_login_service()
     settings = json.loads(accepted(call(parent, 'GetPreferences', '(u)', (child,)))[0])
     require(not settings['parent_control_enabled'] and desktop_session(child, plasma=True) is None
             and desktop_session(station.pw_uid, plasma=True) is None
@@ -178,7 +177,8 @@ def verify(record, enter):
             require(properties == {'Type': 'wayland', 'Desktop': STATION_DESKTOP, 'Class': 'user'},
                     'station-session-identity')
             lines = journal_lines(cursor)
-            native_auth = f'pam_unix(sddm:auth): user [{station.pw_name}] has blank password; authenticated without it'
+            native_auth = (f'pam_unix({service}:auth): user [{station.pw_name}] has blank password; '
+                           'authenticated without it')
             require(any(message == native_auth for _, message in lines), 'station-native-authentication')
             stages = {(stage, outcome) for stage, outcome, _ in identity_records(lines)}
             require({('account', 'allowed'), ('session', 'allowed')} <= stages

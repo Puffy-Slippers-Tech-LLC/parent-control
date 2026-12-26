@@ -52,12 +52,12 @@ def limits(entry, minutes=30, provider='sddm'):
     }
 
 
-def parent_window(child='child'):
-    """Parent's first SDDM entry to Plasma, with a new Parent window on the declared child.
+def parent_window(child='child', provider='sddm'):
+    """Parent's first entry to Plasma, with a new Parent window on the declared child.
 
     `onpc_plasma_lifecycle::parent_window` performs the same entry."""
-    return {**sddm_sign_in('parent'), 'parent-desktop': 'system:parent-plasma-desktop',
-            **parent_management(child=child), 'parent-command': 'ui:plasma-parent-command-launch'}
+    return {**sddm_sign_in('parent', provider=provider), 'parent-desktop': 'system:parent-plasma-desktop',
+            **parent_management(child=child), 'parent-command': PARENT_COMMANDS[provider]}
 
 
 def visit(name, allowance, session=None, provider='sddm'):
@@ -72,9 +72,9 @@ def visit(name, allowance, session=None, provider='sddm'):
 
 
 def invoked(stage_tags):
-    """Greeter and Plasma lock screen stages; the shared kiosk approval observes the station's return."""
+    """Greeter, Plasma lock screen and keyboard draft stages; the shared kiosk approval observes the station's return."""
     return tuple(stage for stage, tag in stage_tags.items()
-                 if tag.startswith(('ui:sddm-', 'ui:plasmalogin-', 'ui:plasma-locker-'))
+                 if tag.startswith(('ui:sddm-', 'ui:plasmalogin-', 'ui:plasma-locker-', 'ui:native-draft-'))
                  and not tag.endswith('-station-returned') and tag != PARENT_COMMANDS['plasmalogin'])
 
 

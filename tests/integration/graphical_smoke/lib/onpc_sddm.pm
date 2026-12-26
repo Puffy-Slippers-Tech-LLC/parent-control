@@ -158,15 +158,18 @@ sub _station_tile {
     testapi::send_key($key) if defined($key);
 }
 
+# Matches journey_blocks.station_desktop_choice.
+sub _choose_station_desktop {
+    my ($journey, $name, $session) = @_;
+    return _station_tile($journey, $name, $session) if _provider($journey) ne 'sddm';
+    _key($journey, "$name-greeter", 'shift');
+    _choose_desktop($journey, $name);
+}
+
 # Matches journey_blocks.sddm_station_x11_refusal.
 sub _refuse_station_x11 {
     my ($journey) = @_;
-    if (_provider($journey) eq 'sddm') {
-        _key($journey, 'x11-greeter', 'shift');
-        _choose_desktop($journey, 'x11');
-    } else {
-        _station_tile($journey, 'x11', 'xfce');
-    }
+    _choose_station_desktop($journey, 'x11', 'xfce');
     _consume_input_receipt($journey, 'x11-refused');
     $journey->seen('x11-returned');
 }
@@ -636,15 +639,16 @@ sub fixture_desktop {
 # Plasma. `entry` opens the form. `exit` uses Cancel and reads the account list.
 sub fixture_station {
     onpc_progress::operation('Using the request station for an installed check');
-    my ($exchange, $invocations, $challenges, $step) = @_;
+    my ($exchange, $invocations, $challenges, $step, $provider) = @_;
     # A plan without password entry sends no challenge bindings, and the
     # observed-only exit no invocations.
     $invocations //= [];
     $challenges //= {};
-    die 'sddm:fixture-station-plan' unless @_ == 4 && ref($exchange) eq 'CODE'
+    die 'sddm:fixture-station-plan' unless @_ == 5 && ref($exchange) eq 'CODE'
         && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH' && !%$challenges
-        && defined($step) && $step =~ /\A(?:refused|entry|exit)\z/;
+        && defined($step) && $step =~ /\A(?:refused|entry|exit)\z/ && $provider =~ /\A(?:sddm|plasmalogin)\z/;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-station', review => 0);
+    $journey->{provider} = $provider;
     # Station steps have no password entry; the exit sends no input at all.
     $journey->declare_invocations($invocations) if @$invocations;
     onpc_gdm::reattach_functional();
@@ -653,9 +657,7 @@ sub fixture_station {
         $journey->seen('station-form');
     } elsif ($step eq 'refused') {
         _refuse_station_x11($journey);
-        _key($journey, 'x11-restore-greeter', 'shift');
-        _key($journey, 'x11-restore-focus', 'spc');
-        _consume_input_receipt($journey, 'x11-restore');
+        _choose_station_desktop($journey, 'restore', 'plasma');
     } else {
         $journey->seen($_) for qw(station-child station-request-tab station-cancel station-returned);
     }

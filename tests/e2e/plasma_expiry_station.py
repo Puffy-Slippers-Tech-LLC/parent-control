@@ -1,23 +1,25 @@
-"""E2E-076 on Kubuntu: Plasma locks Riley's unattended desktop when a grant ends,
-the SDDM station's approval returns Riley to the same work, and daily time is
+"""E2E-076: Plasma locks Riley's unattended desktop when a grant ends, the
+station's approval returns Riley to the same unsaved work, and daily time is
 charged only while Riley's desktop is in use.
 
 Riley (`child`) is the limited child, Jamie (`parent`) the parent and Jordan
 (`other-child`) an account without limits. Every leave locks the desktop and
-shows SDDM's account list. Jamie signs out while Riley's time runs out, so at
-most two desktops stay beside the station. `onpc_plasma_expiry_station::run`
-performs the same stages. Suspend and reboot holds belong to cases 124 and 120;
-the baseline turns Plasma's idle lock off.
+shows the greeter's account list. Jamie signs out while Riley's time runs out,
+so at most two desktops stay beside the station.
+`onpc_plasma_expiry_station::run` performs the same stages at Kubuntu's SDDM
+and Fedora KDE's Plasma Login Manager. Suspend and reboot holds belong to cases
+124 and 120; the baseline turns Plasma's idle lock off.
 """
 
 import time
 
-from accessible_ui import KIOSK_BOUND_OPERATIONS
-from greeter_entry_cases import history, run
+from accessible_ui import DRAFT_KEYBOARD, KIOSK_BOUND_OPERATIONS
+from greeter_entry_cases import fixture_case, history, plasma_plans
 from journey_blocks import (native_activity_entry, native_activity_resume, parent_management, plasma_leave,
                             plasma_locker_unlock, prefixed_stages, sddm_desktop, sddm_entries, sddm_sign_in,
                             sddm_station_entry)
-from kubuntu_sddm_sign_in import StationApprovalJourney, cancelled_then_approved, limits, station_grant
+from kubuntu_sddm_sign_in import (PARENT_COMMANDS, StationApprovalJourney, cancelled_then_approved, limits,
+                                  station_grant)
 from private_artifacts import require
 from real_interval import wait_until
 from saved_time_kiosk_pause_reuse import SavedTimeKioskPauseReuseJourney
@@ -31,89 +33,106 @@ SECOND_CHOICES = dict(FIRST_CHOICES, duration_seconds=SECOND_SECONDS)
 # Each read's precision, plus the broker's idle-hint latency at unlock and lock.
 CHARGE_MARGIN_SECONDS = 8
 
-# Jordan's work waits behind a lock. Jamie gives Riley no daily time.
-SETUP = {
-    **sddm_desktop('other-child', 'peer', 'fresh'),
-    **native_activity_entry('peer-work', child='other-child', desktop_observation=False),
-    **plasma_leave('other-child', 'peer-leave'),
-    **limits(sddm_sign_in('parent'), minutes=0),
-    **plasma_leave('parent', 'setup-leave'),
-}
-# A real 15-minute grant from the station; Jamie reads its end and signs out.
-GRANT = {
-    **prefixed_stages('grant', station_grant(FIRST_CHOICES)),
-    **sddm_desktop('parent', 'deadline', 'retained'),
-    'deadline-balance': 'ui:revoke-balances',
-    **plasma_leave('parent', 'deadline-leave', logout=True),
-}
-# Riley's panels go and the work opens. Left alone, the same desktop locks
-# itself at the grant's end; at its lock screen Riley's password is refused.
-EXPIRY = {
-    **sddm_desktop('child', 'child', 'fresh'),
-    'panels-removed': 'system:child-plasma-panels-remove',
-    **native_activity_entry('work', child='child', desktop_observation=False),
-    'expiry-wait': 'system:child-entry-same',
-    'expiry-lock': 'system:child-plasma-expiry-lock',
-    **plasma_locker_unlock('expired', 'time-denied'),
-    'expired-return': 'system:child-plasma-return-greeter',
-}
-# Jordan continues the same work and signs out. Jamie and the station read zero;
-# a cancelled approval adds nothing; 20 minutes are approved.
-RECOVERY = {
-    **sddm_desktop('other-child', 'peer-return', 'retained'),
-    **native_activity_resume('peer-resume', child='other-child'),
-    **plasma_leave('other-child', 'peer-final', logout=True),
-    **sddm_desktop('parent', 'zero-parent', 'fresh'),
-    **prefixed_stages('zero-parent', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
-    'zero-balance': 'ui:revoke-balances',
-    **plasma_leave('parent', 'zero-leave'),
-    **prefixed_stages('zero', sddm_station_entry()),
-    'zero-child': 'ui:kiosk-request-child',
-    'zero-tab': 'ui:kiosk-saved-tab-approved',
-    'zero-read': 'ui:kiosk-saved-read',
-    **cancelled_then_approved(SECOND_CHOICES),
-}
-# Jamie reads the running grant and gives 30 daily minutes. Riley returns to the
-# same desktop, panels still gone, and types into the same work.
-RETURN = {
-    **sddm_desktop('parent', 'running', 'retained'),
-    'running-balance': 'ui:revoke-balances',
-    'daily-thirty': 'ui:time-explanation-enabled-thirty-read',
-    'daily-balance': 'ui:revoke-balances',
-    **plasma_leave('parent', 'running-leave'),
-    **sddm_desktop('child', 'returned', 'retained'),
-    'returned-panels': 'system:child-plasma-panels-absent',
-    **native_activity_resume('returned-work', child='child'),
-    **plasma_leave('child', 'returned-leave'),
-}
-# Jamie reads the charged daily time, waits with Riley locked and reads it held.
-# Riley returns before the timer ends and keeps the desktop through its end.
-# Jamie reads daily time charged once more and no grant.
-CHARGE = {
-    **sddm_desktop('parent', 'charged', 'retained'),
-    'charged-balance': 'ui:revoke-balances',
-    'held-balance': 'ui:revoke-balances',
-    **plasma_leave('parent', 'charged-leave'),
-    **sddm_desktop('child', 'final', 'retained'),
-    'final-panels': 'system:child-plasma-panels-absent',
-    **native_activity_resume('final-work', child='child'),
-    'after-grant': 'system:child-entry-same',
-    **native_activity_resume('after-work', child='child'),
-    **plasma_leave('child', 'after-leave'),
-    **sddm_desktop('parent', 'resumed', 'retained'),
-    'resumed-balance': 'ui:revoke-balances',
-}
-STEPS = (SETUP, GRANT, EXPIRY, RECOVERY, RETURN, CHARGE)
-SCREENS = {stage: tag for step in STEPS for stage, tag in step.items()}
-PLAN = history('kubuntu-plasma-expiry-station', 'kubuntu_plasma_expiry_station', STEPS,
-    entries=sddm_entries(SCREENS), minutes=0, greeter_provider='sddm',
-    kiosk_request=('child', 'parent', SECOND_SECONDS, False),
-    kiosk_requests={stage: ('child', 'parent', FIRST_SECONDS, False) for stage, tag in GRANT.items()
-                    if stage.startswith('grant-') and tag[3:] in KIOSK_BOUND_OPERATIONS},
-    activity_checks={'peer-resume-opened': ('peer-work-capture', 'same'),
-                     **{f'{name}-work-opened': ('work-capture', 'same') for name in ('returned', 'final', 'after')}},
-    stage_actions={'peer-desktop': 'keep-ssh-session', 'expiry-wait': 'real-interval',
-                   'charged-balance': 'real-interval', 'final-work-submitted': 'real-interval'})
+
+def plan(family, provider):
+    """Riley's grant running out, its recovery and daily charging at one Plasma greeter."""
+    entry = dict(provider=provider)
+    # Jordan's work waits behind a lock. Jamie gives Riley no daily time.
+    setup = {
+        **sddm_desktop('other-child', 'peer', 'fresh', **entry),
+        **native_activity_entry('peer-work', child='other-child', desktop_observation=False),
+        **plasma_leave('other-child', 'peer-leave'),
+        **limits(sddm_sign_in('parent', **entry), 0, provider),
+        **plasma_leave('parent', 'setup-leave'),
+    }
+    # A real 15-minute grant from the station; Jamie reads its end and signs out.
+    grant = {
+        **prefixed_stages('grant', station_grant(FIRST_CHOICES, provider)),
+        **sddm_desktop('parent', 'deadline', 'retained', **entry),
+        'deadline-balance': 'ui:revoke-balances',
+        **plasma_leave('parent', 'deadline-leave', logout=True),
+    }
+    # Riley's panels go, the work opens and one more character stays unsaved.
+    # Left alone, the same desktop locks itself at the grant's end; at its lock
+    # screen Riley's password is refused.
+    expiry = {
+        **sddm_desktop('child', 'child', 'fresh', **entry),
+        'panels-removed': 'system:child-plasma-panels-remove',
+        **native_activity_entry('work', child='child', desktop_observation=False),
+        'draft-focus': 'ui:native-draft-focus',
+        'draft-ready': 'ui:native-draft-ready',
+        'draft-unsaved': 'ui:native-draft-edited',
+        'expiry-wait': 'system:child-entry-same',
+        'expiry-lock': 'system:child-plasma-expiry-lock',
+        **plasma_locker_unlock('expired', 'time-denied'),
+        'expired-return': 'system:child-plasma-return-greeter',
+    }
+    # Jordan continues the same work and signs out. Jamie and the station read
+    # zero; a cancelled approval adds nothing; 20 minutes are approved.
+    recovery = {
+        **sddm_desktop('other-child', 'peer-return', 'retained', **entry),
+        **native_activity_resume('peer-resume', child='other-child'),
+        **plasma_leave('other-child', 'peer-final', logout=True),
+        **sddm_desktop('parent', 'zero-parent', 'fresh', **entry),
+        **prefixed_stages('zero-parent', {**parent_management(), 'parent-command': PARENT_COMMANDS[provider]}),
+        'zero-balance': 'ui:revoke-balances',
+        **plasma_leave('parent', 'zero-leave'),
+        **prefixed_stages('zero', sddm_station_entry(**entry)),
+        'zero-child': 'ui:kiosk-request-child',
+        'zero-tab': 'ui:kiosk-saved-tab-approved',
+        'zero-read': 'ui:kiosk-saved-read',
+        **cancelled_then_approved(SECOND_CHOICES, provider),
+    }
+    # Jamie reads the running grant and gives 30 daily minutes. Riley returns to
+    # the same desktop, panels still gone. The unsaved draft still has its focus
+    # and caret: the next character follows the last one. Riley deletes both,
+    # so later steps can submit the same work again.
+    returned = {
+        **sddm_desktop('parent', 'running', 'retained', **entry),
+        'running-balance': 'ui:revoke-balances',
+        'daily-thirty': 'ui:time-explanation-enabled-thirty-read',
+        'daily-balance': 'ui:revoke-balances',
+        **plasma_leave('parent', 'running-leave'),
+        **sddm_desktop('child', 'returned', 'retained', **entry),
+        'returned-panels': 'system:child-plasma-panels-absent',
+        'returned-draft': 'ui:native-draft-edited',
+        'continued-draft': 'ui:native-draft-continued',
+        'shortened-draft': 'ui:native-draft-edited',
+        'restored-draft': 'ui:native-draft-ready',
+        **native_activity_resume('returned-work', child='child'),
+        **plasma_leave('child', 'returned-leave'),
+    }
+    # Jamie reads the charged daily time, waits with Riley locked and reads it
+    # held. Riley returns before the timer ends and keeps the desktop through its
+    # end. Jamie reads daily time charged once more and no grant.
+    charge = {
+        **sddm_desktop('parent', 'charged', 'retained', **entry),
+        'charged-balance': 'ui:revoke-balances',
+        'held-balance': 'ui:revoke-balances',
+        **plasma_leave('parent', 'charged-leave'),
+        **sddm_desktop('child', 'final', 'retained', **entry),
+        'final-panels': 'system:child-plasma-panels-absent',
+        **native_activity_resume('final-work', child='child'),
+        'after-grant': 'system:child-entry-same',
+        **native_activity_resume('after-work', child='child'),
+        **plasma_leave('child', 'after-leave'),
+        **sddm_desktop('parent', 'resumed', 'retained', **entry),
+        'resumed-balance': 'ui:revoke-balances',
+    }
+    steps = (setup, grant, expiry, recovery, returned, charge)
+    screens = {stage: tag for step in steps for stage, tag in step.items()}
+    return history(family + '-plasma-expiry-station', family + '_plasma_expiry_station', steps,
+        entries=sddm_entries(screens), minutes=0, greeter_provider=provider,
+        kiosk_request=('child', 'parent', SECOND_SECONDS, False),
+        kiosk_requests={stage: ('child', 'parent', FIRST_SECONDS, False) for stage, tag in grant.items()
+                        if stage.startswith('grant-') and tag[3:] in KIOSK_BOUND_OPERATIONS},
+        activity_checks={'peer-resume-opened': ('peer-work-capture', 'same'),
+                         **{f'{name}-work-opened': ('work-capture', 'same')
+                            for name in ('returned', 'final', 'after')}},
+        stage_actions={'peer-desktop': 'keep-ssh-session', 'expiry-wait': 'real-interval',
+                       'charged-balance': 'real-interval', 'final-work-submitted': 'real-interval'})
+
+
 # Riley's desktop visits: the entry's last stage before its lock.
 VISITS = {'returned': ('returned-work-submitted', 'returned-leave'),
           'final': ('after-work-submitted', 'after-leave')}
@@ -132,6 +151,7 @@ class PlasmaExpiryStationJourney(StationApprovalJourney):
         self.marks = {}
         self.readings = {}
         self.session = None
+        self.draft = None
         self.deadline = None
         self.timer_end = None
         self.wait_target = None
@@ -149,6 +169,8 @@ class PlasmaExpiryStationJourney(StationApprovalJourney):
                        guest=(balances['read_started_ns'], balances['observed_monotonic_ns']),
                        controller=tuple(self.ui.read_bounds))
         self.readings[stage] = current
+        # The next request's estimate is checked against this fresh reading.
+        self.balance = balances
         observed.setdefault('comparison', {}).update(daily=daily, grant=grant, total=total)
         return current
 
@@ -192,7 +214,13 @@ class PlasmaExpiryStationJourney(StationApprovalJourney):
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         self.marks[stage] = now = time.monotonic_ns()
-        if stage in ('grant-new-estimate', 'new-estimate'):
+        if self.plan.screen_tags.get(stage, '')[3:] in DRAFT_KEYBOARD:
+            # Every key reaches the same entry of the same running app.
+            identity = observed['ui']['draft_id']
+            if stage == 'draft-focus':
+                self.draft = identity
+            require(identity == self.draft, 'plasma-expiry-station:draft-replaced')
+        elif stage in ('grant-new-estimate', 'new-estimate'):
             seconds = FIRST_SECONDS if stage == 'grant-new-estimate' else SECOND_SECONDS
             # With no daily time and no grant the estimate is the request alone.
             value = observed['ui']['valid_choice']
@@ -287,12 +315,6 @@ class PlasmaExpiryStationJourney(StationApprovalJourney):
         return {'waited_until_controller_monotonic': target}
 
 
-def execute(recorder, context):
-    from e2e_fixture_preparation import ACTIVITY_SUBSETS
-    context.fixture_subsets = ACTIVITY_SUBSETS
-    context.fixture_caller = 'E2E-076/plasma-expiry-station-retained-work'
-    run(recorder, context, PLAN, PlasmaExpiryStationJourney, 9000,
-        {'real-interval': PlasmaExpiryStationJourney.wait})
-
-
-E2E_CASES = {'plasma-expiry-station-retained-work': execute}
+E2E_CASES = {'plasma-expiry-station-retained-work': fixture_case(
+    'E2E-076/plasma-expiry-station-retained-work', plasma_plans(plan), PlasmaExpiryStationJourney, 9000,
+    {'real-interval': PlasmaExpiryStationJourney.wait})}

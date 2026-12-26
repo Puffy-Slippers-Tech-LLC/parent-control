@@ -71,7 +71,7 @@ del PLASMA_REBOOT['reboot-entry-guard']
 PLASMA_MANAGE = {
     **DEFAULTS,
     'parent-command': 'ui:plasmalogin-parent-command-launch',
-    **plasma_leave('parent', 'switch', provider=PLASMA_PROVIDER),
+    **plasma_leave('parent', 'switch'),
     **prefixed_stages('cancel', sddm_station_entry(provider=PLASMA_PROVIDER)),
     'cancel-request-form': MANAGE['cancel-request-form'],
     'cancel-action': MANAGE['cancel-action'],

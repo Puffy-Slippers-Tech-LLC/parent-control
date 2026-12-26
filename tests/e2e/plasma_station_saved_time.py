@@ -1,8 +1,9 @@
-"""E2E-076 on Kubuntu: Riley's approved time is saved, combined, paused and
-started again at the SDDM station while Riley's Plasma desktop waits locked.
+"""E2E-076: Riley's approved time is saved, combined, paused and started again
+at the greeter's station while Riley's Plasma desktop waits locked, at Kubuntu's
+SDDM and Fedora KDE's Plasma Login Manager.
 
 Riley (`child`) is the limited child and Jamie (`parent`) the parent. Every
-leave locks Riley's desktop and shows SDDM's account list, which stops daily
+leave locks Riley's desktop and shows the account list, which stops daily
 charging on Plasma. With daily time left the station therefore offers only
 **SIGN IN NOW**, never the daily-time pause: the form offers only the fixed
 pause on Plasma. The station-initiated sign-out through `PauseAllowance` is
@@ -16,12 +17,12 @@ left belongs to the retained-unlock cases. Forced broker contention stays in the
 import time
 
 from accessible_ui import KIOSK_BOUND_OPERATIONS
-from greeter_entry_cases import history, run, setup
+from greeter_entry_cases import fixture_case, history, plasma_plans, setup
 from journey_blocks import (native_activity_resume, native_usable_app, parent_management, plasma_leave,
                             prefixed_stages, sddm_desktop, sddm_entries, sddm_sign_in, sddm_station_entry)
 from kiosk_approved_flow import approved_request
-from kubuntu_sddm_sign_in import (CHILD_WORK, HELD_SLACK_SECONDS, SAVE_REQUEST, SAVED_SECONDS, SavedTimeJourney,
-                                  saved_time)
+from kubuntu_sddm_sign_in import (CHILD_WORK, HELD_SLACK_SECONDS, PARENT_COMMANDS, SAVE_REQUEST, SAVED_SECONDS,
+                                  SavedTimeJourney, saved_time)
 from private_artifacts import require
 from real_interval import interval_action
 from request_flow import prepared_request
@@ -38,85 +39,92 @@ NOW_CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_se
 COMBINED_SECONDS = SAVED_SECONDS + NOW_SECONDS
 HOLD_SECONDS = 30
 
-# Jamie gives 30 daily minutes, H Hard and S Soft, and signs out. Riley opens
-# the work, where both blocked apps are refused, and leaves.
-SETUP = {
-    **setup(30),
-    **sddm_desktop('child', 'child', 'fresh'),
-    **CHILD_WORK,
-    **plasma_leave('child', 'child-leave'),
-}
-# Daily time waits and offers no pause. Request & Use Later saves 15 minutes
-# with soft apps, still the same after a wait.
-SAVE = {**saved_time(), 'saved-reread': 'ui:kiosk-saved-read'}
-# Five more minutes without soft apps, to use now: the prompt is cancelled with
-# the balance unchanged, then a fresh request is approved.
-NOW = {
-    'cancel-request-tab': 'ui:kiosk-saved-tab-request',
-    **prefixed_stages('cancel', prepared_request(prefix='new', entry='open', initial='observed', **NOW_CHOICES)),
-    'cancel-prompt': 'ui:kiosk-mate-bound-cancel',
-    'cancel-tab': 'ui:kiosk-saved-tab-approved',
-    'cancel-read': 'ui:kiosk-saved-read',
-    'request-tab': 'ui:kiosk-saved-tab-request',
-    **prepared_request(prefix='new', entry='open', initial='observed', **NOW_CHOICES),
-    **approved_request(exit='automatic', explicit=True, **NOW_CHOICES),
-    'new-returned': 'ui:sddm-station-returned',
-}
-# The running fixed time, with only its 15 soft minutes, is paused while Riley
-# is away and daily time waits. Approved time keeps the saved balance.
-PAUSE = {
-    **prefixed_stages('pause', sddm_station_entry()),
-    'pause-child': 'ui:kiosk-request-child',
-    'pause-tab': 'ui:kiosk-saved-tab-approved',
-    'pause-read': 'ui:kiosk-saved-read',
-    'pause-reread': 'ui:kiosk-saved-read',
-    'pause-timer': 'ui:kiosk-saved-pause',
-    'paused-reread': 'ui:kiosk-saved-read',
-    'paused-cancel': 'ui:kiosk-request-cancel',
-    'paused-returned': 'ui:sddm-station-returned',
-}
-# Jamie reads daily time beside the saved minutes, takes the daily time away,
-# which a saved grant does not prevent, and signs out.
-ZERO = {
-    **sddm_desktop('parent', 'zero', 'fresh'),
-    **prefixed_stages('zero', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
-    'zero-balance': 'ui:revoke-balances',
-    'zero-allowance': 'ui:time-explanation-zero-read',
-    'zero-saved-settings': 'ui:parent-selected',
-    **plasma_leave('parent', 'zero-leave', logout=True),
-}
-# Riley's password is refused. Use saved time starts it once and returns to
-# SDDM. Riley returns to the same desktop: S opens and closes, the same work
-# takes another submit and H, sharing S's fixture slot, is refused.
-USE = {
-    **sddm_sign_in('child', 'denied', result='time-denied'),
-    'denied-locked': 'system:child-retained-locked',
-    **prefixed_stages('use', sddm_station_entry()),
-    'use-child': 'ui:kiosk-request-child',
-    'use-tab': 'ui:kiosk-saved-tab-approved',
-    'use-read': 'ui:kiosk-saved-read',
-    'use-saved': 'ui:kiosk-saved-use',
-    'use-returned': 'ui:sddm-station-returned',
-    **sddm_desktop('child', 'final', 'retained'),
-    **prefixed_stages('soft-app', native_usable_app('command', child='child', role='S', desktop_observation=False)),
-    'soft-app-close': 'ui:overlay-native-soft-close',
-    'soft-app-closed': 'ui:overlay-native-soft-closed',
-    **native_activity_resume('final-work', child='child'),
-    'final-hard-refused': 'ui:overlay-native-hard-command-blocked',
-}
-STEPS = (SETUP, SAVE, NOW, PAUSE, ZERO, USE)
-SCREENS = {stage: tag for step in STEPS for stage, tag in step.items()}
-require(len(SCREENS) == sum(len(step) for step in STEPS), 'plasma-station-saved-time:stage-names')
-PLAN = history('kubuntu-plasma-station-saved-time', 'kubuntu_plasma_station_saved_time', STEPS,
-    entries=sddm_entries(SCREENS), minutes=30, greeter_provider='sddm',
-    settings_checks={'zero-parent-selected': 'saved-settings',
-                     'zero-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',))},
-    kiosk_request=NOW_REQUEST,
-    kiosk_requests={stage: SAVE_REQUEST for stage, tag in SAVE.items()
-                    if stage.startswith('save-') and tag[3:] in KIOSK_BOUND_OPERATIONS},
-    activity_checks={'final-work-opened': ('work-capture', 'same')},
-    stage_actions={'parent-desktop': 'keep-ssh-session', 'saved-read': 'real-interval',
-                   'pause-read': 'real-interval'})
+
+def plan(family, provider):
+    """Riley's saved time at one Plasma greeter's station."""
+    entry = dict(provider=provider)
+    returned = f'ui:{provider}-station-returned'
+    # Jamie gives 30 daily minutes, H Hard and S Soft, and signs out. Riley opens
+    # the work, where both blocked apps are refused, and leaves.
+    work = {
+        **setup(30, provider),
+        **sddm_desktop('child', 'child', 'fresh', **entry),
+        **CHILD_WORK,
+        **plasma_leave('child', 'child-leave'),
+    }
+    # Daily time waits and offers no pause. Request & Use Later saves 15 minutes
+    # with soft apps, still the same after a wait.
+    save = {**saved_time(provider), 'saved-reread': 'ui:kiosk-saved-read'}
+    # Five more minutes without soft apps, to use now: the prompt is cancelled
+    # with the balance unchanged, then a fresh request is approved.
+    now = {
+        'cancel-request-tab': 'ui:kiosk-saved-tab-request',
+        **prefixed_stages('cancel', prepared_request(prefix='new', entry='open', initial='observed',
+                                                     **NOW_CHOICES)),
+        'cancel-prompt': 'ui:kiosk-mate-bound-cancel',
+        'cancel-tab': 'ui:kiosk-saved-tab-approved',
+        'cancel-read': 'ui:kiosk-saved-read',
+        'request-tab': 'ui:kiosk-saved-tab-request',
+        **prepared_request(prefix='new', entry='open', initial='observed', **NOW_CHOICES),
+        **approved_request(exit='automatic', explicit=True, **NOW_CHOICES),
+        'new-returned': returned,
+    }
+    # The running fixed time, with only its 15 soft minutes, is paused while Riley
+    # is away and daily time waits. Approved time keeps the saved balance.
+    pause = {
+        **prefixed_stages('pause', sddm_station_entry(**entry)),
+        'pause-child': 'ui:kiosk-request-child',
+        'pause-tab': 'ui:kiosk-saved-tab-approved',
+        'pause-read': 'ui:kiosk-saved-read',
+        'pause-reread': 'ui:kiosk-saved-read',
+        'pause-timer': 'ui:kiosk-saved-pause',
+        'paused-reread': 'ui:kiosk-saved-read',
+        'paused-cancel': 'ui:kiosk-request-cancel',
+        'paused-returned': returned,
+    }
+    # Jamie reads daily time beside the saved minutes, takes the daily time away,
+    # which a saved grant does not prevent, and signs out.
+    zero = {
+        **sddm_desktop('parent', 'zero', 'fresh', **entry),
+        **prefixed_stages('zero', {**parent_management(), 'parent-command': PARENT_COMMANDS[provider]}),
+        'zero-balance': 'ui:revoke-balances',
+        'zero-allowance': 'ui:time-explanation-zero-read',
+        'zero-saved-settings': 'ui:parent-selected',
+        **plasma_leave('parent', 'zero-leave', logout=True),
+    }
+    # Riley's password is refused. Use saved time starts it once and returns to
+    # the greeter. Riley returns to the same desktop: S opens and closes, the
+    # same work takes another submit and H, sharing S's fixture slot, is refused.
+    use = {
+        **sddm_sign_in('child', 'denied', result='time-denied', **entry),
+        'denied-locked': 'system:child-retained-locked',
+        **prefixed_stages('use', sddm_station_entry(**entry)),
+        'use-child': 'ui:kiosk-request-child',
+        'use-tab': 'ui:kiosk-saved-tab-approved',
+        'use-read': 'ui:kiosk-saved-read',
+        'use-saved': 'ui:kiosk-saved-use',
+        'use-returned': returned,
+        **sddm_desktop('child', 'final', 'retained', **entry),
+        **prefixed_stages('soft-app', native_usable_app('command', child='child', role='S',
+                                                        desktop_observation=False)),
+        'soft-app-close': 'ui:overlay-native-soft-close',
+        'soft-app-closed': 'ui:overlay-native-soft-closed',
+        **native_activity_resume('final-work', child='child'),
+        'final-hard-refused': 'ui:overlay-native-hard-command-blocked',
+    }
+    steps = (work, save, now, pause, zero, use)
+    screens = {stage: tag for step in steps for stage, tag in step.items()}
+    require(len(screens) == sum(len(step) for step in steps), 'plasma-station-saved-time:stage-names')
+    return history(family + '-plasma-station-saved-time', family + '_plasma_station_saved_time', steps,
+        entries=sddm_entries(screens), minutes=30, greeter_provider=provider,
+        settings_checks={'zero-parent-selected': 'saved-settings',
+                         'zero-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',))},
+        kiosk_request=NOW_REQUEST,
+        kiosk_requests={stage: SAVE_REQUEST for stage, tag in save.items()
+                        if stage.startswith('save-') and tag[3:] in KIOSK_BOUND_OPERATIONS},
+        activity_checks={'final-work-opened': ('work-capture', 'same')},
+        stage_actions={'parent-desktop': 'keep-ssh-session', 'saved-read': 'real-interval',
+                       'pause-read': 'real-interval'})
 
 
 class PlasmaStationSavedTimeJourney(SavedTimeJourney):
@@ -227,12 +235,6 @@ class PlasmaStationSavedTimeJourney(SavedTimeJourney):
             observed.setdefault('comparison', {})['same_riley_desktop'] = True
 
 
-def execute(recorder, context):
-    from e2e_fixture_preparation import ACTIVITY_SUBSETS
-    context.fixture_subsets = ACTIVITY_SUBSETS
-    context.fixture_caller = 'E2E-076/plasma-station-pause-and-saved-time'
-    run(recorder, context, PLAN, PlasmaStationSavedTimeJourney, 5400,
-        {'real-interval': interval_action(HOLD_SECONDS)})
-
-
-E2E_CASES = {'plasma-station-pause-and-saved-time': execute}
+E2E_CASES = {'plasma-station-pause-and-saved-time': fixture_case(
+    'E2E-076/plasma-station-pause-and-saved-time', plasma_plans(plan), PlasmaStationSavedTimeJourney, 5400,
+    {'real-interval': interval_action(HOLD_SECONDS)})}

@@ -1,7 +1,7 @@
 package onpc_plasma_lifecycle;
-# E2E-022 lifecycle histories on Kubuntu (Plasma at SDDM). Each run_* matches
-# the KUBUNTU_PLAN of its case module stage for stage; the controller owns
-# every observation, wait, suspend and reboot.
+# E2E-022 lifecycle histories on Plasma, at Kubuntu's SDDM and Fedora KDE's
+# Plasma Login Manager. Each run_* matches the Plasma plan of its case module
+# stage for stage; the controller owns every observation, wait, suspend and reboot.
 use strict;
 use warnings;
 use onpc_app_rows ();
@@ -46,11 +46,16 @@ sub _grant {
         $seconds, $soft);
 }
 
-sub _journey {
-    my ($prefix, $exchange, $invocations, $challenges, $request, $expected) = @_;
-    die 'plasma-lifecycle:plan' unless ref($exchange) eq 'CODE' && ref($invocations) eq 'ARRAY'
-        && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY' && join(',', @$request) eq $expected;
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => $prefix, review => 0);
+# One history at a Plasma login manager, bound to its `$expected` station request.
+sub journey {
+    my ($history, $expected, $exchange, $invocations, $challenges, $request, $provider) = @_;
+    die 'plasma-lifecycle:plan' unless @_ == 7 && ref($exchange) eq 'CODE' && ref($invocations) eq 'ARRAY'
+        && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY' && join(',', @$request) eq $expected
+        && $provider =~ /\A(?:sddm|plasmalogin)\z/;
+    my $journey = onpc_journey->new(exchange => $exchange, review => 0,
+        prefix => ($provider eq 'sddm' ? 'kubuntu-' : 'fedora-') . $history);
+    $journey->{provider} = $provider;
+    $journey->{kiosk_request} = [@$request];
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
@@ -74,7 +79,7 @@ sub parent_visit {
     _select($journey, $name, 'existing');
 }
 
-# app_restart_active.KUBUNTU_SETUP. `$mode` adds the history's own stages.
+# app_restart_active.plasma_setup. `$mode` adds the history's own stages.
 sub _active_setup {
     my ($journey, $mode) = @_;
     parent_window($journey, 'existing');
@@ -123,7 +128,7 @@ sub _active_setup {
     }
 }
 
-# app_restart_active.KUBUNTU_RETURN, from the Parent window on Jordan.
+# app_restart_active.plasma_return, from the Parent window on Jordan.
 sub _active_return {
     my ($journey, $mode) = @_;
     my $fresh = $mode eq 'reboot';
@@ -163,12 +168,11 @@ sub _active_return {
     }
 }
 
-# suspend_wake_active.KUBUNTU_PLAN: Jordan wakes with the same approved
+# suspend_wake_active.plasma_suspend_plan: Jordan wakes with the same approved
 # time, work and both forms' remembered choices.
 sub run_suspend_wake_active {
     onpc_progress::operation('Waking the child with the same approved time, work and saved choices');
-    die 'plasma-lifecycle:plan' unless @_ == 4;
-    my $journey = _journey('kubuntu-suspend-wake-active', @_, 'other-child,parent,1200,1');
+    my $journey = journey('suspend-wake-active', 'other-child,parent,1200,1', @_);
     _active_setup($journey, 'suspend');
     leave($journey, 'boundary-parent-leave');
     enter($journey, 'other-child', 'boundary-child');
@@ -182,12 +186,11 @@ sub run_suspend_wake_active {
     $journey->finish();
 }
 
-# app_restart_active.KUBUNTU_REBOOT_PLAN: after the restart everyone enters
+# app_restart_active.plasma_reboot_plan: after the restart everyone enters
 # fresh to the same approved time, saved choices and Riley's station layout.
 sub run_reboot_active {
     onpc_progress::operation('Restarting the computer with the same approved time and saved choices');
-    die 'plasma-lifecycle:plan' unless @_ == 4;
-    my $journey = _journey('kubuntu-reboot-active', @_, 'other-child,parent,1200,1');
+    my $journey = journey('reboot-active', 'other-child,parent,1200,1', @_);
     _active_setup($journey, 'reboot');
     # The controller restarts the computer from Parent's unlocked desktop.
     $journey->seen('reboot-requested');
@@ -198,12 +201,11 @@ sub run_reboot_active {
     $journey->finish();
 }
 
-# idle_active_expired.KUBUNTU_PLAN: Jordan returns early from idle, the ten
+# idle_active_expired.plasma_idle_plan: Jordan returns early from idle, the ten
 # minutes then run out and only a real approval brings back the same work.
 sub run_idle_active_expired {
     onpc_progress::operation('Returning early from idle, then recovering after the same deadline');
-    die 'plasma-lifecycle:plan' unless @_ == 4;
-    my $journey = _journey('kubuntu-idle-active-expired', @_, 'other-child,parent,1200,1');
+    my $journey = journey('idle-active-expired', 'other-child,parent,1200,1', @_);
     _active_setup($journey, 'idle');
     enter($journey, 'other-child', 'early-child');
     $journey->seen($_) for qw(early-idle early-countdown early-resume-opened early-resume-submit
@@ -235,13 +237,11 @@ sub run_idle_active_expired {
     $journey->finish();
 }
 
-# suspend_wake_expired.KUBUNTU_PLAN: Riley's ten-minute grant runs out while
+# suspend_wake_expired.plasma_sleep_plan: Riley's ten-minute grant runs out while
 # the computer sleeps; Riley's lock screen refuses until a real approval.
 sub run_suspend_wake_expired {
     onpc_progress::operation('Letting child time expire during sleep and approving recovery of the same work');
-    die 'plasma-lifecycle:plan' unless @_ == 4;
-    my $journey = _journey('kubuntu-suspend-wake-expired', @_, 'child,parent,1200,0');
-    my $request = $journey->{kiosk_request} = [@{$_[3]}];
+    my $journey = journey('suspend-wake-expired', 'child,parent,1200,0', @_);
     parent_window($journey, 'child');
     onpc_app_rows::named_app_set($journey, 'desktop', 'open', 'retained', 'child', [@app_rules], 'rules',
         'parent');
@@ -263,7 +263,7 @@ sub run_suspend_wake_expired {
     enter($journey, 'parent', 'expired-parent');
     $journey->seen('expired-policy');
     leave($journey, 'expired-parent-leave');
-    _grant($journey, @$request[0, 2, 3]);
+    _grant($journey, 'child', 1200, 0);
     enter($journey, 'parent', 'recovered-parent');
     $journey->seen('recovered-policy');
     leave($journey, 'recovered-parent-leave');

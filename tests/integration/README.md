@@ -1735,10 +1735,11 @@ Customer ordering stays in the E2E histories.
 
 ### Station route and sign-out on Plasma
 
-System **330** (`session::test_sddm_station_recovery`) runs on Kubuntu only,
-alone in the session phase like the other Plasma histories. The child signs in
-to Plasma with daily time ticking and no one-time grant, then locks and returns
-to SDDM. The test chooses Xfce and presses the station tile once. The
+System **330** (`session::test_sddm_station_recovery`) runs on Kubuntu and
+Fedora KDE with their own greeters, alone in the session phase like the other
+Plasma histories. The child signs in to Plasma with daily time ticking and no
+one-time grant, then locks and returns to the greeter. The test chooses Xfce
+and presses the station tile once. The
 [shared station check](../../docs/SystemDesign/Kiosk-Confinement.md#plasma-station-routing)
 must record only a `plasma-route` refusal, with no logind session start for the
 station. The same greeter and the child's locked desktop stay in place. After
@@ -1751,8 +1752,8 @@ A broker caller is then placed in that station session's scope and drops to
 the station account. Its `PauseAllowance` call, confirmed with the child's
 temporary password through the process's own Polkit agent, must return true.
 The child's original desktop must end while the station keeps the seat and
-reads a stopped, unchanged daily balance. After the station exits, SDDM must
-be in front and an immediate child sign-in opens a new desktop. The runner's
+reads a stopped, unchanged daily balance. After the station exits, the greeter
+must be in front and an immediate child sign-in opens a new desktop. The runner's
 named operations perform each guarded press, the station's exit and both sign-ins
 (`desktop_session.fixture_station_plan`, `onpc_sddm::fixture_station`).
 These logind, journal and cgroup probes stay in this engineering check.
@@ -1760,14 +1761,15 @@ These logind, journal and cgroup probes stay in this engineering check.
 ### Interrupted Plasma sign-in beside an outside timer
 
 System **331** (`session::test_plasma_replacement_timer_recovery`) runs in the
-session phase on Kubuntu and opens no desktop. The child has saved time with
-soft-app time, and another writer has turned off native limits with its own cap
-and schedule. A root caller stands in for SDDM's sign-in helper and starts one
-fresh `sddm` entry. An owned broker drop-in holds that transaction right after
-its native publication. The test observes the provisional transfer and the
-temporary settings there, then kills only that broker under a runtime mask, so
-recovery waits. It publishes and verifies a later native timer while no broker
-runs, then releases recovery.
+session phase on Kubuntu and Fedora KDE and opens no desktop. The child has
+saved time with soft-app time, and another writer has turned off native limits
+with its own cap and schedule. A root caller stands in for the login manager's
+sign-in helper: it reports the running manager as a greeter observation, checks
+a fresh start and enters through that manager's PAM service. An owned broker
+drop-in holds that transaction right after its native publication. The test
+observes the provisional transfer and the temporary settings there, then kills
+only that broker under a runtime mask, so recovery waits. It publishes
+and verifies a later native timer while no broker runs, then releases recovery.
 
 Recovery and a restart must keep that timer and exactly the saved and soft-app
 seconds, with no usable time before the timer starts. Once it runs, it is a

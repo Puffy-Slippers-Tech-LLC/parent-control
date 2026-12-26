@@ -52,9 +52,12 @@ class FixtureUI:
     def focus_draft(self):
         node = self.target('draft')
         self.require(self.ui.has_state(node, self.ui.api.StateType.SENSITIVE), 'ui:unusable-target')
-        self.ui.activate_id(self.target_id('edit'))
-        self.ui.wait(lambda: self.ui.has_state(self.target('draft'), self.ui.api.StateType.FOCUSED),
-                     'fixture-draft-focus')
+        # GTK applies the button's click a moment later. On a draft that already
+        # has focus that would select its text again after the caller's first key.
+        if not self.ui.has_state(node, self.ui.api.StateType.FOCUSED):
+            self.ui.activate_id(self.target_id('edit'))
+            self.ui.wait(lambda: self.ui.has_state(self.target('draft'), self.ui.api.StateType.FOCUSED),
+                         'fixture-draft-focus')
 
     def snapshot(self):
         score = self.text('score')

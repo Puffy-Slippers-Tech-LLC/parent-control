@@ -480,13 +480,13 @@ def plasma_plan(context, plans):
     return fedora if fedora_selected(context) else kubuntu
 
 
-def fixture_case(caller, plans, journey_type, timeout):
+def fixture_case(caller, plans, journey_type, timeout, waits=None):
     """With Riley's fixtures, on Kubuntu and Fedora KDE, the families the scenario's environment schedules."""
     def execute(recorder, context):
         from e2e_fixture_preparation import ACTIVITY_SUBSETS
         context.fixture_subsets = ACTIVITY_SUBSETS
         context.fixture_caller = caller
-        run(recorder, context, plasma_plan(context, plans), journey_type, timeout)
+        run(recorder, context, plasma_plan(context, plans), journey_type, timeout, waits)
     return execute
 
 
@@ -497,11 +497,16 @@ def kubuntu_selected():
     return family_environment(vm_config.selected().family) == 'kubuntu'
 
 
+def plasma_selected(context):
+    """Whether the case runs on Plasma at its family's own greeter."""
+    return fedora_selected(context) or kubuntu_selected()
+
+
 GREETER_PLANS = plasma_plans(greeter_plan)
 
 
 def greeter_sign_in(recorder, context):
-    if fedora_selected(context) or kubuntu_selected():
+    if plasma_selected(context):
         run(recorder, context, plasma_plan(context, GREETER_PLANS), SavedTimeJourney, 5400)
     else:
         run(recorder, context, UBUNTU_GREETER_PLAN, UbuntuGreeterJourney, 5400)

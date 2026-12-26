@@ -301,12 +301,12 @@ sub enter_kiosk_mate_password {
             my $expired_restart = ($journey->{prefix} // '') =~ /\A(?:app-restart|sign-out-in|reboot|suspend-wake)-expired\z/
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
-            # E2E-022 on Kubuntu (onpc_plasma_lifecycle): station grants, scoped or not.
+            # E2E-022 on Plasma (onpc_plasma_lifecycle): station grants, scoped or not.
             $expired_restart ||= ($journey->{prefix} // '') =~
-                    /\Akubuntu-(?:reboot-active|idle-active-expired|suspend-wake-(?:active|expired))(?:-(profile-request|request|recovery))?\z/
+                    /\A(?:kubuntu|fedora)-(?:reboot-active|idle-active-expired|suspend-wake-(?:active|expired))(?:-(profile-request|request|recovery))?\z/
                 && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
-            # E2E-076 on Kubuntu (onpc_plasma_expiry_station): the first grant under `grant-`, the recovery unscoped.
-            $expired_restart ||= ($journey->{prefix} // '') =~ /\Akubuntu-plasma-expiry-station(?:-(grant))?\z/
+            # E2E-076 (onpc_plasma_expiry_station): the first grant under `grant-`, the recovery unscoped.
+            $expired_restart ||= ($journey->{prefix} // '') =~ /\A(?:kubuntu|fedora)-plasma-expiry-station(?:-(grant))?\z/
                 && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
             # E2E-079 on Kubuntu (onpc_plasma_widget_absence): the first grant under `limit-`, the recovery unscoped.
             $expired_restart ||= ($journey->{prefix} // '') =~ /\Akubuntu-limits-after-widget-crash(?:-(limit))?\z/
@@ -386,11 +386,11 @@ sub enter_kiosk_mate_password {
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
             # onpc_sddm::save_time: 15 saved minutes with soft apps.
             $saved_time ||= ($journey->{prefix} // '') =~
-                /\A(?:kubuntu-plasma-station-saved-time|(?:kubuntu|fedora)-(?:greeter-sign-in|retained-return))-save\z/
+                /\A(?:kubuntu|fedora)-(?:plasma-station-saved-time|greeter-sign-in|retained-return)-save\z/
                 && ($journey->{stage_prefix} // '') eq 'save-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,1';
-            # E2E-076 on Kubuntu (onpc_plasma_station_saved_time): five minutes to use now.
-            $saved_time ||= ($journey->{prefix} // '') eq 'kubuntu-plasma-station-saved-time'
+            # E2E-076 (onpc_plasma_station_saved_time): five minutes to use now.
+            $saved_time ||= ($journey->{prefix} // '') =~ /\A(?:kubuntu|fedora)-plasma-station-saved-time\z/
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,300,0';
             $game ||= game_permission_request($journey, 'kiosk');

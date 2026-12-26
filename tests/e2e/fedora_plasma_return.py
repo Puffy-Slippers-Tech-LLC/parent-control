@@ -18,7 +18,7 @@ SCREENS = {
     'focus-draft': 'ui:fixture-draft-focus',
     'start-draft': 'ui:fixture-draft-ready',
     'unsaved': 'ui:fixture-draft-edited',
-    **plasma_leave('child', 'switch', provider='plasmalogin'),
+    **plasma_leave('child', 'switch'),
     **sddm_desktop('child', 'return', 'retained', provider='plasmalogin'),
     'resume': 'ui:fixture-draft-edited',
     'continued': 'ui:fixture-draft-continued',
@@ -55,7 +55,8 @@ def verify_fixture(journey, guard):
 class ReturnJourney(InstalledJourney):
     def check_activity(self, stage, observed):
         super().check_activity(stage, observed)
-        if stage in ('fresh-desktop', 'switch-lock', 'switch-return', 'return-desktop'):
+        # The return itself must match the session recorded when leaving.
+        if stage in ('fresh-desktop', 'return-desktop'):
             session = observed['system']['session_sha256']
             if stage == 'fresh-desktop':
                 self.session = session

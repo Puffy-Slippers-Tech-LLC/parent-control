@@ -1,10 +1,8 @@
 package onpc_plasma_station_saved_time;
-# E2E-076 saved time on Kubuntu: matches plasma_station_saved_time.PLAN stage
+# E2E-076 saved time on Plasma: matches plasma_station_saved_time.plan stage
 # for stage. The controller owns every observation, wait and station action.
 use strict;
 use warnings;
-use onpc_gdm ();
-use onpc_journey ();
 use onpc_parent ();
 use onpc_plasma_lifecycle ();
 use onpc_progress ();
@@ -21,17 +19,8 @@ sub _select {
 }
 
 sub run {
-    onpc_progress::operation('Saving, pausing and using Riley’s approved time at the SDDM station');
-    my ($exchange, $invocations, $challenges, $request) = @_;
-    die 'plasma-station-saved-time:plan' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY'
-        && join(',', @$request) eq 'child,parent,300,0';
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'kubuntu-plasma-station-saved-time',
-        review => 0);
-    $journey->declare_invocations($invocations);
-    $journey->declare_challenges($challenges);
-    $journey->{kiosk_request} = $request;
-    onpc_gdm::reattach_functional();
+    onpc_progress::operation('Saving, pausing and using Riley’s approved time at the station');
+    my $journey = onpc_plasma_lifecycle::journey('plasma-station-saved-time', 'child,parent,300,0', @_);
     my @choices = ('fixture-child', 'fixture-parent', 300, 0);
 
     # Jamie gives 30 daily minutes, H Hard and S Soft; Riley opens the work.
@@ -50,7 +39,7 @@ sub run {
 
     # Five more minutes to use now: cancelled at the prompt, then approved.
     my $cancel = $journey->scope('cancel');
-    $cancel->{kiosk_request} = $request;
+    $cancel->{kiosk_request} = $journey->{kiosk_request};
     $cancel->seen('request-tab');
     onpc_request_flow::prepare($cancel, 'new', 'open', 'observed', @choices, 'kiosk');
     $cancel->consume_observation('prompt', $cancel->seen('prompt'));

@@ -1,8 +1,8 @@
-"""Recover an interrupted SDDM handoff beside a replacement native timer (system 331).
+"""Recover an interrupted Plasma handoff beside a replacement native timer (system 331).
 
 The child has saved time with soft-app seconds and the native limits were
 disabled by another writer, with an independent cap and schedule. A root
-caller stands in for the SDDM sign-in helper and calls the broker's
+caller stands in for the live login manager's helpers and calls the broker's
 service-bound entry for a fresh session. An owned broker drop-in holds that
 one transaction right after the native publication, so the provisional
 saved-time transfer and the broker's temporary time settings are on disk
@@ -187,23 +187,33 @@ def release_recovery(identity):
 
 
 @contextmanager
-def fresh_sddm_entry(child):
-    """Stand in for SDDM's root sign-in helper: one fresh entry on its own bus connection.
+def fresh_entry(child):
+    """Stand in for the login manager's root helpers: one fresh entry on its own bus connection.
 
-    The call waits in a background thread; closing the connection ends it.
+    Like the open greeter's helper it first has the broker observe the seat, and
+    like the sign-in helper it proves a fresh start. The entry then waits in a
+    background thread; closing the connection ends it.
     """
+    service = guest.plasma_login_service()
+    daemon = int(guest.run(['systemctl', 'show', service + '.service', '--property=MainPID', '--value'], timeout=30))
     connection = Gio.DBusConnection.new_for_address_sync(
         'unix:path=/run/dbus/system_bus_socket',
         Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
     outcome = []
-    deadline = time.clock_gettime_ns(time.CLOCK_BOOTTIME) + 600 * 10**9
+
+    def ask(method, signature, *values):
+        return connection.call_sync(
+            guest.BUS, '/com/puffyslippers/OhNoParentControl1', guest.BUS, method,
+            GLib.Variant(signature, values), GLib.VariantType.new('(b)'), Gio.DBusCallFlags.NONE, 900000, None)
+
+    require(ask('ObserveGreeter', '(su)', service + '-greeter', daemon).unpack() == (True,), 'greeter-not-observed')
+    started = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    require(ask('VerifyFreshStart', '(ussut)', child, pwd.getpwuid(child).pw_name, service, daemon,
+                started).unpack() == (True,), 'fresh-start-not-verified')
 
     def enter():
         try:
-            reply = connection.call_sync(
-                guest.BUS, '/com/puffyslippers/OhNoParentControl1', guest.BUS, 'EnterDesktopForService',
-                GLib.Variant('(usstt)',(child, 'sddm', '', 0, deadline)), GLib.VariantType.new('(b)'),
-                Gio.DBusCallFlags.NONE, 900000, None)
+            reply = ask('EnterDesktopForService', '(ussttt)', child, service, '', 0, started, started + 600 * 10**9)
             outcome.append('allowed' if reply.unpack()[0] else 'refused')
         except GLib.Error as error:
             # A public D-Bus error name, never its message text.
@@ -226,7 +236,7 @@ def hold_handoff(child, expected_duration):
     Returns the mask identity and the provisional record observed at the hold.
     """
     # Exit order: end the entry call, restore the unit, then release any held recovery.
-    with ExitStack() as release, held_entry_broker(child), fresh_sddm_entry(child) as (entry, outcome):
+    with ExitStack() as release, held_entry_broker(child), fresh_entry(child) as (entry, outcome):
         invocation = broker_property('InvocationID')
 
         def held():
@@ -291,8 +301,6 @@ def verify(record):
     child, parent = accounts['child'], accounts['parent']
     other_parent = pwd.getpwnam('onpc-parent-casey').pw_uid
     station = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
-    manager = Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name
-    require(manager == 'sddm.service', 'requires-sddm')
     settings = json.loads(accepted(call(parent, 'GetPreferences', '(u)', (child,)))[0])
     original = native(child)
     require(not settings['parent_control_enabled'] and original['ActiveExtension'] == [0, 0]

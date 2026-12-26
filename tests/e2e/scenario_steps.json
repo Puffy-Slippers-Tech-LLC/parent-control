@@ -113,9 +113,9 @@
     "steps": [
       "Jordan opens work and locks; Jamie turns on Riley's limit with no time. Or Jamie gives thirty daily minutes and blocks two apps; Riley opens work and locks.",
       "Jamie approves fifteen minutes from the station and reads Riley's time. Or save fifteen minutes with soft apps at the station and read them twice.",
-      "Riley opens work and leaves the desktop until it locks; the lock screen refuses Riley. Or cancel five more minutes for use now, then approve them.",
+      "Riley opens work, types an unsaved character and leaves the desktop until it locks; the lock screen refuses Riley. Or cancel five more minutes for use now, then approve them.",
       "Jordan continues the same work. Jamie and the station read zero; cancel one approval, then approve twenty minutes. Or pause the running time at the station.",
-      "Jamie gives thirty daily minutes; Riley returns to the same work. Or Jamie reads Riley's time and takes the daily time away.",
+      "Jamie gives thirty daily minutes; Riley returns to the same unsaved work and types on. Or Jamie reads Riley's time and takes the daily time away.",
       "Jamie reads daily time charged and then held; Riley stays on the desktop past the approved time's end; Jamie reads the result. Or Riley's password is refused; use the saved time; Riley returns to the same work, the soft app opens and the hard one is refused."
     ]
   },

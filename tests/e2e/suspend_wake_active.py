@@ -4,10 +4,10 @@ from dataclasses import replace
 import time
 
 from accessible_ui import countdown_seconds
-from app_restart_active import (AppRestartActiveJourney, KUBUNTU_RETURN, KUBUNTU_SETUP, PLAN as ACTIVE, SETUP,
-                                RETURN, kubuntu_plan)
+from app_restart_active import (AppRestartActiveJourney, PLAN as ACTIVE, SETUP, RETURN, active_plan,
+                                plasma_return, plasma_setup)
 from countdown import CountdownObservation, check_countdown_balance
-from greeter_entry_cases import kubuntu_selected, run
+from greeter_entry_cases import plasma_plan, plasma_plans, plasma_selected, run
 from installed_journey import record_installed_journey
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_activity_resume, plasma_leave,
                             prefixed_stages, sddm_desktop)
@@ -60,25 +60,34 @@ PLAN = replace(ACTIVE, prefix='suspend-wake-active', worker_mode='suspend_wake_a
     activity_checks={**ACTIVE.activity_checks, 'wake-resume-opened': ('original-capture', 'same')},
 )
 
-# Kubuntu: after wake Jordan's desktop is locked; SDDM's account list brings
-# back the same session, work and countdown.
-KUBUNTU_BOUNDARY = {
-    **plasma_leave('parent', 'boundary-parent-leave'),
-    **sddm_desktop('other-child', 'boundary-child', 'retained'),
-    'boundary-countdown': 'ui:child-countdown-present',
-    'suspend': 'system:standard-entry-same',
-    'wake-session': 'system:standard-entry-lock',
-    'wake-return': 'system:standard-plasma-return-greeter',
-    **sddm_desktop('other-child', 'wake-child', 'retained'),
-    **{stage: BOUNDARY[stage] for stage in ('returned-session', 'wake-countdown', 'wake-resume-opened',
-                                            'wake-resume-submit', 'wake-resume-submitted')},
-    **plasma_leave('other-child', 'wake-leave'),
-    **sddm_desktop('parent', 'boundary-parent', 'retained'),
-}
-KUBUNTU_PLAN = kubuntu_plan('kubuntu-suspend-wake-active', 'kubuntu_suspend_wake_active',
-    (KUBUNTU_SETUP, KUBUNTU_BOUNDARY, *KUBUNTU_RETURN),
-    stage_actions={'parent-desktop': 'keep-ssh-session', 'suspend': 'suspend-wake'},
-    activity_entries=PLAN.activity_entries, activity_checks=PLAN.activity_checks)
+
+def plasma_suspend_plan(family, provider):
+    """The same history on Plasma; `onpc_plasma_lifecycle::run_suspend_wake_active`.
+
+    After wake Jordan's desktop is locked; the greeter's account list brings
+    back the same session, work and countdown.
+    """
+    entry = dict(provider=provider)
+    boundary = {
+        **plasma_leave('parent', 'boundary-parent-leave'),
+        **sddm_desktop('other-child', 'boundary-child', 'retained', **entry),
+        'boundary-countdown': 'ui:child-countdown-present',
+        'suspend': 'system:standard-entry-same',
+        'wake-session': 'system:standard-entry-lock',
+        'wake-return': 'system:standard-plasma-return-greeter',
+        **sddm_desktop('other-child', 'wake-child', 'retained', **entry),
+        **{stage: BOUNDARY[stage] for stage in ('returned-session', 'wake-countdown', 'wake-resume-opened',
+                                                'wake-resume-submit', 'wake-resume-submitted')},
+        **plasma_leave('other-child', 'wake-leave'),
+        **sddm_desktop('parent', 'boundary-parent', 'retained', **entry),
+    }
+    return active_plan(family + '-suspend-wake-active', provider,
+        (plasma_setup(provider), boundary, *plasma_return(provider)),
+        stage_actions={'parent-desktop': 'keep-ssh-session', 'suspend': 'suspend-wake'},
+        activity_entries=PLAN.activity_entries, activity_checks=PLAN.activity_checks)
+
+
+PLASMA_PLANS = plasma_plans(plasma_suspend_plan)
 
 
 class SuspendWakeActiveJourney(AppRestartActiveJourney):
@@ -134,8 +143,8 @@ def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-022/suspend-wake-active'
-    if kubuntu_selected():
-        run(recorder, context, KUBUNTU_PLAN, SuspendWakeActiveJourney, 3600,
+    if plasma_selected(context):
+        run(recorder, context, plasma_plan(context, PLASMA_PLANS), SuspendWakeActiveJourney, 3600,
             {'suspend-wake': SuspendWakeActiveJourney.suspend})
         return
     record_installed_journey(recorder, context, PLAN, timeout=3600,

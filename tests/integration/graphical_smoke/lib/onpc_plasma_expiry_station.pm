@@ -1,10 +1,8 @@
 package onpc_plasma_expiry_station;
-# E2E-076 on Kubuntu: matches plasma_expiry_station.PLAN stage for stage. The
+# E2E-076 on Plasma: matches plasma_expiry_station.plan stage for stage. The
 # controller owns every observation, wait and the natural lock.
 use strict;
 use warnings;
-use onpc_gdm ();
-use onpc_journey ();
 use onpc_parent ();
 use onpc_plasma_lifecycle ();
 use onpc_progress ();
@@ -21,14 +19,7 @@ sub _select {
 
 sub run {
     onpc_progress::operation('Letting Riley’s time run out on Plasma and returning to the same work');
-    my ($exchange, $invocations, $challenges, $request) = @_;
-    die 'plasma-expiry-station:plan' unless @_ == 4 && ref($exchange) eq 'CODE' && ref($invocations) eq 'ARRAY'
-        && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'kubuntu-plasma-expiry-station', review => 0);
-    $journey->declare_invocations($invocations);
-    $journey->declare_challenges($challenges);
-    $journey->{kiosk_request} = $request;
-    onpc_gdm::reattach_functional();
+    my $journey = onpc_plasma_lifecycle::journey('plasma-expiry-station', 'child,parent,1200,0', @_);
 
     # Jordan's work waits behind a lock; Jamie gives Riley no daily time.
     onpc_plasma_lifecycle::enter($journey, 'other-child', 'peer');
@@ -47,10 +38,13 @@ sub run {
     $journey->seen('deadline-balance');
     onpc_plasma_lifecycle::leave($journey, 'deadline-leave', 1);
 
-    # Riley's work, untouched until the desktop locks itself.
+    # Riley's work, with one unsaved character, untouched until the desktop locks itself.
     onpc_plasma_lifecycle::enter($journey, 'child', 'child');
-    $journey->seen($_) for qw(panels-removed work-command work-opened work-submit work-submitted work-capture
-        expiry-wait expiry-lock);
+    $journey->seen($_) for qw(panels-removed work-command work-opened work-submit work-submitted work-capture);
+    onpc_sddm::_key($journey, 'draft-focus', 'end');
+    onpc_sddm::_key($journey, 'draft-ready', 'a');
+    onpc_sddm::_consume_input_receipt($journey, 'draft-unsaved');
+    $journey->seen($_) for qw(expiry-wait expiry-lock);
     onpc_sddm::locker_unlock($journey, 'expired', 'time-denied');
     $journey->seen('expired-return');
 
@@ -66,12 +60,18 @@ sub run {
     $journey->seen($_) for qw(zero-child zero-tab zero-read);
     onpc_sddm::cancelled_then_approved($journey, 'fixture-child', 1200, 0);
 
-    # Jamie gives daily time; Riley returns to the same work.
+    # Jamie gives daily time; Riley returns to the same work and types on at the
+    # same caret, then takes both characters back for the later work checks.
     onpc_plasma_lifecycle::enter($journey, 'parent', 'running');
     $journey->seen($_) for qw(running-balance daily-thirty daily-balance);
     onpc_plasma_lifecycle::leave($journey, 'running-leave');
     onpc_plasma_lifecycle::enter($journey, 'child', 'returned');
-    $journey->seen($_) for qw(returned-panels returned-work-opened returned-work-submit returned-work-submitted);
+    $journey->seen('returned-panels');
+    onpc_sddm::_key($journey, 'returned-draft', 'b');
+    onpc_sddm::_key($journey, 'continued-draft', 'backspace');
+    onpc_sddm::_key($journey, 'shortened-draft', 'backspace');
+    onpc_sddm::_consume_input_receipt($journey, 'restored-draft');
+    $journey->seen("returned-work-$_") for qw(opened submit submitted);
     onpc_plasma_lifecycle::leave($journey, 'returned-leave');
 
     # Daily time charged, held, and charged once more across the timer's end.

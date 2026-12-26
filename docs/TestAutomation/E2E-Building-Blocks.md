@@ -609,20 +609,25 @@ and the H denial. The command launches run in the child's Plasma session.
   lifecycle blocks (`sddm_desktop`, `plasma_leave`) around a 15-minute
   `station_grant` under `grant-`. Parent's `revoke-balances` dates the grant's
   end; `child-plasma-expiry-lock` polls the unattended desktop and returns
-  guest `armed_ns` and `lock_read_bounds` for the lock's timing. At the
+  guest `armed_ns` and `lock_read_bounds` for the lock's timing. Before that
+  wait `native-draft-*` types one unsaved character in the work fixture. After
+  the return, a key typed without refocusing must land at the same caret of the
+  same draft; the case then undoes it and checks the usual work. At the
   station `kiosk-saved-read` reads zero before and after
   `kiosk-mate-bound-cancel`. A 20-minute approval follows. Daily changes
   compare with Riley's visits, bracketed by stage checks.
 - 288 (`plasma_station_saved_time.py`, `onpc_plasma_station_saved_time`): the
-  shared station saved-time operations at SDDM. With Riley locked, Approved
-  time offers only `use_allowance`. `kiosk-saved-mate-*` saves 15 soft minutes
-  under `save-`, then `kiosk-mate-bound-cancel` and five minutes for use now.
-  `kiosk-saved-pause` reuses case 267's checks on the fixed part beside the
-  waiting daily time. Jamie zeroes the daily time only then, because a running
-  soft grant refuses the save. Refusal, `kiosk-saved-use` and the retained
-  desktop follow. S closes before H, which shares its fixture slot.
-- E2E-022 on Kubuntu (120, 122, 124, 125; `onpc_plasma_lifecycle`): each
-  case selects its Kubuntu plan by family and enters through `sddm_entries`,
+  shared station saved-time operations at either Plasma greeter. With Riley
+  locked, Approved time offers only `use_allowance`. `kiosk-saved-mate-*`
+  saves 15 soft minutes under `save-`, then `kiosk-mate-bound-cancel` and
+  five minutes for use now. `kiosk-saved-pause` reuses case 267's checks on
+  the fixed part beside the waiting daily time. Jamie zeroes the daily time
+  only then, because a running soft grant refuses the save. Refusal,
+  `kiosk-saved-use` and the retained desktop follow. S closes before H, which
+  shares its fixture slot.
+- E2E-022 on Plasma (120, 122, 124, 125; `onpc_plasma_lifecycle`): each
+  case selects its Kubuntu or Fedora KDE plan by family (`plasma_plans`), with
+  that family's greeter, and enters through `sddm_entries`,
   `sddm_desktop`, `plasma_leave`, `station_grant` and `parent_window`, with
   the same policy, launch and balance checks as GNOME. After 120's reboot,
   `station-display-remembered-riley` reads the screen once Riley's remembered

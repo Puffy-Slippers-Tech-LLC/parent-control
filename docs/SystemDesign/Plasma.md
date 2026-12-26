@@ -64,7 +64,7 @@ installed hooks can admit a limited child.
 | logind `Desktop` | Entry ID, sometimes empty initially | Stock `DesktopNames=KDE` | `KDE` for the stock Plasma entry |
 | Remembered choice | Per account in AccountsService, reset when limits turn on and at each limited entry | One choice for the greeter, a refused choice is not saved | Per account, a refused choice is not saved |
 | Return to a locked desktop | GNOME unlock through the same services | Greeter activation or KScreenLocker | Greeter activation or KScreenLocker |
-| [Pause timer](Broker.md#allowance-pause) sign-out | SIGKILL to the session | SIGTERM to the helper | Verify SIGTERM to the [native helper](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/HelperApp.cpp#L44-L54) |
+| [Pause timer](Broker.md#allowance-pause) sign-out | SIGKILL to the session | SIGTERM to the helper, with Plasma's stop passed on to the graphical session | SIGTERM to the [native helper](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/HelperApp.cpp#L44-L54), with the same setting |
 
 For sign-in use the actual PAM service. For live sessions check
 logind's `Service`, `Type` and `Desktop`.
@@ -411,10 +411,8 @@ deny the protected UID direct logind unlocks and idle writes. Apply protection
 before enabling limits on a retained Plasma desktop, including during a
 [station approval](Broker.md#authorization-and-grant-transactions) with the
 saved switch off. The broker reconciles the rules during entry, when limits
-change, on startup and in the periodic pass. During startup and periodic
-reconciliation, if a listed session disappears before its properties can
-be read, the broker discards the entire listing and logs one fresh attempt
-within the original deadline. A second disappearance fails the pass.
+change, on startup and in the periodic pass. A sign-out during a pass
+[restarts its session listing once](Broker.md#allowance-pause).
 It checks ownership before
 replacement and retries a failed reload. The rules leave reads, lock
 requests, native locked-state reports and privileged recovery available.
@@ -854,6 +852,8 @@ The [payload map](../../Makefile), package file lists and
 [activation digests](../../packaging/package_activation.py) cover the
 widget and child service, environment scripts, locker executables, socket,
 worker and expiry units, broker drop-in, bus include and tmpfiles rule.
+They also cover the [setting that ends the whole desktop](Broker.md#allowance-pause)
+when Plasma stops.
 SDDM settings, theme and `pam-auth-update` profiles belong only in the DEB.
 
 1. **Prepare under the existing lifecycle barriers.** Check the manager's
@@ -1441,6 +1441,14 @@ cancelled entry, a refused desktop and a stale launch command left saved
 time unused. The next accepted entry started it once. After the stale
 command a new greeter returned the child to the same work. The exported
 sign-in records named `plasmalogin` and `kde` as the actual services.
+
+**Recovery checks.** On 26 December 2026 E2E cases 120, 122, 124, 125, 287
+and 288 and installed check 331 passed on both guests. With the panels
+removed, the desktop locked itself when a real approval ran out and
+refused the right password at zero. After a new approval the child
+returned to the same session, and the next key landed at the same place in
+the unsaved draft. Saved time, daily time while the child was away, reboot,
+idle, sleep and wake kept the expected balances and work.
 
 Two native behaviors appeared during these checks:
 

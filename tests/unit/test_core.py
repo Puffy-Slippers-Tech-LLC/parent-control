@@ -4589,9 +4589,6 @@ class PlasmaLogind:
     def verify_owner(self, *, timeout_seconds):
         pass
 
-    def policy_sessions(self, *, timeout_seconds):
-        return self.for_user(None, timeout_seconds=timeout_seconds)
-
     def get(self, path, *, timeout_seconds):
         return self.sessions[path]
 

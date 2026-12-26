@@ -202,7 +202,7 @@ PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES, SDDM_STATION_C
                         PLASMA_PANEL_CASE)
 PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
 # Fedora KDE runs these through Plasma Login Manager; the rest keep Kubuntu's SDDM bindings.
-FEDORA_PLASMA_CASES = (PLASMA_POLICY_CASE, PLASMA_EXPIRY_CASE)
+FEDORA_PLASMA_CASES = (PLASMA_POLICY_CASE, PLASMA_EXPIRY_CASE, SDDM_STATION_CASE, PLASMA_REPLACEMENT_CASE)
 PLASMA_PROVIDERS = {b'sddm.service': 'sddm', b'plasmalogin.service': 'plasmalogin'}
 PLASMA_ENTRY = 'guarded-plasma-desktop-entry'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
@@ -2613,7 +2613,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
             and (station is None or plasma is None), 'fixture-desktop:attached-inputs')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
     interrupted = refused == 'interrupted'
-    plan = (fixture_station_plan(station) if station is not None
+    plan = (fixture_station_plan(station, greeter) if station is not None
             else fixture_plasma_plan(plasma) if plasma is not None
             else fixture_desktop_plan(role, greeter, retained=retained,
                                       refused='refused' if interrupted else refused))
@@ -3127,7 +3127,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
 
         policy = case == PLASMA_POLICY_CASE
         station = case == SDDM_STATION_CASE
-        # System 330's request-station steps at SDDM.
+        # System 330's request-station steps at the live greeter.
         stations = {
             'sddm-station-route-refused': 'refused',
             'sddm-station-confined-entry': 'entry',
@@ -3169,7 +3169,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         })
         suspend = ('plasma-expiry-suspend',) if case == PLASMA_EXPIRY_CASE else ()
         if case == PLASMA_REPLACEMENT_CASE:
-            # System 331 opens no desktop; its root caller stands in for SDDM's helper.
+            # System 331 opens no desktop; its root caller stands in for the login manager's helpers.
             entries, keys = {}, {}
         elif case == PLASMA_PANEL_CASE:
             # System 332 changes only the child's live panels after one fresh sign-in.
@@ -3200,7 +3200,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 return
             if operation in stations:
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                                      operation=operation, greeter='sddm', station=stations[operation])
+                                      operation=operation, greeter=provider, station=stations[operation])
                 return
             role, source = entries[operation]
             if source is not None:

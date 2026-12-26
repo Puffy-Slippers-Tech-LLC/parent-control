@@ -9,7 +9,7 @@ from journey_blocks import (desktop_entry, fresh_desktop, lock_challenge, lock_r
                             lock_wrong_attempt, parent_management, native_activity_entry,
                             plasma_locker_unlock, prefixed_stages, rejected_gdm_return, restart_reentry,
                             sddm_challenges, sddm_entries, sddm_sign_in, sddm_station_entry,
-                            sddm_station_x11_refusal)
+                            sddm_station_x11_refusal, station_desktop_choice)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
 
 ENTRY = fresh_desktop('parent')
@@ -237,33 +237,31 @@ def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=None):
     )
 
 
-STATION_STEPS = {
-    'refused': {**sddm_station_x11_refusal(), 'x11-restore-greeter': 'ui:sddm-greeter-ready',
-                'x11-restore-focus': 'ui:sddm-session-focus', 'x11-restore': 'ui:sddm-session-plasma'},
-    'entry': {**sddm_station_entry(), 'station-branch': 'ui:station-initial-entry',
-              'station-form': 'ui:kiosk-request-form'},
-    # After a pause the form can show Approved time; Cancel is on the Request tab.
-    'exit': {'station-child': 'ui:kiosk-request-child', 'station-request-tab': 'ui:kiosk-saved-tab-request',
-             'station-cancel': 'ui:kiosk-request-cancel', 'station-returned': 'ui:sddm-station-returned'},
-}
+def fixture_station_plan(step, greeter='sddm'):
+    """One request-station step at a Plasma greeter for an installed check.
 
-
-def fixture_station_plan(step):
-    """One request-station step at SDDM for an installed check.
-
-    `onpc_sddm::fixture_station` sends the input; Cancel and the returned
-    account list are observed.
+    `refused` presses the tile with Xfce chosen for the station, then chooses
+    Plasma again. `onpc_sddm::fixture_station` sends the input; Cancel and the
+    returned account list are observed.
     """
     from private_artifacts import require
 
-    require(step in STATION_STEPS, 'fixture-station:step')
-    screens = STATION_STEPS[step]
+    require(step in ('refused', 'entry', 'exit') and greeter in ('sddm', 'plasmalogin'), 'fixture-station:step')
+    returned = f'ui:{greeter}-station-returned'
+    screens = {
+        'refused': {**sddm_station_x11_refusal(greeter), **station_desktop_choice('restore', 'plasma', greeter)},
+        'entry': {**sddm_station_entry(provider=greeter), 'station-branch': 'ui:station-initial-entry',
+                  'station-form': 'ui:kiosk-request-form'},
+        # After a pause the form can show Approved time; Cancel is on the Request tab.
+        'exit': {'station-child': 'ui:kiosk-request-child', 'station-request-tab': 'ui:kiosk-saved-tab-request',
+                 'station-cancel': 'ui:kiosk-request-cancel', 'station-returned': returned},
+    }[step]
     return JourneyPlan(
-        prefix='fixture-station', worker_mode='fixture_sddm_station_' + step, greeter_provider='sddm',
+        prefix='fixture-station', worker_mode=f'fixture_{greeter}_station_{step}', greeter_provider=greeter,
         screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1')},
-        invocations=tuple(stage for stage, tag in screens.items() if tag.startswith('ui:sddm-')
-                          and tag != 'ui:sddm-station-returned'),
+        invocations=tuple(stage for stage, tag in screens.items() if tag.startswith(f'ui:{greeter}-')
+                          and tag != returned),
         # The form's child binding; nothing is requested.
         kiosk_request=('child', 'parent', 75, True) if step == 'exit' else None,
     )

@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 128 | 118 | 113 | 113 | 119 | 114 | 119 | 114 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 6 | 155 | 6 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **120** | **274** | **120** |  |
+| Installed system | — | 128 | 118 | 113 | 113 | 119 | 116 | 119 | 116 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 154 | 14 | 14 | 154 | 155 | 12 | 155 | 12 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **128** | **274** | **128** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -2532,10 +2532,10 @@ Variant: return: retained work
 
 - Jordan signs in, opens the work fixture, submits its draft and locks. Jamie signs in, turns on Riley's limit with no daily time and locks. Or Jamie gives Riley thirty daily minutes with H hard and S soft blocked and signs out; Riley signs in, opens the work fixture, finds both blocked apps refused and locks.
 - Riley asks the station for fifteen minutes without soft apps and Jamie approves. Jamie reads Riley's time and signs out. Or at the station Riley's waiting daily time is read, fifteen minutes with soft apps are saved through Request & Use Later, and the saved time is read before and after a wait.
-- Riley signs in, the panels are removed and the work fixture's draft is submitted. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to SDDM. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved.
+- Riley signs in, the panels are removed, the work fixture's draft is submitted and one more character is typed into it. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to the greeter. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved.
 - Jordan returns, submits the draft again in the same work window and signs out. Jamie signs in and reads Riley's time, then locks. At the station Riley's Approved time is read, an approval of twenty minutes is cancelled at the password prompt and Approved time is read again; then twenty minutes are approved. Or at the station Riley's running time is read twice, Pause timer is used and Approved time is read again.
-- Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
-- Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at SDDM, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
+- Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, types the next character without clicking, deletes both, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
+- Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at the greeter, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
 
 ### Scenario 288
 
@@ -2549,10 +2549,10 @@ Variant: return: saved time
 
 - Jordan signs in, opens the work fixture, submits its draft and locks. Jamie signs in, turns on Riley's limit with no daily time and locks. Or Jamie gives Riley thirty daily minutes with H hard and S soft blocked and signs out; Riley signs in, opens the work fixture, finds both blocked apps refused and locks.
 - Riley asks the station for fifteen minutes without soft apps and Jamie approves. Jamie reads Riley's time and signs out. Or at the station Riley's waiting daily time is read, fifteen minutes with soft apps are saved through Request & Use Later, and the saved time is read before and after a wait.
-- Riley signs in, the panels are removed and the work fixture's draft is submitted. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to SDDM. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved.
+- Riley signs in, the panels are removed, the work fixture's draft is submitted and one more character is typed into it. The desktop is left alone until it locks itself; Riley types the right password on its lock screen and returns to the greeter. Or five more minutes without soft apps are requested for use now, cancelled at the password prompt and Approved time is read again; then they are approved.
 - Jordan returns, submits the draft again in the same work window and signs out. Jamie signs in and reads Riley's time, then locks. At the station Riley's Approved time is read, an approval of twenty minutes is cancelled at the password prompt and Approved time is read again; then twenty minutes are approved. Or at the station Riley's running time is read twice, Pause timer is used and Approved time is read again.
-- Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
-- Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at SDDM, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
+- Jamie reads Riley's running time, gives thirty daily minutes and locks. Riley signs in again, types the next character without clicking, deletes both, submits the draft again in the same work window and locks. Or Jamie signs in, reads Riley's saved and daily time, takes the daily time away and signs out.
+- Jamie reads Riley's time, waits with Riley locked, reads it again and locks. Riley signs in before the approved time ends, stays on the desktop past its end and submits the draft again. Jamie reads Riley's time. Or Riley's password is refused at the greeter, then Use saved time is chosen at the station; Riley signs in to the same desktop, opens and closes S, submits the draft again in the same work window and tries H.
 
 ### Scenario 289
 

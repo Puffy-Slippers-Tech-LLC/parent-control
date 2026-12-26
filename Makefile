@@ -92,6 +92,7 @@ PLASMA_SOURCES := plasmaPanel.js plasmaNotifications.js plasmaService.js
 PLASMA_ENV := data/plasma-env/00-oh-no-parent-control.sh data/plasma-env/zz-oh-no-parent-control.sh
 PLASMA_UNITS := oh-no-parent-control-plasma-expiry.service oh-no-parent-control-plasma-locker.socket \
 	oh-no-parent-control-plasma-locker@.service
+PLASMA_SESSION_DROPIN := plasma-workspace.target.d/oh-no-parent-control.conf
 SDDM_THEMES := $(DATADIR)/sddm/themes/.oh-no-parent-control
 PLASMA_LOGIN_COMPONENTS := $(DATADIR)/oh-no-parent-control/plasmalogin/org/kde/breeze/components
 PLASMA_LOGIN_DROPIN := plasma-login.service.d/oh-no-parent-control.conf
@@ -115,7 +116,8 @@ ACTIVATION_MANIFEST_PATHS += \
 	$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf \
 	$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf \
-	$(addprefix $(SYSTEMD_SYSTEM_DIR)/,$(PLASMA_UNITS))
+	$(addprefix $(SYSTEMD_SYSTEM_DIR)/,$(PLASMA_UNITS)) \
+	$(SYSTEMD_USER_DIR)/$(PLASMA_SESSION_DROPIN)
 EXTENSION_SOURCES := accessibility.js branding.js diagnosticEvents.mjs errorHandler.js indicatorLogic.mjs logger.js remainingTimeIndicator.js sessionPreparationClient.js timeCalculationClient.js timerQuery.js
 EXTENSION_SOURCES += gettext.mjs languages.mjs localization.js applicationUi.js gnomeApplicationUiAdapter.js
 EXTENSION_SOURCES += notificationLogic.mjs remainingTimeNotifications.js reminderBanner.js reminderPreview.js
@@ -252,7 +254,7 @@ PACKAGE_SOURCE_FILES += packaging/plasma.py tools/plasma_locker_auth.c tools/pla
 	$(PLASMA_ENV) data/pam-configs/oh-no-parent-control-plasma-locker \
 	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
 	data/tmpfiles.d/oh-no-parent-control-plasma.conf data/systemd/oh-no-parent-control-broker.service.d/plasma.conf \
-	$(addprefix data/systemd/,$(PLASMA_UNITS))
+	$(addprefix data/systemd/,$(PLASMA_UNITS)) data/systemd/user/$(PLASMA_SESSION_DROPIN)
 PACKAGE_SOURCE_FILES += tools/oh-no-parent-control-kiosk-lifecycle \
 	packaging/lifecycle_migration.py packaging/distro_pam.py packaging/fedora_selinux.py
 PACKAGE_SOURCE_FILES += tools/snap_policy.c tools/snap_policy.bpf.c tools/snap_policy.h
@@ -714,6 +716,7 @@ endif
 	chmod 0755 "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-auth"
 	install -m 0755 tools/plasma_locker_check.py "$(DESTDIR)$(LIBEXECDIR)/oh-no-parent-control-plasma-locker-check"
 	install -m 0644 $(addprefix data/systemd/,$(PLASMA_UNITS)) "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/"
+	install -D -m 0644 data/systemd/user/$(PLASMA_SESSION_DROPIN) "$(DESTDIR)$(SYSTEMD_USER_DIR)/$(PLASMA_SESSION_DROPIN)"
 	install -D -m 0644 data/systemd/oh-no-parent-control-broker.service.d/plasma.conf "$(DESTDIR)$(SYSTEMD_SYSTEM_DIR)/oh-no-parent-control-broker.service.d/plasma.conf"
 	install -D -m 0644 data/tmpfiles.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(PREFIX)/lib/tmpfiles.d/oh-no-parent-control-plasma.conf"
 	install -D -m 0644 data/dbus-1/system.d/oh-no-parent-control-plasma.conf "$(DESTDIR)$(DATADIR)/dbus-1/system.d/oh-no-parent-control-plasma.conf"

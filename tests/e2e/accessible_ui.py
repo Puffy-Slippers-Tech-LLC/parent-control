@@ -381,8 +381,10 @@ CHILD_DESKTOP_OPERATIONS |= OVERLAY_OPERATIONS | NATURAL_EXPIRY_OPERATIONS | fro
 CHILD_DESKTOP_OPERATIONS |= NATURAL_REMINDER_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= RILEY_SNAP_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= RILEY_FLATPAK_OPERATIONS
-DRAFT_KEYBOARD = {'fixture-draft-focus': '', 'fixture-draft-ready': '',
-                  'fixture-draft-edited': 'a', 'fixture-draft-continued': 'ab'}
+# Riley's unsaved keyboard input after the draft's first text: in the Flatpak
+# fixture never submitted, in the native one after its first submit.
+DRAFT_KEYBOARD = {f'{app}-draft-{stage}': typed for app in ('fixture', 'native')
+                  for stage, typed in (('focus', ''), ('ready', ''), ('edited', 'a'), ('continued', 'ab'))}
 CHILD_DESKTOP_OPERATIONS |= frozenset(DRAFT_KEYBOARD)
 OPERATIONS |= frozenset(DRAFT_KEYBOARD)
 CHILD_DESKTOP_OPERATIONS |= RILEY_NATIVE_DESKTOP_OPERATIONS
@@ -16164,12 +16166,14 @@ class AccessibleUI:
                                        else 'operation-not-permitted')})
 
     def keyboard_draft(self, operation):
-        """Bind each VM key and its result to Riley's same unsaved Flatpak entry."""
+        """Bind each VM key and its result to Riley's same unsaved entry."""
         from fixture_ui import FixtureUI
         self.require_child_overlay_session()
-        fixture = FixtureUI(self, 'flatpak', require=require)
-        if operation == 'fixture-draft-focus':
-            self.native_app_snapshot('No submitted draft', kind='flatpak', role='A')
+        flatpak = operation.startswith('fixture-')
+        kind, submitted = ('flatpak', 'No submitted draft') if flatpak else ('native', 'ONPC fixture draft')
+        fixture = FixtureUI(self, kind, require=require)
+        if operation.endswith('-focus'):
+            self.native_app_snapshot(submitted, kind=kind, role='A' if flatpak else None)
             fixture.focus_draft()
         expected = 'ONPC fixture draft' + DRAFT_KEYBOARD[operation]
 
@@ -16179,17 +16183,18 @@ class AccessibleUI:
             window = self.snapshot_owned_target(fixture.scope, observation=observation, check_prompt=True)
             if window is None or not self.has_state(window, self.api.StateType.ACTIVE):
                 return None
-            self.flatpak_app_owner(window, 'A', 'primary')
-            current = FixtureUI(self, 'flatpak', require=require, window=window, observation=observation)
+            if flatpak:
+                self.flatpak_app_owner(window, 'A', 'primary')
+            current = FixtureUI(self, kind, require=require, window=window, observation=observation)
             field = current.target('draft')
             if not self.has_state(field, self.api.StateType.FOCUSED):
                 return None
             require(self.has_state(field, self.api.StateType.SENSITIVE)
                     and self.has_state(field, self.api.StateType.EDITABLE), 'ui:draft-not-editable')
-            require(current.text('submitted') == 'No submitted draft', 'ui:draft-submitted')
+            require(current.text('submitted') == submitted, 'ui:draft-submitted')
             if current.text('draft') != expected:
                 return None
-            if operation != 'fixture-draft-focus':
+            if not operation.endswith('-focus'):
                 text = field.get_text_iface()
                 if (self.api.Text.get_caret_offset(text) != len(expected)
                         or self.api.Text.get_n_selections(text) != 0):

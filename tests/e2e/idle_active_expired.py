@@ -4,11 +4,10 @@ from dataclasses import replace
 import time
 
 from accessible_ui import KIOSK_BOUND_OPERATIONS, NAMED_CHILD_OPERATIONS, countdown_seconds
-from app_restart_active import (AppRestartActiveJourney, KUBUNTU_SETUP as ACTIVE_KUBUNTU_SETUP,
-                                PLAN as ACTIVE_PLAN, SETUP as ACTIVE_SETUP, RETURN as ACTIVE_RETURN,
-                                kubuntu_plan, kubuntu_return, parent_visit)
+from app_restart_active import (AppRestartActiveJourney, PLAN as ACTIVE_PLAN, SETUP as ACTIVE_SETUP,
+                                RETURN as ACTIVE_RETURN, active_plan, parent_visit, plasma_return, plasma_setup)
 from countdown import CountdownObservation, check_countdown_balance
-from greeter_entry_cases import kubuntu_selected, run
+from greeter_entry_cases import plasma_plan, plasma_plans, plasma_selected, run
 from installed_journey import record_installed_journey
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_activity_resume,
                             native_blocked_app, native_usable_app, plasma_leave, prefixed_stages,
@@ -111,59 +110,67 @@ PLAN = replace(ACTIVE_PLAN, prefix='idle-active-expired', worker_mode='idle_acti
     assertions_after={'recovered-soft-submitted': 'visible-result'},
 )
 
-# Kubuntu: the same history on Plasma at SDDM. At the deadline Jordan's
-# unattended desktop locks natively; SDDM refuses Jordan's password while the
-# locked desktop stays, until the station's approval.
-KUBUNTU_SETUP = {}
-for stage, tag in ACTIVE_KUBUNTU_SETUP.items():
-    if stage.startswith(('issued-return-', 'issued-leave-', 'before-parent-')) or stage in (
-            'issued-policy', 'before-policy'):
-        continue
-    KUBUNTU_SETUP[stage] = tag
-    if stage == 'jordan-time':
-        KUBUNTU_SETUP['prepared-policy'] = 'ui:revoke-saved-balances'
-KUBUNTU_EARLY = {
-    **sddm_desktop('other-child', 'early-child', 'retained'),
-    **{stage: EARLY[stage] for stage in ('early-idle', 'early-countdown', 'early-resume-opened',
-                                         'early-resume-submit', 'early-resume-submitted')},
-    **plasma_leave('other-child', 'early-leave'),
-    **sddm_desktop('parent', 'early-parent', 'retained'),
-    **{stage: tag for step in kubuntu_return('idle') for stage, tag in step.items()},
-    'tour-countdown': 'ui:child-countdown-present',
-}
-KUBUNTU_RECOVERY = {
-    'expiry-lock': 'system:standard-plasma-expiry-lock',
-    'expired-return': 'system:standard-plasma-return-greeter',
-    **parent_visit('expired-parent'),
-    'expired-policy': 'ui:revoke-saved-balances',
-    **plasma_leave('parent', 'expired-parent-leave'),
-    'denied-child-entry-guard': 'system:standard-entry-retained',
-    **sddm_sign_in('other-child', 'denied-child', result='time-denied'),
-    'denied-retained': 'system:standard-retained-locked',
-    **prefixed_stages('recovery-station', sddm_station_entry()),
-    'recovery-jordan': 'ui:remembered-kiosk-jordan-read',
-    **prefixed_stages('recovery', {
-        **prepared_request(prefix='new', entry='open', initial='observed', **RECOVERY_CHOICES),
-        **approved_request(**RECOVERY_CHOICES, exit='automatic', explicit=True),
-        'new-returned': 'ui:sddm-station-returned'}),
-    **sddm_desktop('parent', 'recovered-parent', 'retained'),
-    'recovered-policy': 'ui:revoke-saved-balances',
-    **plasma_leave('parent', 'recovered-parent-leave'),
-    **sddm_desktop('other-child', 'recovered-child', 'retained'),
-    **{stage: tag for stage, tag in RECOVERY.items() if stage.startswith(('recovered-countdown',
-                                                                         'recovered-resume-', 'recovered-hard-'))},
-    **prefixed_stages('recovered-soft', native_usable_app('command', role='unmatched-soft',
-                                                          desktop_observation=False)),
-}
-KUBUNTU_PLAN = kubuntu_plan('kubuntu-idle-active-expired', 'kubuntu_idle_active_expired',
-    (KUBUNTU_SETUP, KUBUNTU_EARLY, EXPIRY, KUBUNTU_RECOVERY),
-    stage_actions={'parent-desktop': 'keep-ssh-session', 'early-idle': 'early-idle',
-                   'expiry-wait': 'idle-to-expiry'},
-    kiosk_requests={stage: ('other-child', 'parent', GRANT_SECONDS, True)
-                    for stage, tag in KUBUNTU_SETUP.items() if stage.startswith('request-')
-                    and tag.removeprefix('ui:') in KIOSK_BOUND_OPERATIONS},
-    activity_entries=PLAN.activity_entries, activity_checks=PLAN.activity_checks,
-    assertions_after=PLAN.assertions_after)
+
+def plasma_idle_plan(family, provider):
+    """The same history on Plasma; `onpc_plasma_lifecycle::run_idle_active_expired`.
+
+    At the deadline Jordan's unattended desktop locks natively; the greeter
+    refuses Jordan's password while the locked desktop stays, until the
+    station's approval.
+    """
+    entry = dict(provider=provider)
+    setup = {}
+    for stage, tag in plasma_setup(provider).items():
+        if stage.startswith(('issued-return-', 'issued-leave-', 'before-parent-')) or stage in (
+                'issued-policy', 'before-policy'):
+            continue
+        setup[stage] = tag
+        if stage == 'jordan-time':
+            setup['prepared-policy'] = 'ui:revoke-saved-balances'
+    early = {
+        **sddm_desktop('other-child', 'early-child', 'retained', **entry),
+        **{stage: EARLY[stage] for stage in ('early-idle', 'early-countdown', 'early-resume-opened',
+                                             'early-resume-submit', 'early-resume-submitted')},
+        **plasma_leave('other-child', 'early-leave'),
+        **sddm_desktop('parent', 'early-parent', 'retained', **entry),
+        **{stage: tag for step in plasma_return(provider, 'idle') for stage, tag in step.items()},
+        'tour-countdown': 'ui:child-countdown-present',
+    }
+    recovery = {
+        'expiry-lock': 'system:standard-plasma-expiry-lock',
+        'expired-return': 'system:standard-plasma-return-greeter',
+        **parent_visit('expired-parent', provider),
+        'expired-policy': 'ui:revoke-saved-balances',
+        **plasma_leave('parent', 'expired-parent-leave'),
+        'denied-child-entry-guard': 'system:standard-entry-retained',
+        **sddm_sign_in('other-child', 'denied-child', result='time-denied', **entry),
+        'denied-retained': 'system:standard-retained-locked',
+        **prefixed_stages('recovery-station', sddm_station_entry(**entry)),
+        'recovery-jordan': 'ui:remembered-kiosk-jordan-read',
+        **prefixed_stages('recovery', {
+            **prepared_request(prefix='new', entry='open', initial='observed', **RECOVERY_CHOICES),
+            **approved_request(**RECOVERY_CHOICES, exit='automatic', explicit=True),
+            'new-returned': f'ui:{provider}-station-returned'}),
+        **sddm_desktop('parent', 'recovered-parent', 'retained', **entry),
+        'recovered-policy': 'ui:revoke-saved-balances',
+        **plasma_leave('parent', 'recovered-parent-leave'),
+        **sddm_desktop('other-child', 'recovered-child', 'retained', **entry),
+        **{stage: tag for stage, tag in RECOVERY.items() if stage.startswith((
+            'recovered-countdown', 'recovered-resume-', 'recovered-hard-'))},
+        **prefixed_stages('recovered-soft', native_usable_app('command', role='unmatched-soft',
+                                                              desktop_observation=False)),
+    }
+    return active_plan(family + '-idle-active-expired', provider, (setup, early, EXPIRY, recovery),
+        stage_actions={'parent-desktop': 'keep-ssh-session', 'early-idle': 'early-idle',
+                       'expiry-wait': 'idle-to-expiry'},
+        kiosk_requests={stage: ('other-child', 'parent', GRANT_SECONDS, True)
+                        for stage, tag in setup.items() if stage.startswith('request-')
+                        and tag.removeprefix('ui:') in KIOSK_BOUND_OPERATIONS},
+        activity_entries=PLAN.activity_entries, activity_checks=PLAN.activity_checks,
+        assertions_after=PLAN.assertions_after)
+
+
+PLASMA_PLANS = plasma_plans(plasma_idle_plan)
 
 
 class IdleJourney(AppRestartActiveJourney):
@@ -277,8 +284,8 @@ def execute(recorder, context):
     from e2e_fixture_preparation import ACTIVITY_SUBSETS
     context.fixture_subsets = ACTIVITY_SUBSETS
     context.fixture_caller = 'E2E-022/idle-active-expired'
-    if kubuntu_selected():
-        run(recorder, context, KUBUNTU_PLAN, IdleJourney, 3600,
+    if plasma_selected(context):
+        run(recorder, context, plasma_plan(context, PLASMA_PLANS), IdleJourney, 3600,
             {'early-idle': interval_action(15), 'idle-to-expiry': IdleJourney.idle_to_expiry})
         return
     record_installed_journey(recorder, context, PLAN, timeout=3600, journey_type=IdleJourney,

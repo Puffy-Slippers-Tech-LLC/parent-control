@@ -230,29 +230,17 @@ sub run {
             $ready->{kiosk_request});
         return;
     }
-    # E2E-022 lifecycle histories on Kubuntu (onpc_plasma_lifecycle).
-    for my $mode (qw(reboot_active idle_active_expired suspend_wake_active suspend_wake_expired)) {
-        next unless $ready->{"kubuntu_$mode"};
+    # E2E-022 lifecycle histories on Plasma, and E2E-076 (plasma_expiry_station.py, plasma_station_saved_time.py).
+    my %plasma = (plasma_expiry_station => \&onpc_plasma_expiry_station::run,
+        plasma_station_saved_time => \&onpc_plasma_station_saved_time::run,
+        map { $_ => onpc_plasma_lifecycle->can("run_$_") }
+            qw(reboot_active idle_active_expired suspend_wake_active suspend_wake_expired));
+    for my $history (sort keys %plasma) {
+        my $provider = $ready->{"kubuntu_$history"} ? 'sddm' : $ready->{"fedora_$history"} ? 'plasmalogin' : next;
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_plasma_lifecycle->can("run_$mode")->(\&exchange, $ready->{invocations},
-            $ready->{challenge_bindings}, $ready->{kiosk_request});
-        return;
-    }
-    # E2E-076 on Kubuntu (plasma_expiry_station.py).
-    if ($ready->{kubuntu_plasma_expiry_station}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_plasma_expiry_station::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
-            $ready->{kiosk_request});
-        return;
-    }
-    # E2E-076 saved time on Kubuntu (plasma_station_saved_time.py).
-    if ($ready->{kubuntu_plasma_station_saved_time}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_plasma_station_saved_time::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
-            $ready->{kiosk_request});
+        $plasma{$history}->(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request}, $provider);
         return;
     }
     # E2E-077 on Kubuntu (plasma_panel_toggle.py).
@@ -1882,10 +1870,11 @@ sub run {
         return;
     }
     for my $step (qw(refused entry exit)) {
-        next unless $ready->{"fixture_sddm_station_$step"};
+        my $provider = $ready->{"fixture_sddm_station_$step"} ? 'sddm'
+            : $ready->{"fixture_plasmalogin_station_$step"} ? 'plasmalogin' : next;
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_sddm::fixture_station(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step);
+        onpc_sddm::fixture_station(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step, $provider);
         return;
     }
     for my $step (qw(locker launcher parent-notice activation-modal)) {

@@ -616,10 +616,17 @@ def station_tile_choice(name, session=None, provider='sddm'):
             **({**choice, **moves} if provider == 'sddm' else {**moves, **choice})}
 
 
+def station_desktop_choice(name, session, provider='sddm'):
+    """Choose the desktop the station tile would open; `onpc_sddm::_choose_station_desktop`.
+
+    SDDM has one choice; Plasma Login Manager's belongs to the station's tile."""
+    return ({f'{name}-greeter': 'ui:sddm-greeter-ready', **greeter_desktop_choice(name, session)}
+            if provider == 'sddm' else station_tile_choice(name, session, provider))
+
+
 def sddm_station_x11_refusal(provider='sddm'):
     """Choose Xfce and require the station tile to be refused on the same greeter."""
-    return {**({'x11-greeter': 'ui:sddm-greeter-ready', **greeter_desktop_choice('x11', 'xfce')}
-               if provider == 'sddm' else station_tile_choice('x11', 'xfce', provider)),
+    return {**station_desktop_choice('x11', 'xfce', provider),
             'x11-refused': f'ui:{provider}-station-x11-refused',
             'x11-returned': f'ui:{provider}-station-returned'}
 
@@ -671,26 +678,22 @@ def sddm_desktop(role, name, entry, *, provider='sddm'):
     """
     require(entry in ('fresh', 'retained'), 'journey:sddm-desktop')
     routes = 'standard' if role == 'other-child' else role
-    desktop = 'plasma' if provider == 'sddm' else provider
     return {f'{name}-entry-guard': f'system:{routes}-entry-{entry}',
             **sddm_sign_in(role, name, provider=provider),
-            f'{name}-desktop': f'system:{routes}-{desktop}-' + ('desktop' if entry == 'fresh' else 'retained-desktop')}
+            f'{name}-desktop': f'system:{routes}-plasma-' + ('desktop' if entry == 'fresh' else 'retained-desktop')}
 
 
-def plasma_leave(role, name, *, logout=False, provider='sddm'):
+def plasma_leave(role, name, *, logout=False):
     """Lock the unlocked Plasma desktop and show the greeter while keeping the session.
 
-    With `logout` the account signs out to SDDM instead, while other desktops
-    stay locked. `onpc_plasma_lifecycle::leave` observes the same stages.
+    With `logout` the account signs out to the greeter instead, while other
+    desktops stay locked. `onpc_plasma_lifecycle::leave` observes the same stages.
     """
-    require(provider == 'sddm' or provider == 'plasmalogin' and role in ('parent', 'child') and not logout,
-            'journey:plasma-provider')
     routes = 'standard' if role == 'other-child' else role
     if logout:
         return {f'{name}-logout': f'system:{routes}-plasma-logout-retained'}
-    desktop = 'plasma' if provider == 'sddm' else provider
-    return {f'{name}-lock': f'system:{routes}-{desktop}-lock',
-            f'{name}-return': f'system:{routes}-{desktop}-return-greeter'}
+    return {f'{name}-lock': f'system:{routes}-plasma-lock',
+            f'{name}-return': f'system:{routes}-plasma-return-greeter'}
 
 
 def fresh_desktop(account, expected='success', *, product_free=False):

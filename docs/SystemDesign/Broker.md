@@ -322,8 +322,9 @@ screen, or on SDDM to another desktop that is still signed in.
   [stops the desktop services](https://gitlab.gnome.org/GNOME/gnome-session/-/blob/50.0/gnome-session/leader-systemd.c)
   when its leader dies, as it does after a clean request. PAM's session-close
   modules do not run for the killed session.
-- **SDDM:** SIGTERM to the session leader, SDDM's
-  [helper](https://github.com/sddm/sddm/blob/4fe234b/src/helper/HelperApp.cpp),
+- **SDDM and Plasma Login Manager:** SIGTERM to the session leader, the
+  manager's helper ([SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/helper/HelperApp.cpp),
+  [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/HelperApp.cpp#L44-L54)),
   which stops Plasma and closes the session. An open KDE crash dialog can delay
   that past the broker's five-second check. The form then shows a failure, and
   the sign-out completes later. After SIGKILL, Plasma's services keep
@@ -333,8 +334,28 @@ screen, or on SDDM to another desktop that is still signed in.
   [authentication error 1](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp)
   and keeps the dead display, a black screen.
 
+A terminated Plasma [stops only its own target](https://github.com/KDE/plasma-workspace/blob/v6.8.4/startkde/startplasma.cpp#L762-L775).
+KWin, the shell and the lock screen belong to the graphical session, which
+ends once no running service needs it. On Fedora 44 and 45 the desktop portal
+[needs it for as long as the portal runs](https://github.com/flatpak/xdg-desktop-portal/blob/1.22.2/src/xdg-desktop-portal.service.in),
+so the old session stayed `closing` and the child's next sign-in showed its
+dead screen. Ubuntu 26.04's older portal does not. A
+[packaged setting](../../data/systemd/user/plasma-workspace.target.d/oh-no-parent-control.conf)
+for every Plasma desktop passes the stop of Plasma's target on to the graphical
+session, which an ordinary sign-out
+[stops itself](https://github.com/KDE/plasma-workspace/blob/v6.8.4/startkde/plasma-shutdown/shutdown.cpp#L155-L166).
+GNOME and the station have no such target. Plasma loads the setting when a
+desktop starts, so a desktop opened before the package arrived gains it at its
+next sign-in, or sooner where the package manager reloads user services, as
+Fedora's does. Removing the package removes the setting.
+
 The broker independently verifies desktop exit, and the station refreshes
-the measured allowance state.
+the measured allowance state. logind can remove the ended session during that
+refresh. Whenever a listed session ends before the broker can read its
+properties, the broker discards the listing and logs one fresh attempt within
+the original deadline. A second loss fails the read. Only the best-effort
+[expiry watch](../../broker/oh_no_parent_control/plasma_expiry.py) skips the
+session instead.
 
 ## Authorization and grant transactions
 

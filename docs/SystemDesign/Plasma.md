@@ -1389,9 +1389,19 @@ required before support: same-user isolation of the lock screen's
 authentication worker under the stock `ptrace_scope=0`, and loss of lock
 after a compositor restart with a stale hint.
 
-Both guests also had GDM, GNOME Shell and GNOME Classic installed.
-The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
+**Station checks.** On 26 December 2026 installed check 267 and E2E case
+286 passed on both guests. With Plasma or GNOME selected, the tile opened
+only the request form by click, Enter and Space. So did the account name
+typed through **Other…** with Plasma selected. The form matched the child's
+screen layout. With Xfce selected the greeter showed **Login Failed**
+and opened no session. A cancelled approval changed nothing. A real
+20-minute approval reached the right child, and the parent returned to
+the same desktop. Check 267 refused every wrong, missing or stale launch
+request, with and without the broker, and found the Breeze import only in
+the greeter. Escape also blanks this greeter, and the next key only wakes it.
+
+The stock guests in the first observations also had GDM, GNOME Shell and
+GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.
-Clean KDE dependencies, direct unlock,
-station confinement and installed enforcement still need
+Direct unlock and the remaining installed enforcement still need
 [qualification](#fedora-kde-qualification).

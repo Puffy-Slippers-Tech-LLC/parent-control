@@ -368,8 +368,8 @@ The [shared route](Plasma.md#shared-station-routing) uses native
 passwordless authentication on both SDDM and Plasma Login Manager. A tile
 and a typed account name go through the same checks. The DEB configures
 SDDM's X11 greeter. The station runs on Wayland with either manager.
-The RPM keeps Fedora's native greeter. [Installed qualification](Plasma.md#fedora-kde-qualification)
-is pending.
+The RPM keeps Fedora's native greeter. The [installed station checks](Plasma.md#fedora-kde-observations)
+passed on Fedora KDE 44 and 45.
 
 The [PAM module](../../tools/pam_oh_no_parent_control.c) recognizes both
 services even without installed hooks. At the account step, it holds the

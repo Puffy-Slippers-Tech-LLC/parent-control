@@ -236,6 +236,8 @@ Dormant support in `execution_probe.py`, `probe_channel.py`,
 `probe_generation.py` and fixed native gate/witness payloads explores this boundary.
 It is not connected to policy commits and never returns a policy receipt;
 `executed` remains false even for positive native lifecycle diagnostics.
+Kubuntu 26.04's initramfs mounts `/run` with `noexec`, so the witness cannot
+start there and installed check 267 fails at that step.
 
 The adapter uses an owned single-use Unix D-Bus sender and a separate shared
 read-only observer on the same bus. Only the sender creates/releases a fixed

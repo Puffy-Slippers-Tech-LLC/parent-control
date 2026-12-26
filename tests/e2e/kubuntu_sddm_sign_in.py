@@ -28,16 +28,21 @@ from kiosk_approved_flow import approved_request
 from parent_setup_qualification import ParentJourneyQualification
 from private_artifacts import require
 from request_flow import prepared_request
+from saved_time_kiosk_pause_reuse import SavedTimeKioskPauseReuseJourney
 from synthetic_files import diagnostic_export_actions
 from ui_observations import SettingsObservation
 
 
+# Each greeter's Plasma session opens Parent under its own login service.
+PARENT_COMMANDS = {'sddm': 'ui:plasma-parent-command-launch', 'plasmalogin': 'ui:plasmalogin-parent-command-launch'}
+
+
 # Parent signs in and gives the child the declared daily minutes.
-def limits(entry, minutes=30):
+def limits(entry, minutes=30, provider='sddm'):
     return {
         **entry,
         'parent-desktop': 'system:parent-plasma-desktop',
-        **{**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'},
+        **{**parent_management(), 'parent-command': PARENT_COMMANDS[provider]},
         'allowance-configured': {30: 'ui:time-explanation-setup-thirty-read',
                                  0: 'ui:time-explanation-setup-zero-read'}[minutes],
         'saved-settings': 'ui:parent-selected',
@@ -64,10 +69,10 @@ def visit(name, allowance, session=None):
 
 
 def invoked(stage_tags):
-    """SDDM and Plasma lock screen stages; the shared kiosk approval observes the station's return."""
+    """Greeter and Plasma lock screen stages; the shared kiosk approval observes the station's return."""
     return tuple(stage for stage, tag in stage_tags.items()
-                 if tag.startswith(('ui:sddm-', 'ui:plasma-locker-'))
-                 and tag != 'ui:sddm-station-returned')
+                 if tag.startswith(('ui:sddm-', 'ui:plasmalogin-', 'ui:plasma-locker-'))
+                 and not tag.endswith('-station-returned') and tag != PARENT_COMMANDS['plasmalogin'])
 
 
 def first_limits(minutes):
@@ -214,6 +219,22 @@ def station_grant(choices=LOCKER_CHOICES):
             'new-returned': 'ui:sddm-station-returned'}
 
 
+def cancelled_then_approved(choices, provider='sddm'):
+    """At the station's form for the selected child: a cancelled approval adds nothing, then a real grant exits.
+
+    `onpc_sddm::cancelled_then_approved` performs the same requests; `kiosk_request` binds both."""
+    return {'cancelled-request-tab': 'ui:kiosk-saved-tab-request',
+            **prefixed_stages('cancelled', prepared_request(prefix='new', entry='open', initial='observed',
+                                                            **choices)),
+            'cancelled-prompt': 'ui:kiosk-mate-bound-cancel',
+            'cancelled-tab': 'ui:kiosk-saved-tab-approved',
+            'cancelled-read': 'ui:kiosk-saved-read',
+            'request-tab': 'ui:kiosk-saved-tab-request',
+            **prepared_request(prefix='new', entry='open', initial='observed', **choices),
+            **approved_request(exit='automatic', explicit=True, **choices),
+            'new-returned': f'ui:{provider}-station-returned'}
+
+
 def locked_resume():
     """From the account list Parent signs in and out, bringing the child's lock screen forward."""
     return {**sddm_sign_in('parent', 'resume'),
@@ -346,6 +367,16 @@ class StationApprovalJourney(KioskApprovalJourney):
 
     def __init__(self, context, progress, plan, *, actions=None):
         super().__init__(context, progress, plan, actions=actions, daily_seconds=0)
+
+    def check_settings(self, stage, observed):
+        """`cancelled_then_approved`'s cancelled approval leaves the child without time."""
+        super().check_settings(stage, observed)
+        if stage == 'cancelled-prompt':
+            mate = observed['ui']['mate']
+            require(mate['cancelled'] is True and mate['duration_seconds'] == self.plan.kiosk_request[2],
+                    'station-approval:cancelled-approval')
+        elif stage == 'cancelled-read':
+            SavedTimeKioskPauseReuseJourney.check_balance(observed['ui']['saved_time'], 'none', 0)
 
 
 class PlasmaLockerJourney(StationApprovalJourney):

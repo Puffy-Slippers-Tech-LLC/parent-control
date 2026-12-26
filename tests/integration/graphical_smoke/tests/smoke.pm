@@ -236,6 +236,13 @@ sub run {
         onpc_sddm::run_station_entry_layout(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
+    if ($ready->{fedora_station_entry}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_fedora_station_entry(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request});
+        return;
+    }
     if ($ready->{kubuntu_greeter_sign_in}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

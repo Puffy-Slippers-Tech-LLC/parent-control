@@ -1167,8 +1167,9 @@ class InstalledJourney:
                 self.capture_protection = None
             if 'grid_outcome' in observed.get('ui', {}):
                 reply['grid_outcome'] = observed['ui']['grid_outcome']
-            if 'entry_focus' in observed.get('ui', {}):
-                reply['entry_focus'] = observed['ui']['entry_focus']
+            for key in ('entry_focus', 'menu_position'):
+                if key in observed.get('ui', {}):
+                    reply[key] = observed['ui'][key]
             if 'shortcut' in observed.get('ui', {}):
                 reply['shortcut_outcome'] = observed['ui']['shortcut']['outcome']
             if tag in ('ui:gdm-child-denied-return-ready', 'ui:gdm-child-denied-return-state'):

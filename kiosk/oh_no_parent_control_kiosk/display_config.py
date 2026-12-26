@@ -29,6 +29,8 @@ LAYOUT_MODES = {'logical': 1, 'physical': 2}
 ROTATIONS = {'normal': 0, 'left': 1, 'upside_down': 2, 'right': 3}
 KWIN_TRANSFORMS = ('Normal', 'Rotated90', 'Rotated180', 'Rotated270',
                    'Flipped', 'Flipped90', 'Flipped180', 'Flipped270')
+# The kernel's interlace and double-scan mode flags, as KWin saves them.
+DRM_MODE_FLAG_INTERLACE, DRM_MODE_FLAG_DBLSCAN = 0x10, 0x20
 STATE_SIGNATURE = '(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})'
 RESOURCES_SIGNATURE = '(ua(uxiiiiiuaua{sv})a(uxiausauaua{sv})a(uxuudu)ii)'
 TIMEOUT_MS = 10000
@@ -129,6 +131,36 @@ def _kwin_matching_outputs(setup, outputs, specs, edid_hashes):
     return matching
 
 
+def _kwin_mode(mode):
+    """Return ``(width, height, rate)`` from any form in which KWin saves a mode.
+
+    KWin 6.8 saves the kernel's timings as ``cvt``, or a ``basic`` mode where
+    its backend has none. Earlier releases saved the basic values directly.
+    KWin reads the forms in that order.
+    """
+    def positive(source, *keys):
+        values = [source[key] for key in keys]
+        if any(type(value) is not int or not 0 < value < 2**31 for value in values):
+            raise ValueError('invalid KWin output mode')
+        return values
+
+    if not isinstance(mode, dict):
+        raise ValueError('invalid KWin output mode')
+    timings = mode.get('cvt')
+    if not timings:
+        # KWin saves integer millihertz.
+        width, height, millihertz = positive(mode.get('basic') or mode, 'width', 'height', 'refreshRate')
+        return width, height, millihertz / 1000
+    width, height, clock, htotal, vtotal = positive(timings, 'hdisplay', 'vdisplay', 'clock', 'htotal', 'vtotal')
+    vscan, flags = timings.get('vscan', 0), timings.get('flags', 0)
+    if (any(type(value) is not int or not 0 <= value < 2**31 for value in (vscan, flags)) or
+            flags & (DRM_MODE_FLAG_INTERLACE | DRM_MODE_FLAG_DBLSCAN)):
+        # Mutter's releases calculate different rates for these two kinds.
+        raise ValueError('unsupported KWin output timings')
+    # Mutter calculates its rate from the same kernel timings; the clock is in kHz.
+    return width, height, clock * 1000 / (htotal * vtotal * max(vscan, 1))
+
+
 def _kwin_configuration(matching):
     enabled = []
     for spec, (entry, output) in matching.items():
@@ -139,10 +171,7 @@ def _kwin_configuration(matching):
             continue
         if entry.get('replicationSource') not in (None, ''):
             raise ValueError('KWin output is a replica')
-        mode = output['mode']
-        width, height, millihertz = (mode[key] for key in ('width', 'height', 'refreshRate'))
-        if any(type(value) is not int or not 0 < value < 2**31 for value in (width, height, millihertz)):
-            raise ValueError('invalid KWin output mode')
+        width, height, rate = _kwin_mode(output['mode'])
         scale = output.get('scale', 1)
         transform = KWIN_TRANSFORMS.index(output.get('transform', 'Normal'))
         x, y = (entry['position'][axis] for axis in ('x', 'y'))
@@ -151,9 +180,9 @@ def _kwin_configuration(matching):
                 any(type(value) is not int or not -(2**31) <= value < 2**31 for value in (x, y)) or
                 type(priority) is not int or not 0 <= priority < 2**31):
             raise ValueError('invalid KWin output layout')
-        # KWin saves integer millihertz. Its mode flags describe provenance,
-        # while the station always requests a fixed, progressive KWin mode.
-        member = (spec[0], width, height, millihertz / 1000, False, False, False)
+        # KWin's own mode flags describe provenance, while the station always
+        # requests a fixed, progressive KWin mode.
+        member = (spec[0], width, height, rate, False, False, False)
         enabled.append((priority, x, y, scale, transform, (member,)))
     if not enabled:
         raise ValueError('no enabled KWin output')

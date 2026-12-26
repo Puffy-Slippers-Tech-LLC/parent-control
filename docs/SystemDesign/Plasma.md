@@ -798,7 +798,9 @@ In the station, the broker can read
 the selected child's [saved display layout](State.md#persistent-and-derived-state)
 while the child is signed out. The [GTK display helper](../../kiosk/oh_no_parent_control_kiosk/display_config.py)
 converts [KWin outputs and setups](https://github.com/KDE/kwin/blob/v6.6.5/src/outputconfigurationstore.cpp#L1297-L1511)
-into the same layout used for Mutter. Both use the same mode selection,
+into the same layout used for Mutter. It reads each
+[form of KWin's saved mode](State.md#persistent-and-derived-state), including
+the kernel timings that KWin 6.8.4 saves on Fedora. Both use the same mode selection,
 unchanged-screen check and persistent application in GNOME Kiosk.
 [Station display requirement](../Specification.md#request-station)
 

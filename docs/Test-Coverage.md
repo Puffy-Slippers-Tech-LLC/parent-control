@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 128 | 118 | 113 | 113 | 119 | 112 | 119 | 112 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 1 | 155 | 1 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7701** | **282** | **132** | **127** | **267** | **274** | **113** | **274** | **113** |  |
+| Installed system | — | 128 | 118 | 113 | 113 | 119 | 114 | 119 | 114 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 154 | 14 | 14 | 154 | 155 | 2 | 155 | 2 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7701** | **282** | **132** | **127** | **267** | **274** | **116** | **274** | **116** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -199,7 +199,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [283](#scenario-283) | A limited child signs in at the sign-in screen, never automatically | `E2E-072/limited-child-signs-in-at-greeter` | ready |
 | [284](#scenario-284) | A limited child unlocks Plasma's lock screen only with time | `E2E-073/kubuntu-direct-child-unlock` | ready |
 | [285](#scenario-285) | A limited child returns to locked Plasma work through SDDM | `E2E-074/kubuntu-retained-greeter-return` | ready |
-| [286](#scenario-286) | The request station opens from SDDM with the child's screen layout | `E2E-075/kubuntu-station-entry-and-layout` | ready |
+| [286](#scenario-286) | The request station opens from a Plasma greeter with the child's screen layout | `E2E-075/kubuntu-station-entry-and-layout` | ready |
 | [287](#scenario-287) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: retained work) | `E2E-076/plasma-expiry-station-retained-work` | ready |
 | [288](#scenario-288) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: saved time) | `E2E-076/plasma-station-pause-and-saved-time` | ready |
 | [289](#scenario-289) | The Plasma countdown follows Parent, warns the child and opens one request window | `E2E-077/plasma-panel-toggle-and-request` | ready |
@@ -2503,7 +2503,7 @@ Variant: return: retained greeter
 
 ### Scenario 286
 
-**The request station opens from SDDM with the child's screen layout**
+**The request station opens from a Plasma greeter with the child's screen layout**
 
 Case: `E2E-075/kubuntu-station-entry-and-layout` · Category: customer-journey · Status: **ready**
 
@@ -2511,14 +2511,14 @@ Variant: entry: click enter space
 
 **Steps:**
 
-- Riley signs in to Plasma, saves a screen layout with another resolution and scale, and signs out. Jamie signs in, turns on Riley's limit with thirty minutes and signs out.
+- Riley signs in to Plasma, saves a screen layout with another resolution and scale, and signs out. Jamie signs in, turns on Riley's limit, with thirty minutes on Kubuntu and none on Fedora, and signs out.
 - Click the station's tile. Read the screen, select Riley, then Jordan, then Riley again, and cancel.
-- At the account list check the station's tile while remembered, after Escape, after Right to an ordinary account and after Left back to it.
-- Jamie signs in to Plasma with a password and signs out.
-- Click Jordan's tile, press Left to the station and Enter to open it. Read the screen and cancel.
-- Choose GNOME, click Jordan's tile, press Left to the station and Space to open it. Read the screen and cancel.
+- At the account list check the station's tile while remembered, after Escape, after an arrow key to an ordinary account and after the opposite arrow back to it.
+- Jamie signs in to Plasma with a password and signs out. On Fedora, type the station's account name through Other, with Plasma chosen and no password, read the screen and cancel.
+- Click Jordan's tile, press the arrow key to the station and Enter to open it. Read the screen and cancel.
+- Click Jordan's tile, press the arrow key to the station and, with GNOME chosen, Space to open it. Read the screen and cancel.
 - Choose Xfce and click the station's tile.
-- Check the desktop menu and choose Plasma. Jamie signs in and signs out.
+- Check the desktop menu and choose Plasma. Jamie signs in and, on Kubuntu, signs out. On Fedora Jamie opens the Parent App, locks the desktop and switches user. At the station Jamie cancels one approval for Riley, then approves twenty minutes, returns to the same desktop and reads Riley's balance.
 
 ### Scenario 287
 

@@ -2162,23 +2162,27 @@ class UiObservations:
                     and provider['locale'] == 'en_US.UTF-8' and provider['keyboard'] == [['xkb', 'us']],
                     'ui:greeter-provider-response')
             expected[key] = provider
-        if operation in accessible_ui.SDDM_SESSION_OPERATIONS:
-            require(result.get('sddm_session') ==
-                    accessible_ui.SDDM_SESSIONS[accessible_ui.SDDM_SESSION_OPERATIONS[operation]],
+        if operation in accessible_ui.GREETER_SESSION_OPERATIONS:
+            names = accessible_ui.GREETER_SESSIONS[operation.split('-')[0]]
+            require(result.get('sddm_session') == names[accessible_ui.GREETER_SESSION_OPERATIONS[operation]],
                     'ui:sddm-session-response')
             expected['sddm_session'] = result['sddm_session']
+        if operation in accessible_ui.PLASMALOGIN_SESSION_MENUS:
+            position = result.get('menu_position')
+            require(type(position) is int and 0 <= position < 10, 'ui:greeter-menu-response')
+            expected['menu_position'] = position
         if operation in accessible_ui.SDDM_ENTRY_RESULTS:
             entry = result.get('sddm_entry')
             require(type(entry) is dict and entry.keys() == {'message', 'retained'}
                     and entry['message'] in ('', *accessible_ui.SDDM_REFUSAL_MESSAGES)
                     and type(entry['retained']) is bool, 'ui:sddm-entry-response')
             expected['sddm_entry'] = entry
-        if operation in ('sddm-station-current', 'sddm-station-x11-refused'):
+        if operation in accessible_ui.STATION_OPERATIONS and operation.endswith(('-current', '-x11-refused')):
             station = result.get('sddm_station')
             require(type(station) is dict and (
                 station.keys() == {'icon_exposed'} and type(station['icon_exposed']) is bool
-                if operation == 'sddm-station-current' else
-                station.keys() == {'refusal'} and station['refusal'] in accessible_ui.SDDM_STATION_REFUSALS),
+                if operation.endswith('-current') else
+                station.keys() == {'refusal'} and station['refusal'] in accessible_ui.SDDM_REFUSAL_MESSAGES),
                 'ui:sddm-station-response')
             expected['sddm_station'] = station
         if operation in accessible_ui.STATION_DISPLAY_OPERATIONS:

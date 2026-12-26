@@ -22,7 +22,8 @@ from system_assertions import accepted, account_property, account_state, account
 LIMITS = 'com.endlessm.ParentalControls.SessionLimits'
 GDM_PASSWORD = 'gdm-password'
 UNPAIRED_SERVICES = ('login', 'sshd')
-SERVICES = (GDM_PASSWORD, 'gdm-autologin', *UNPAIRED_SERVICES)
+AUTOLOGIN_SERVICES = ('gdm-autologin', 'sddm-autologin', 'plasmalogin-autologin')
+SERVICES = (GDM_PASSWORD, *AUTOLOGIN_SERVICES, *UNPAIRED_SERVICES)
 # Automatic and unpaired sign-ins refuse limited children at the account step.
 PAM_PERM_DENIED = 6
 NON_GDM_DENIAL = 'onpc.pam limited sign-in outcome=denied route=non-gdm service='
@@ -243,11 +244,16 @@ def pam_probe(service, report):
         pam.pam_end(handle, 0)
 
 
-def verify_pam_scopes(record, services=SERVICES):
+def verify_pam_scopes(record):
     """Share policy setup; each PAM stack still owns its native scope witness."""
     accounts = identities()
-    guest.require(bool(services) and all(service in SERVICES for service in services),
-                  'expiry:pam-service')
+    display = guest.display_pam_services()[0]
+    if display == GDM_PASSWORD:
+        services = (GDM_PASSWORD, 'gdm-autologin', *UNPAIRED_SERVICES)
+    else:
+        # A Plasma login manager admits a child only through its own root
+        # helper's launch request, which this synthetic caller cannot make.
+        services = (display + '-autologin', *UNPAIRED_SERVICES)
     child, parent = accounts['child'], accounts['parent']
     before = account_state(accounts['other'])
     accepted(call(parent, 'SetParentControl', '(ubu)', (child, True, 0)))

@@ -25,6 +25,7 @@ sub scope {
     $section->{stage_prefix} = ($self->{stage_prefix} // '') . $prefix . '-';
     $section->{parent_journey} = $self;
     $section->{local_scope} = $prefix;
+    $section->{provider} = $self->{provider}; # The attempt's greeter.
     return $section;
 }
 

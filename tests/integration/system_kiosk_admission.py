@@ -2,6 +2,8 @@
 
 import ctypes
 from contextlib import ExitStack, contextmanager
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 import json
 import os
 from pathlib import Path
@@ -15,7 +17,8 @@ import sys
 import system_guest as guest
 
 
-SERVICES = ('gdm-password', 'sddm', 'login', 'sshd', 'su-l')
+PLASMA_SERVICES = ('sddm', 'plasmalogin')
+SERVICES = ('gdm-password', *PLASMA_SERVICES, 'login', 'sshd', 'su-l')
 USERS = {'ordinary': 'onpc-parent-jamie', 'other': 'onpc-child-jordan',
          'kiosk': 'oh-no-parent-control'}
 INTERFACE = 'org.freedesktop.Accounts.User'
@@ -23,23 +26,46 @@ DEDICATED = ('oh-no-parent-control', 'wayland')
 PAM_SYSTEM_ERR = 4
 PAM_PERM_DENIED = 6
 PAM_AUTH_ERR = 7
-DURABLE_SERVICES = ('gdm-password', 'systemd-user')
+PAM_SESSION_ERR = 14
+DURABLE_SERVICES = ('gdm-password', *PLASMA_SERVICES, 'systemd-user')
+LOGIN_CHECK = Path('/usr/libexec/oh-no-parent-control-login-check')
+PLASMA_ENTRY = Path('/usr/share/wayland-sessions/plasma.desktop')
+PLASMA_OVERRIDE = Path('/usr/local/share/wayland-sessions/plasma.desktop')
+BREEZE_IMPORT = 'QML_IMPORT_PATH=/usr/share/oh-no-parent-control/plasmalogin'
+BREEZE_COMPONENTS = '/usr/lib64/qt6/qml/org/kde/breeze/components'
+# The station check's answer to each launch request a Plasma greeter could make.
+STATION_ROUTES = {
+    'account': 'allowed', 'session': 'allowed', 'wrong-uid': 'account',
+    'absent-route': 'plasma-route', 'retired-station-command': 'plasma-route',
+    'unwrapped-choice': 'plasma-route', 'stale-choice': 'plasma-route'}
 
 
 def display_service():
-    """The active login manager's normal sign-in service: GDM's or SDDM's."""
+    """The active login manager's normal sign-in service."""
     return guest.display_pam_services()[0]
 
 
 def admission_service():
     """A service whose account step alone takes and checks the station lease.
 
-    SDDM's account step also needs its station authentication, which only the
-    real SDDM helper can satisfy. Synthetic callers there use the shared login
-    account gate, which takes the same admission lease.
+    A Plasma login manager's account step also needs the launch request of its
+    own root helper. Synthetic callers there use the shared login account gate,
+    which takes the same admission lease.
     """
     display = display_service()
-    return 'login' if display == 'sddm' else display
+    return 'login' if display in PLASMA_SERVICES else display
+
+
+def station_shell():
+    """Plasma Login Manager hides accounts whose shell is the usual nologin path."""
+    return ('/usr/libexec/oh-no-parent-control-nologin' if display_service() == 'plasmalogin'
+            else '/usr/sbin/nologin')
+
+
+def vendor_caller(service, role):
+    """Fedora's login manager label is needed to take the station's shared lease."""
+    return (role == 'kiosk' and guest.package_path().suffix == '.rpm' and
+            (service in ('gdm-password', *PLASMA_SERVICES) or service == admission_service()))
 
 
 def empty_token_conversation(user, *, token=b''):
@@ -115,7 +141,8 @@ def pam_callback(service, role, callback, *, durable=False, hold=None, token=b''
                      role in ('ordinary', 'other') and isinstance(token, bytes) and
                      1 <= len(token) <= 256 and b'\0' not in token))),
                   'kiosk-admission:arguments')
-    if service == 'gdm-password' and role == 'kiosk' and guest.package_path().suffix == '.rpm':
+    if (service in ('gdm-password', *PLASMA_SERVICES) and role == 'kiosk' and
+            guest.package_path().suffix == '.rpm'):
         from system_kiosk_confinement import caller_identity
         guest.require(Path('/proc/self/attr/current').read_text().strip().rstrip('\0') ==
                       caller_identity(service)[0], 'kiosk-admission:caller-context')
@@ -179,7 +206,7 @@ def root_uids(pid):
     return [int(value) for value in values]
 
 
-def held_worker():
+def held_worker(service):
     """Keep the actual installed PAM handle until controller EOF, at most 240s."""
     guest.guard()
     root_uids(os.getpid())
@@ -194,7 +221,7 @@ def held_worker():
         guest.require(os.read(0, 1) == b'', 'kiosk-admission:held-release-protocol')
         root_uids(os.getpid())
 
-    result = pam_account(admission_service(), 'kiosk', hold=hold)
+    result = pam_account(service, 'kiosk', hold=hold)
     print(json.dumps(result, sort_keys=True), flush=True)
     guest.require(result == {'account': 0, 'end': 0}, 'kiosk-admission:held-end-status')
 
@@ -215,7 +242,7 @@ def held_account(record):
         if guest.package_path().suffix == '.rpm':
             caller = resources.enter_context(pam_caller_command(guest.PAYLOAD, 'gdm-password'))
         child = subprocess.Popen(
-            [*caller, str(Path(__file__).resolve()), 'held-account'],
+            [*caller, str(Path(__file__).resolve()), 'held-account', admission_service()],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, close_fds=True)
         pidfd = None
         try:
@@ -282,7 +309,7 @@ def probe(service, role, expected, stage, record):
                   'kiosk-admission:arguments')
     with ExitStack() as resources:
         caller = ['/usr/bin/python3', '-B']
-        if service == 'gdm-password' and role == 'kiosk' and guest.package_path().suffix == '.rpm':
+        if vendor_caller(service, role):
             from system_kiosk_confinement import pam_caller_command
             # Match the distribution caller for the shared admission lock;
             # this is engineering setup, not a private-runtime MAC assertion.
@@ -330,7 +357,7 @@ def durable_probe(service, role, callback, expected, stage, record):
                   'kiosk-admission:arguments')
     with ExitStack() as resources:
         caller = ['/usr/bin/python3', '-B']
-        if service == 'gdm-password' and role == 'kiosk' and guest.package_path().suffix == '.rpm':
+        if service != 'systemd-user' and role == 'kiosk' and guest.package_path().suffix == '.rpm':
             from system_kiosk_confinement import pam_caller_command
             # This baseline native caller route uses no erased product config.
             caller = resources.enter_context(pam_caller_command(guest.PAYLOAD, service))
@@ -398,7 +425,8 @@ def set_routing(uid, values):
 
 def routing_variations():
     """Finite one-input controls, each interpreted from dedicated Wayland."""
-    alternate = 'gnome' if guest.package_path().suffix == '.rpm' else 'ubuntu'
+    alternate = ('plasma' if display_service() in PLASMA_SERVICES else
+                 'gnome' if guest.package_path().suffix == '.rpm' else 'ubuntu')
     guest.require((Path('/usr/share/wayland-sessions') / (alternate + '.desktop')).is_file(),
                   'kiosk-admission:alternate-session-missing')
     return {'normal': DEDICATED, 'alternate-session': (alternate, DEDICATED[1]),
@@ -471,12 +499,25 @@ def identity_helper_recovery():
             'public_acceptance': False}
 
 
+@contextmanager
+def recorded_refusal(message, category):
+    """Require the product's own journal record of what the caller does here."""
+    from system_entry_ordering import journal_cursor, journal_lines
+    from system_graphical_expiry import wait_for
+
+    cursor = journal_cursor()
+    yield
+    # pam_syslog prefixes the module and phase to the native module's records.
+    wait_for(lambda: any(line.endswith(message) for _, line in journal_lines(cursor)),
+             f'kiosk-admission:{category}-not-recorded', timeout=15)
+
+
 def verify_gates(record):
     """Observe installed account gates without changing retained routing state."""
     guest.guard()
     guest.enable_diagnostics()
     kiosk, ordinary = (pwd.getpwnam(USERS[role]) for role in ('kiosk', 'ordinary'))
-    guest.require(kiosk.pw_uid != ordinary.pw_uid and kiosk.pw_shell == '/usr/sbin/nologin',
+    guest.require(kiosk.pw_uid != ordinary.pw_uid and kiosk.pw_shell == station_shell(),
                   'kiosk-admission:identities')
     # su-l's ordinary positive follows the kiosk refusal below. Each probe has
     # a fresh PAM handle; the post-refusal control also detects collateral
@@ -484,17 +525,12 @@ def verify_gates(record):
     display = display_service()
     for service in (display, 'login', 'sshd'):
         probe(service, 'ordinary', 0, service + '.ordinary-before', record)
-    if display == 'sddm':
-        from system_entry_ordering import journal_cursor, journal_lines
-        from system_graphical_expiry import wait_for
-
-        # A standalone PAM caller has no SDDM helper launch request. Require
+    if display in PLASMA_SERVICES:
+        # A standalone PAM caller has no root helper launch request. Require
         # the shared route's fail-closed result and its specific journal record.
-        cursor = journal_cursor()
-        probe(display, 'kiosk', PAM_SYSTEM_ERR, 'station-unauthenticated', record)
-        route_refusal = 'onpc.pam kiosk identity stage=account outcome=unavailable reason=plasma-route'
-        wait_for(lambda: any(message == route_refusal for _, message in journal_lines(cursor)),
-                 'kiosk-admission:station-route-refusal-not-recorded', timeout=15)
+        with recorded_refusal('onpc.pam kiosk identity stage=account outcome=unavailable '
+                              'reason=plasma-route', 'station-route'):
+            probe(display, 'kiosk', PAM_SYSTEM_ERR, 'station-unauthenticated', record)
     probe(admission_service(), 'kiosk', 0, 'dedicated-before', record)
     # The actual child-invoked su-l route is qualified separately. These
     # callbacks protect its native predicate, not terminal/SSH execution.
@@ -506,7 +542,7 @@ def verify(record):
     guest.guard()
     guest.enable_diagnostics()
     kiosk, ordinary = (pwd.getpwnam(USERS[role]) for role in ('kiosk', 'ordinary'))
-    guest.require(kiosk.pw_uid != ordinary.pw_uid and kiosk.pw_shell == '/usr/sbin/nologin',
+    guest.require(kiosk.pw_uid != ordinary.pw_uid and kiosk.pw_shell == station_shell(),
                   'kiosk-admission:identities')
     original = routing(kiosk.pw_uid)
     ordinary_routing = routing(ordinary.pw_uid)
@@ -533,12 +569,12 @@ def verify(record):
                               'kiosk-admission:routing-changed:' + stage)
                 continue
             set_routing(kiosk.pw_uid, values)
-            probe('gdm-password', 'kiosk', 0, stage + '.allowed', record)
+            probe(admission_service(), 'kiosk', 0, stage + '.allowed', record)
             guest.require(routing(kiosk.pw_uid) == values,
                           'kiosk-admission:routing-changed:' + stage)
             record('onpc.kiosk.admission.' + stage + '.unchanged', True)
         set_routing(kiosk.pw_uid, original)
-        probe('gdm-password', 'kiosk', 0, 'dedicated-after', record)
+        probe(admission_service(), 'kiosk', 0, 'dedicated-after', record)
         guest.require(routing(kiosk.pw_uid) == original and
                       routing(ordinary.pw_uid) == ordinary_routing,
                       'kiosk-admission:routing-changed')
@@ -548,6 +584,122 @@ def verify(record):
             set_routing(kiosk.pw_uid, original)
 
 
+def station_routes():
+    """Ask the installed station check about each launch request.
+
+    Only a login manager's root helper carries a launch request, so this worker
+    supplies one. The account record, session entries and logind stay real.
+    """
+    from system_kiosk_confinement import installed_configuration
+
+    guest.guard()
+    loader = SourceFileLoader('installed_login_check', str(LOGIN_CHECK))
+    check = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(check)
+    sys.path.append('/usr/lib/oh-no-parent-control/broker')
+    from oh_no_parent_control import desktops, greeter_return
+
+    service = display_service()
+    uid = pwd.getpwnam(USERS['kiosk']).pw_uid
+    choice = os.fsencode(installed_configuration(PLASMA_ENTRY, 'Desktop Entry')['Exec'])
+    gate = os.fsencode(check.GATE)
+    wrapped = gate + b' ' + choice
+    os.environ.update(
+        PAM_USER=USERS['kiosk'], PAM_SERVICE=service, XDG_SESSION_TYPE='wayland',
+        DESKTOP_SESSION=str(PLASMA_OVERRIDE) if desktops.login_manager(service).entry_is_path
+        else PLASMA_OVERRIDE.stem)
+    outcomes = {}
+    for name, stage, command, bound in (
+            ('account', 'account', wrapped, uid), ('session', 'session', wrapped, uid),
+            ('wrong-uid', 'account', wrapped, uid + 1), ('absent-route', 'account', None, uid),
+            ('retired-station-command', 'account', gate, uid),
+            ('unwrapped-choice', 'account', choice, uid),
+            ('stale-choice', 'session', wrapped + b' --previous', uid)):
+        records = []
+        check.record = lambda _stage, outcome, reason='none': records.append(
+            outcome if outcome == 'allowed' else reason)
+        greeter_return.helper_attempt = lambda _manager, _username: (command, 0)
+        os.environ['ONPC_PAM_UID'] = str(bound)
+        status = check.main(['--kiosk-' + stage])
+        guest.require(len(records) == 1 and (status == 0) == (records == ['allowed']),
+                      'kiosk-admission:station-route-result:' + name)
+        outcomes[name] = records[0]
+    return outcomes
+
+
+def verify_plasma_admission(record):
+    """Station entry through a Plasma login manager, one changed input at a time."""
+    from system_graphical_expiry import wait_for
+    from system_plasma_expiry import stopped_broker
+    from system_product_failures import allow_product_fault
+
+    guest.guard()
+
+    def routes(stage, **changed):
+        result = json.loads(guest.commands.run(
+            ['/usr/bin/python3', '-B', str(Path(__file__).resolve()), 'station-routes'],
+            timeout=45, merge_stderr=False))
+        record('onpc.kiosk.admission.' + stage, json.dumps(result, sort_keys=True))
+        guest.require(result == {**STATION_ROUTES, **changed}, 'kiosk-admission:' + stage)
+
+    routes('station-routes')
+    # The station must still open to show why requests are unavailable.
+    with allow_product_fault('child', 'dependency'), stopped_broker(lambda _identity: None):
+        routes('station-routes-without-policy')
+    with recorded_refusal('onpc.pam diagnostic stage=station-session reason=proof-missing '
+                          f'code={PAM_SESSION_ERR}', 'missing-lease'):
+        durable_probe(display_service(), 'kiosk', 'session', PAM_SESSION_ERR,
+                      'station-missing-lease', record)
+
+    gated, local = PLASMA_OVERRIDE.read_bytes(), PLASMA_ENTRY.read_bytes()
+    try:
+        # An administrator's own entry stays theirs, so it cannot open the station.
+        with recorded_refusal('onpc.session-gate sync outcome=not-gated session=plasma', 'local-entry'):
+            PLASMA_OVERRIDE.write_bytes(local)
+        guest.require(PLASMA_OVERRIDE.read_bytes() == local, 'kiosk-admission:local-entry-changed')
+        routes('station-local-entry', session='plasma-route')
+        PLASMA_OVERRIDE.unlink()
+        wait_for(lambda: PLASMA_OVERRIDE.is_file() and PLASMA_OVERRIDE.read_bytes() == gated,
+                 'kiosk-admission:entry-not-restored', timeout=30)
+        routes('station-restored-entry')
+    finally:
+        if not PLASMA_OVERRIDE.is_file() or PLASMA_OVERRIDE.read_bytes() != gated:
+            PLASMA_OVERRIDE.write_bytes(gated)
+    if display_service() == 'plasmalogin':
+        verify_greeter_import(record)
+
+
+def verify_greeter_import(record):
+    """The station tile's Breeze import belongs to the greeter alone."""
+    from system_kiosk_confinement import PROC, user_command
+    from system_wellbeing_qualification import owned_manager
+
+    def show(account, unit, name):
+        return user_command(account, ['/usr/bin/systemctl', '--user', 'show', '--value',
+                                      '--property=' + name, unit]).decode().strip()
+
+    pid = show(pwd.getpwnam('plasmalogin'), 'plasma-login.service', 'MainPID')
+    guest.require(pid.isdecimal() and int(pid) > 1 and
+                  BREEZE_IMPORT.encode() in (PROC / pid / 'environ').read_bytes().split(b'\0'),
+                  'kiosk-admission:greeter-import')
+    # KWin starts the locker, so its unit's environment is also the locker's.
+    account = pwd.getpwnam(USERS['ordinary'])
+    with owned_manager(account, category='kiosk-admission:desktop-import'):
+        environments = [user_command(account, ['/usr/bin/systemctl', '--user',
+                                               'show-environment']).decode()]
+        for unit in ('plasma-kwin_wayland.service', 'plasma-plasmashell.service',
+                     'plasma-ksmserver.service'):
+            guest.require(show(account, unit, 'LoadState') == 'loaded',
+                          'kiosk-admission:desktop-unit-missing')
+            environments.append(show(account, unit, 'Environment'))
+    guest.require(not any('QML_IMPORT_PATH' in value for value in environments),
+                  'kiosk-admission:desktop-import')
+    changed = guest.commands.run(['rpm', '--verify', 'plasma-workspace'], check=False,
+                                 timeout=60, merge_stderr=False).decode()
+    guest.require(BREEZE_COMPONENTS not in changed, 'kiosk-admission:stock-components-changed')
+    record('onpc.kiosk.admission.greeter-import', 'greeter-only; stock-components-unchanged')
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['identity-helper-recovery']:
         print(json.dumps(identity_helper_recovery(), sort_keys=True))
@@ -555,8 +707,10 @@ if __name__ == '__main__':
         token = sys.stdin.buffer.read(257)
         print(json.dumps(pam_callback('gdm-password', sys.argv[2], 'authentication-account',
                                       durable=True, token=token), sort_keys=True))
-    elif sys.argv[1:] == ['held-account']:
-        held_worker()
+    elif len(sys.argv) == 3 and sys.argv[1] == 'held-account':
+        held_worker(sys.argv[2])
+    elif sys.argv[1:] == ['station-routes']:
+        print(json.dumps(station_routes(), sort_keys=True))
     elif sys.argv[1:] == ['pam-authentication-account']:
         print(json.dumps(pam_callback('gdm-password', 'kiosk', 'authentication-account', durable=True),
                          sort_keys=True))

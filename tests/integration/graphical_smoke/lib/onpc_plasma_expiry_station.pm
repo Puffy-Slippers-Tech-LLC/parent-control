@@ -8,7 +8,6 @@ use onpc_journey ();
 use onpc_parent ();
 use onpc_plasma_lifecycle ();
 use onpc_progress ();
-use onpc_request_flow ();
 use onpc_sddm ();
 
 # Parent selects Riley in the open Parent window.
@@ -30,7 +29,6 @@ sub run {
     $journey->declare_challenges($challenges);
     $journey->{kiosk_request} = $request;
     onpc_gdm::reattach_functional();
-    my @choices = ('fixture-child', 'fixture-parent', 1200, 0);
 
     # Jordan's work waits behind a lock; Jamie gives Riley no daily time.
     onpc_plasma_lifecycle::enter($journey, 'other-child', 'peer');
@@ -66,15 +64,7 @@ sub run {
     onpc_plasma_lifecycle::leave($journey, 'zero-leave');
     onpc_sddm::enter_station($journey->scope('zero'));
     $journey->seen($_) for qw(zero-child zero-tab zero-read);
-    my $cancel = $journey->scope('cancelled');
-    $cancel->{kiosk_request} = $request;
-    $cancel->seen('request-tab');
-    onpc_request_flow::prepare($cancel, 'new', 'open', 'observed', @choices, 'kiosk');
-    $cancel->consume_observation('prompt', $cancel->seen('prompt'));
-    $cancel->seen($_) for qw(tab read);
-    $journey->seen('request-tab');
-    onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
-    onpc_request_flow::approve($journey, @choices, 'automatic');
+    onpc_sddm::cancelled_then_approved($journey, 'fixture-child', 1200, 0);
 
     # Jamie gives daily time; Riley returns to the same work.
     onpc_plasma_lifecycle::enter($journey, 'parent', 'running');

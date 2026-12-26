@@ -1,1 +1,2 @@
-Login ../native/SessionManagementScreen.qml
+Login Login.qml
+SessionManagementScreen ../native/SessionManagementScreen.qml

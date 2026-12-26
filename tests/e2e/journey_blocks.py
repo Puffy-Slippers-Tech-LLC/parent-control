@@ -556,20 +556,21 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     `cancel` returns from the typed account name to the
     account list; `wrong` submits a wrong password and `refused` the right one
     to a desktop the product refuses; `time-denied` submits the right password
-    at zero time. Each then reads the usable account list.
+    at zero time, whose reason Plasma Login Manager must keep on screen. Each
+    then reads the usable account list. Its refused desktop first reads the
+    password form's brief failure text, as a wrong password does.
     The caller declares the `{name}-desktop` result of an admitted entry.
     `onpc_sddm::sign_in` performs the same entry.
     """
     name = role if name is None else name
-    require(provider == 'sddm' or provider == 'plasmalogin' and result == 'desktop',
-            'journey:plasma-provider')
+    require(provider in ('sddm', 'plasmalogin'), 'journey:plasma-provider')
     require(role in ('parent', 'child', 'other-child') and type(name) is str
             and re.fullmatch(r'[a-z][a-z0-9-]*', name)
             and result in ('desktop', 'cancel', 'wrong', 'refused', 'time-denied')
             and (result != 'refused' or session is not None), 'journey:sddm-entry')
     routes = 'standard' if role == 'other-child' else role
-    stages = ({f'{name}-prepare': f'system:desktop-{routes}-{session}-sddm-prepare'}
-              if result == 'refused' else {})
+    desktop = f'system:desktop-{routes}-{session}-{provider}'
+    stages = {f'{name}-prepare': f'{desktop}-prepare'} if result == 'refused' else {}
     stages[f'{name}-greeter'] = f'ui:{provider}-greeter-ready'
     choice = {} if session is None else greeter_desktop_choice(name, session, provider)
     manual = f'plasmalogin-{role}' if provider == 'plasmalogin' else provider
@@ -577,13 +578,15 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     stages.update({**choice, **username} if provider == 'sddm' else {**username, **choice})
     stages[f'{name}-username-set'] = f'ui:{provider}-{role}-username-set'
     if result == 'cancel':
-        return {**stages, f'{name}-cancel': f'ui:sddm-{role}-cancel'}
+        return {**stages, f'{name}-cancel': f'ui:{provider}-{role}-cancel'}
     stages.update({f'{name}-recipient': f'ui:{provider}-{role}-recipient',
                    f'{name}-recipient-rechecked': f'ui:{provider}-{role}-recipient-rechecked'})
     if result == 'refused':
-        stages[f'{name}-desktop-refused'] = f'system:desktop-{routes}-{session}-sddm-refused'
-    if result in ('wrong', 'refused', 'time-denied'):
-        stages[f'{name}-refused'] = f'ui:sddm-{role}-{result}'
+        refused = {f'{name}-desktop-refused': f'{desktop}-refused'}
+        return ({**stages, **refused, f'{name}-refused': f'ui:sddm-{role}-refused'} if provider == 'sddm' else
+                {**stages, f'{name}-refused': f'ui:{provider}-{role}-wrong', **refused})
+    if result != 'desktop':
+        stages[f'{name}-refused'] = f'ui:{provider}-{role}-{result}'
     return stages
 
 

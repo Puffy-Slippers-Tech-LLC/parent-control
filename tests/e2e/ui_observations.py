@@ -2149,6 +2149,7 @@ class UiObservations:
                     and (not self.boot_guard or proof == self.boot_guard), 'ui:boot-changed')
             self.boot_proof = proof
         expected = {'operation': operation, 'outcome': 'passed', 'interface': 'ApplicationUI+external-provider'}
+        time_denial = accessible_ui.PLASMA_TIME_DENIAL.format('[^‘’]{1,64}')
         if operation in accessible_ui.DRAFT_KEYBOARD:
             stamp = result.get('draft_id')
             require(type(stamp) is str and re.fullmatch('[a-f0-9]{64}', stamp), 'ui:draft-identity')
@@ -2171,10 +2172,13 @@ class UiObservations:
             position = result.get('menu_position')
             require(type(position) is int and 0 <= position < 10, 'ui:greeter-menu-response')
             expected['menu_position'] = position
-        if operation in accessible_ui.SDDM_ENTRY_RESULTS:
+        if operation in accessible_ui.GREETER_ENTRY_RESULTS:
             entry = result.get('sddm_entry')
+            explained = accessible_ui.GREETER_ENTRY_RESULTS[operation][1] == 'time-denied'
             require(type(entry) is dict and entry.keys() == {'message', 'retained'}
-                    and entry['message'] in ('', *accessible_ui.SDDM_REFUSAL_MESSAGES)
+                    and type(entry['message']) is str
+                    and (re.fullmatch(time_denial, entry['message']) if explained else
+                         entry['message'] in ('', *accessible_ui.SDDM_REFUSAL_MESSAGES))
                     and type(entry['retained']) is bool, 'ui:sddm-entry-response')
             expected['sddm_entry'] = entry
         if operation in accessible_ui.STATION_OPERATIONS and operation.endswith(('-current', '-x11-refused')):
@@ -2222,8 +2226,8 @@ class UiObservations:
                         and type(value['challenge']) is str and re.fullmatch('[a-f0-9]{64}', value['challenge'])
                         and type(value['boottime_ns']) is int and value['boottime_ns'] > 0
                         and all(value[key] is outcome[key] for key in outcome)
-                        and (step != 'time-denied' or type(value['message']) is str and re.fullmatch(
-                            accessible_ui.PLASMA_LOCKER_TIME_DENIAL.format('[^‘’]{1,64}'), value['message'])),
+                        and (step != 'time-denied' or type(value['message']) is str
+                             and re.fullmatch(time_denial, value['message'])),
                         'ui:plasma-locker-response')
                 # The same box, from its first observed appearance on the guest clock.
                 first = getattr(self, 'plasma_locker', None)

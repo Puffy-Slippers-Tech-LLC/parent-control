@@ -21,13 +21,13 @@
     ]
   },
   "E2E-071": {
-    "summary": "Check that a limited child's fresh sign-in at SDDM opens only Plasma, and only with time.",
-    "expected": "At zero the right password returns to the account list. After a real approval Plasma Wayland opens with the app blocks in force. GNOME, Xfce and a later-installed Sway are refused on the same sign-in screen without changing the family's saved choice.",
+    "summary": "Check that a limited child's fresh sign-in at a Plasma greeter opens only Plasma, and only with time.",
+    "expected": "At zero the right password returns to the account list, and Plasma Login Manager explains why. After a real approval Plasma Wayland opens with the app blocks in force. GNOME, Xfce and Kubuntu's later-installed Sway are refused on the same sign-in screen without changing the saved choice.",
     "steps": [
-      "Jamie turns on Riley's limit with no time, blocks two test apps and installs Sway.",
+      "Jamie turns on Riley's limit with no time, blocks two test apps and, on Kubuntu, installs Sway.",
       "Riley's right password is refused at zero; Jamie approves twenty minutes from the station.",
       "Riley signs in to Plasma, uses a test app, tries the blocked apps and signs out.",
-      "Riley tries GNOME, Xfce and Sway; each is refused."
+      "Riley tries GNOME, Xfce and, on Kubuntu, Sway; each is refused. On Fedora Riley then opens Plasma from the same screen."
     ]
   },
   "E2E-072": {

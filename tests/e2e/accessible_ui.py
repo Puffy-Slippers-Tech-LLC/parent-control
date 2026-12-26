@@ -1071,11 +1071,13 @@ SDDM_SESSION_OPERATIONS = {'sddm-session-' + desktop: desktop for desktop in SDD
 SDDM_REFUSAL_MESSAGES = ('Login Failed',)
 # The account list after a cancelled or refused entry, without a desktop.
 # Stock SDDM shows a zero-time refusal of the right password as a wrong one.
-SDDM_ENTRY_RESULTS = {
-    f'sddm-{role}-{result}': (account, 'wrong' if result == 'time-denied' else result)
+# Plasma Login Manager must keep the reason (ONPC-CORE-TIME-008).
+SDDM_ENTRY_RESULTS, PLASMALOGIN_ENTRY_RESULTS = ({
+    f'{provider}-{role}-{result}': (account, 'wrong' if provider == 'sddm' and result == 'time-denied' else result)
     for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
     for result in ('cancel', 'refused', 'wrong', 'time-denied')
-}
+} for provider in ('sddm', 'plasmalogin'))
+GREETER_ENTRY_RESULTS = SDDM_ENTRY_RESULTS | PLASMALOGIN_ENTRY_RESULTS
 # Press the request station's tile once; later, read it in the account list again.
 # `current`: the station's tile focused with the password row hidden and no
 # station session. `away`: an ordinary account's focused empty password box.
@@ -1109,6 +1111,7 @@ PLASMALOGIN_OPERATIONS = frozenset({
     'plasmalogin-greeter-ready', 'plasmalogin-session-focus', *PLASMALOGIN_GREETER_ACCOUNTS,
     'plasmalogin-installed-accounts', 'plasmalogin-product-free-account',
     *PLASMALOGIN_SESSION_OPERATIONS, *PLASMALOGIN_SESSION_MENUS, *PLASMALOGIN_STATION_OPERATIONS,
+    *PLASMALOGIN_ENTRY_RESULTS,
 })
 STATION_OPERATIONS = SDDM_STATION_OPERATIONS | PLASMALOGIN_STATION_OPERATIONS
 GREETER_SESSION_OPERATIONS = SDDM_SESSION_OPERATIONS | PLASMALOGIN_SESSION_OPERATIONS
@@ -1131,7 +1134,8 @@ PLASMA_LOCKER_OPERATIONS = frozenset('plasma-locker-child-' + step for step in (
     'ready', 'woken', 'held', 'recipient', 'recipient-rechecked', 'time-denied', 'unlock'))
 # More than five minutes, on the guest clock, from the box's first observed appearance.
 PLASMA_LOCKER_HOLD_SECONDS = 300
-PLASMA_LOCKER_TIME_DENIAL = 'User ‘{}’ has no time remaining'
+# Also Plasma Login Manager's; stock SDDM replaces it with its failure text.
+PLASMA_TIME_DENIAL = 'User ‘{}’ has no time remaining'
 OPERATIONS |= PLASMA_LOCKER_OPERATIONS
 CHILD_DESKTOP_OPERATIONS |= PLASMA_LOCKER_OPERATIONS
 
@@ -15126,8 +15130,8 @@ class AccessibleUI:
             self.wait(selected, operation)
             return name
 
-        if operation in SDDM_ENTRY_RESULTS:
-            role, result_kind = SDDM_ENTRY_RESULTS[operation]
+        if operation in GREETER_ENTRY_RESULTS:
+            role, result_kind = GREETER_ENTRY_RESULTS[operation]
 
             def list_users():
                 result = surface()
@@ -15135,20 +15139,28 @@ class AccessibleUI:
                 return button if usable(button) else None
 
             account = pwd.getpwnam(session_control.ACCOUNTS[role])
+            notices = SDDM_REFUSAL_MESSAGES if result_kind != 'time-denied' else (
+                PLASMA_TIME_DENIAL.format(account.pw_gecos.split(',')[0] or account.pw_name),)
+
+            def shown(nodes, messages):
+                return [node.get_name() for node in nodes
+                        if node.get_role_name() == 'label' and node.get_name() in messages]
 
             def failed_form(nodes, message):
-                # A wrong password keeps SDDM's manual form: the typed name, the
-                # focused masked field and, for a few seconds, the message.
+                # A failed entry keeps the manual form: the typed name, the focused
+                # masked field and, for a few seconds, the message. Both greeters
+                # enable the form again only with their final message.
                 username, password = unique(nodes, 'text'), unique(nodes, 'password text')
                 if not usable(username, 'EDITABLE') or not usable(password, 'EDITABLE', 'FOCUSED'):
                     return False
                 identity = username.get_text_iface()
                 require(identity is not None, 'ui:sddm-text-interface')
                 count = self.api.Text.get_character_count(identity)
-                return (self.api.Text.get_text(identity, 0, count) == account.pw_name
-                        and (not message or any(
-                            node.get_role_name() == 'label' and node.get_name() in SDDM_REFUSAL_MESSAGES
-                            for node in nodes)))
+                if self.api.Text.get_text(identity, 0, count) != account.pw_name:
+                    return False
+                require(result_kind != 'time-denied' or not shown(nodes, SDDM_REFUSAL_MESSAGES),
+                        'ui:greeter-time-denial-replaced')
+                return not message or bool(shown(nodes, notices))
 
             def refused(form=False, message=True):
                 result = surface()
@@ -15161,9 +15173,9 @@ class AccessibleUI:
                          and props['User'] == str(account.pw_uid) and props['Class'] in ('user', 'user-early')]
                 require(len(owned) <= 1 and all(props['Active'] == 'no' and props['LockedHint'] == 'yes'
                                                 for props in owned), 'ui:sddm-desktop-opened')
-                require(session_control.sddm_greeter(current) == self.plasma_binding, 'ui:sddm-session-changed')
-                messages = [node.get_name() for node in result[2] if node.get_role_name() == 'label'
-                            and node.get_name() in SDDM_REFUSAL_MESSAGES]
+                require(session_control.plasma_greeter(current, provider) == self.plasma_binding,
+                        'ui:sddm-session-changed')
+                messages = shown(result[2], notices)
                 return {'message': messages[0] if len(messages) == 1 else '', 'retained': bool(owned)}
 
             state = None
@@ -15173,7 +15185,7 @@ class AccessibleUI:
                 self.wait(lambda: refused() or refused(form=True, message=False), operation)
                 if list_users() is None:
                     return self.wait(refused, operation)
-            elif result_kind == 'wrong':
+            elif result_kind in ('wrong', 'time-denied'):
                 state = self.wait(lambda: refused(form=True), operation)
             # Cancel, or leave the failed form, through List Users.
             act(self.wait(list_users, operation), 'Press', 'ui:sddm-cancel')
@@ -15422,7 +15434,7 @@ class AccessibleUI:
             return {'challenge': stamp, 'boottime_ns': clock(), 'unlocked': True}
         # The explanation is shown only briefly, beside the stock failure notice,
         # which the same label may also hold.
-        message = PLASMA_LOCKER_TIME_DENIAL.format(name)
+        message = PLASMA_TIME_DENIAL.format(name)
 
         def explained():
             # Read the greeter alone here; the session is checked afterwards.
@@ -17584,7 +17596,7 @@ class AccessibleUI:
                 result['sddm_session'] = value
             elif operation in PLASMALOGIN_SESSION_MENUS:
                 result['menu_position'] = value
-            elif operation in SDDM_ENTRY_RESULTS:
+            elif operation in GREETER_ENTRY_RESULTS:
                 result['sddm_entry'] = value
             elif operation in STATION_OPERATIONS:
                 if value is not None:

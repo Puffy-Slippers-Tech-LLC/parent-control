@@ -88,23 +88,23 @@
     {
       "id": "E2E-071",
       "subcategory": "general",
-      "title": "A limited child's fresh sign-in at SDDM opens only Plasma",
+      "title": "A limited child's fresh sign-in at a Plasma greeter opens only Plasma",
       "category": "customer-journey",
       "owners": ["child-access"],
       "requirements": ["ONPC-CORE-TIME-008", "ONPC-CORE-TIME-013", "ONPC-CORE-APPS-011"],
       "requirement_gap": null,
       "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
       "components": ["parent", "child", "kiosk", "broker"],
-      "environment": ["kubuntu"],
+      "environment": ["kubuntu", "fedora-kde"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
       "phases": {
-        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM, whose baseline carries GNOME, Xfce and the downloaded Sway packages, and bind fixture accounts and assets."}],
-        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu or Fedora KDE VM, whose baseline carries GNOME and Xfce and on Kubuntu the downloaded Sway packages, and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at the account list with every fixture account signed out."}],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft), installs Sway from its downloaded packages and signs out."},
-          {"id": "step-2", "operation": "ui", "description": "Riley types the right password at SDDM. Riley asks the station for twenty minutes without soft apps and Jamie approves in the station's prompt."},
-          {"id": "step-3", "operation": "ui", "description": "Riley chooses Plasma (Wayland) and signs in, opens the work fixture and submits its draft, tries the Hard and Soft fixtures and signs out."},
-          {"id": "step-4", "operation": "ui", "description": "Riley chooses GNOME, Xfce and Sway in turn and tries each sign-in."}
+          {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft), on Kubuntu installs Sway from its downloaded packages, and signs out."},
+          {"id": "step-2", "operation": "ui", "description": "Riley types the right password at the sign-in screen. Riley asks the station for twenty minutes without soft apps and Jamie approves in the station's prompt."},
+          {"id": "step-3", "operation": "ui", "description": "Riley chooses Plasma Wayland and signs in, opens the work fixture and submits its draft, tries the Hard and Soft fixtures and signs out."},
+          {"id": "step-4", "operation": "ui", "description": "Riley chooses GNOME, Xfce and on Kubuntu Sway in turn and tries each sign-in. On Fedora, Riley then chooses Plasma on the same sign-in screen."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
@@ -112,13 +112,13 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-4", "description": "At zero the right password returns Riley to a usable account list without a desktop. After the approval Riley's Plasma Wayland desktop opens, the work fixture works and both blocked fixtures are refused. With time left GNOME, Xfce and the later-installed Sway are each refused on the same sign-in screen. No desktop opens and the family's saved choice stays unchanged."}
+          {"id": "visible-result", "step_id": "step-4", "description": "At zero the right password returns Riley to a usable account list without a desktop, and Plasma Login Manager explains that no time remains. After the approval Riley's Plasma Wayland desktop opens, the work fixture works and both blocked fixtures are refused. With time left GNOME, Xfce and Kubuntu's later-installed Sway are each refused on the same sign-in screen. No desktop opens and the saved choice, the family's at SDDM and Riley's own on Fedora, stays unchanged. On Fedora Plasma then opens from that screen."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 3600,
-      "matrix": {"dimensions": {"route": ["fresh-sign-in"]}, "full_combinations": [], "rationale": "One Kubuntu history covers the zero-time refusal, the admitted Plasma entry after a real grant with app blocks in force, and refusal of every other desktop, including one added after limits were turned on."},
+      "matrix": {"dimensions": {"route": ["fresh-sign-in"]}, "full_combinations": [], "rationale": "One history at each Plasma greeter covers the zero-time refusal, the admitted Plasma entry after a real grant with app blocks in force, and refusal of every other desktop, including one added after limits were turned on."},
       "variants": [
         {"coverage_id": 282, "id": "kubuntu-fresh-child-sign-in", "owner": "child-access", "parameters": {"route": "fresh-sign-in"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-fresh-child-sign-in"}}
       ]

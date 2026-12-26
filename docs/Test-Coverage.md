@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 118 | 113 | 113 | 119 | 114 | 119 | 114 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 2 | 155 | 2 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **116** | **274** | **116** |  |
+| E2E | — | 154 | 14 | 14 | 154 | 155 | 3 | 155 | 3 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **117** | **274** | **117** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -195,7 +195,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [279](#scenario-279) | A child with screen time limits is refused outside the sign-in screen | `E2E-070/limited-child-console-refused` | ready |
 | [280](#scenario-280) | Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: retained; surface order: overlay first) | `E2E-050/overlay-first-retained-fullscreen` | ready |
 | [281](#scenario-281) | Alternate homework, games and time sources over repeated sessions (cycle: fullscreen; departure: fresh; surface order: overlay first) | `E2E-050/overlay-first-fresh-fullscreen` | ready |
-| [282](#scenario-282) | A limited child's fresh sign-in at SDDM opens only Plasma | `E2E-071/kubuntu-fresh-child-sign-in` | ready |
+| [282](#scenario-282) | A limited child's fresh sign-in at a Plasma greeter opens only Plasma | `E2E-071/kubuntu-fresh-child-sign-in` | ready |
 | [283](#scenario-283) | A limited child signs in at the sign-in screen, never automatically | `E2E-072/limited-child-signs-in-at-greeter` | ready |
 | [284](#scenario-284) | A limited child unlocks Plasma's lock screen only with time | `E2E-073/kubuntu-direct-child-unlock` | ready |
 | [285](#scenario-285) | A limited child returns to locked Plasma work through SDDM | `E2E-074/kubuntu-retained-greeter-return` | ready |
@@ -2441,7 +2441,7 @@ Variant: cycle: fullscreen; departure: fresh; surface order: overlay first
 
 ### Scenario 282
 
-**A limited child's fresh sign-in at SDDM opens only Plasma**
+**A limited child's fresh sign-in at a Plasma greeter opens only Plasma**
 
 Case: `E2E-071/kubuntu-fresh-child-sign-in` · Category: customer-journey · Status: **ready**
 
@@ -2449,10 +2449,10 @@ Variant: route: fresh sign in
 
 **Steps:**
 
-- Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft), installs Sway from its downloaded packages and signs out.
-- Riley types the right password at SDDM. Riley asks the station for twenty minutes without soft apps and Jamie approves in the station's prompt.
-- Riley chooses Plasma (Wayland) and signs in, opens the work fixture and submits its draft, tries the Hard and Soft fixtures and signs out.
-- Riley chooses GNOME, Xfce and Sway in turn and tries each sign-in.
+- Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft), on Kubuntu installs Sway from its downloaded packages, and signs out.
+- Riley types the right password at the sign-in screen. Riley asks the station for twenty minutes without soft apps and Jamie approves in the station's prompt.
+- Riley chooses Plasma Wayland and signs in, opens the work fixture and submits its draft, tries the Hard and Soft fixtures and signs out.
+- Riley chooses GNOME, Xfce and on Kubuntu Sway in turn and tries each sign-in. On Fedora, Riley then chooses Plasma on the same sign-in screen.
 
 ### Scenario 283
 

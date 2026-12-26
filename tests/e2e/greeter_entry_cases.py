@@ -58,11 +58,10 @@ def history(prefix, worker_mode, steps, *, entries, minutes=None, visits=(), set
         **options)
 
 
-def setup(minutes):
+def setup(minutes, provider='sddm'):
     """Jamie turns on Riley's limit with the declared minutes, Hard H and Soft S."""
-    return {**limits(sddm_sign_in('parent'), minutes=minutes), **APP_RULES,
+    return {**limits(sddm_sign_in('parent', provider=provider), minutes, provider), **APP_RULES,
             'parent-logout': 'system:parent-plasma-logout'}
-
 
 
 # Riley at zero: the right password leaves the account list. After a real
@@ -84,6 +83,27 @@ FRESH_PLAN = history('kubuntu-fresh-sign-in', 'kubuntu_fresh_sign_in', (
             ('child', 'child-xfce'), ('child', 'child-sway')), minutes=0, greeter_provider='sddm',
    kiosk_request=LOCKER_REQUEST,
    stage_actions={'parent-desktop': 'keep-ssh-session', 'saved-settings': 'install-sway'})
+
+# Fedora KDE's Plasma Login Manager must explain the refusal at zero. It
+# remembers a desktop for each account: with time left GNOME and Xfce (X11) are
+# refused on the password form without changing Riley's, and Plasma chosen on
+# that same screen opens.
+FEDORA = 'plasmalogin'
+FEDORA_FRESH_PLAN = history('fedora-fresh-sign-in', 'fedora_fresh_sign_in', (
+    setup(0, FEDORA),
+    {**sddm_sign_in('child', 'child-zero', result='time-denied', provider=FEDORA),
+     **station_grant(provider=FEDORA)},
+    {**sddm_sign_in('child', session='plasma', provider=FEDORA),
+     'child-desktop': 'system:child-plasma-desktop',
+     **CHILD_WORK,
+     'child-logout': 'system:child-plasma-logout'},
+    {**sddm_sign_in('child', 'child-gnome', session='gnome', result='refused', provider=FEDORA),
+     **sddm_sign_in('child', 'child-xfce', session='xfce', result='refused', provider=FEDORA),
+     **sddm_sign_in('child', 'child-plasma', session='plasma', provider=FEDORA),
+     'child-plasma-desktop': 'system:child-plasma-desktop'},
+), entries=(('parent', 'parent'), ('child', 'child-zero'), ('child', 'child'), ('child', 'child-gnome'),
+            ('child', 'child-xfce'), ('child', 'child-plasma')), minutes=0, greeter_provider=FEDORA,
+   kiosk_request=LOCKER_REQUEST, stage_actions={'parent-desktop': 'keep-ssh-session'})
 
 # Riley at zero: a wrong password, then the right one refused at SDDM. With 30
 # minutes Riley opens work, locks and leaves for SDDM; Jamie takes the time
@@ -399,13 +419,19 @@ def run(recorder, context, plan, journey_type, timeout, waits=None):
                                  actions=sddm_actions(plan, ssh_session, waits))
 
 
-def kubuntu_case(caller, plan, journey_type, timeout):
-    """Scheduled only on Kubuntu families by the scenario's environment, with Riley's fixtures."""
+def fedora_selected(context):
+    return context.verified.environment == 'fedora-kde'
+
+
+def fixture_case(caller, plan, journey_type, timeout, fedora=None):
+    """With Riley's fixtures, on Kubuntu and, with a `fedora` (plan, journey type), on Fedora KDE.
+
+    The scenario's environment schedules only those families."""
     def execute(recorder, context):
         from e2e_fixture_preparation import ACTIVITY_SUBSETS
         context.fixture_subsets = ACTIVITY_SUBSETS
         context.fixture_caller = caller
-        run(recorder, context, plan, journey_type, timeout)
+        run(recorder, context, *(fedora if fedora_selected(context) else (plan, journey_type)), timeout)
     return execute
 
 
@@ -424,17 +450,18 @@ def greeter_sign_in(recorder, context):
 
 
 def station_entry(recorder, context):
-    fedora = context.verified.environment == 'fedora-kde'
-    run(recorder, context, FEDORA_STATION_PLAN if fedora else LAYOUT_PLAN, StationLayoutJourney, 3600)
+    run(recorder, context, FEDORA_STATION_PLAN if fedora_selected(context) else LAYOUT_PLAN,
+        StationLayoutJourney, 3600)
 
 
 E2E_CASES = {
-    'kubuntu-fresh-child-sign-in': kubuntu_case('E2E-071/kubuntu-fresh-child-sign-in', FRESH_PLAN,
-                                                PlasmaLockerJourney, 3600),
+    'kubuntu-fresh-child-sign-in': fixture_case('E2E-071/kubuntu-fresh-child-sign-in', FRESH_PLAN,
+                                                PlasmaLockerJourney, 3600,
+                                                fedora=(FEDORA_FRESH_PLAN, PlasmaLockerJourney)),
     'limited-child-signs-in-at-greeter': greeter_sign_in,
-    'kubuntu-direct-child-unlock': kubuntu_case('E2E-073/kubuntu-direct-child-unlock', DIRECT_PLAN,
+    'kubuntu-direct-child-unlock': fixture_case('E2E-073/kubuntu-direct-child-unlock', DIRECT_PLAN,
                                                 DirectUnlockJourney, 5400),
-    'kubuntu-retained-greeter-return': kubuntu_case('E2E-074/kubuntu-retained-greeter-return', RETAINED_PLAN,
+    'kubuntu-retained-greeter-return': fixture_case('E2E-074/kubuntu-retained-greeter-return', RETAINED_PLAN,
                                                     RetainedReturnJourney, 3600),
     'kubuntu-station-entry-and-layout': station_entry,
 }

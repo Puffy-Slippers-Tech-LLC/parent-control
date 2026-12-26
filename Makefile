@@ -246,7 +246,8 @@ PACKAGE_SOURCE_FILES += packaging/ubuntu_plasma.py \
 	data/pam-configs/oh-no-parent-control-sddm-greeter data/pam-configs/oh-no-parent-control-sddm \
 	data/pam-configs/oh-no-parent-control-sddm-fallback \
 	data/sddm.conf.d/90-oh-no-parent-control.conf data/plasma/Login.qml data/sddm/qmldir
-PACKAGE_SOURCE_FILES += data/plasmalogin/qmldir data/plasmalogin/base/qmldir data/systemd/user/$(PLASMA_LOGIN_DROPIN)
+PACKAGE_SOURCE_FILES += data/plasmalogin/qmldir data/plasmalogin/base/qmldir data/plasmalogin/base/Login.qml \
+	data/systemd/user/$(PLASMA_LOGIN_DROPIN)
 PACKAGE_SOURCE_FILES += packaging/plasma.py tools/plasma_locker_auth.c tools/plasma_locker_check.py \
 	$(PLASMA_ENV) data/pam-configs/oh-no-parent-control-plasma-locker \
 	data/dbus-1/system.d/oh-no-parent-control-plasma.conf \
@@ -701,7 +702,8 @@ else ifeq ($(PACKAGE_DISTRIBUTION),fedora)
 	# for all other components, including the ordinary account delegate.
 	install -d "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/base"
 	install -m 0644 data/plasma/Login.qml data/plasmalogin/qmldir "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/"
-	install -m 0644 data/plasmalogin/base/qmldir "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/base/"
+	install -m 0644 data/plasmalogin/base/qmldir data/plasmalogin/base/Login.qml \
+		"$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/base/"
 	ln -sfn /usr/lib64/qt6/qml/org/kde/breeze/components "$(DESTDIR)$(PLASMA_LOGIN_COMPONENTS)/native"
 	install -D -m 0644 data/systemd/user/$(PLASMA_LOGIN_DROPIN) "$(DESTDIR)$(SYSTEMD_USER_DIR)/$(PLASMA_LOGIN_DROPIN)"
 endif

@@ -57,12 +57,12 @@ def parent_window(child='child'):
             **parent_management(child=child), 'parent-command': 'ui:plasma-parent-command-launch'}
 
 
-def visit(name, allowance, session=None):
-    """Parent signs in again at SDDM, selects the child and sets the declared daily time."""
+def visit(name, allowance, session=None, provider='sddm'):
+    """Parent signs in again at the greeter, selects the child and sets the declared daily time."""
     return {
-        **sddm_sign_in('parent', name, session=session),
+        **sddm_sign_in('parent', name, session=session, provider=provider),
         f'{name}-desktop': 'system:parent-plasma-desktop',
-        **prefixed_stages(name, {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
+        **prefixed_stages(name, {**parent_management(), 'parent-command': PARENT_COMMANDS[provider]}),
         f'{name}-allowance-configured': allowance,
         f'{name}-saved-settings': 'ui:parent-selected',
     }
@@ -202,21 +202,21 @@ CHILD_DESKTOP = {'child-desktop': 'system:child-plasma-desktop',
 ZERO_LIMIT_CHECKS = {'limit-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',))}
 
 
-def zero_limit(name):
+def zero_limit(name, provider='sddm'):
     """With the child locked, Parent takes the daily time away and signs out to the lock screen."""
-    return {**visit(name, 'ui:time-explanation-zero-read'),
+    return {**visit(name, 'ui:time-explanation-zero-read', provider=provider),
             f'{name}-logout': 'system:parent-plasma-logout-locked'}
 
 
-def station_grant(choices=LOCKER_CHOICES):
-    """A real grant from the station opened at SDDM, by default 20 minutes; its exit shows the account list.
+def station_grant(choices=LOCKER_CHOICES, provider='sddm'):
+    """A real grant from the station opened at the greeter, by default 20 minutes; its exit shows the account list.
 
     `onpc_sddm::station_grant` performs the same request; the plan binds its
     choices through `kiosk_request` or `kiosk_requests`."""
-    return {**sddm_station_entry(),
+    return {**sddm_station_entry(provider=provider),
             **prepared_request(prefix='new', entry='open', initial='observed', **choices),
             **approved_request(exit='automatic', explicit=True, **choices),
-            'new-returned': 'ui:sddm-station-returned'}
+            'new-returned': f'ui:{provider}-station-returned'}
 
 
 def cancelled_then_approved(choices, provider='sddm'):
@@ -235,9 +235,9 @@ def cancelled_then_approved(choices, provider='sddm'):
             'new-returned': f'ui:{provider}-station-returned'}
 
 
-def locked_resume():
+def locked_resume(provider='sddm'):
     """From the account list Parent signs in and out, bringing the child's lock screen forward."""
-    return {**sddm_sign_in('parent', 'resume'),
+    return {**sddm_sign_in('parent', 'resume', provider=provider),
             'resume-desktop': 'system:parent-plasma-desktop',
             'resume-logout': 'system:parent-plasma-logout-locked'}
 
@@ -280,12 +280,12 @@ LOCKER_PLAN = plan('kubuntu-plasma-locker', 'kubuntu_plasma_locker', {
 EXPORT_SIGN_IN_RESULTS = {'child-wrong': ('sddm', 'child', 'password', 'wrong-credential'),
                           'child-zero': ('sddm', 'child', 'authentication', 'denied-no-time'),
                           'child': ('sddm', 'child', 'entry', 'accepted')}
-def report(session=None):
-    """Parent signs in at SDDM, selects the child and exports diagnostics once with its draft (FEED08)."""
+def report(session=None, provider='sddm'):
+    """Parent signs in, selects the child and exports diagnostics once with its draft (FEED08)."""
     return {
-        **sddm_sign_in('parent', 'report', session=session),
+        **sddm_sign_in('parent', 'report', session=session, provider=provider),
         'report-desktop': 'system:parent-plasma-desktop',
-        **prefixed_stages('report', {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'}),
+        **prefixed_stages('report', {**parent_management(), 'parent-command': PARENT_COMMANDS[provider]}),
         'export-feedback': 'ui:feedback-open',
         'export-collection': 'ui:feedback-collection-ready',
         **text_fragment('body-first', prefix='export-text-body-first'),

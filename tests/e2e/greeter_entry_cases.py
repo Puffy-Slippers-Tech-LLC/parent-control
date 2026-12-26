@@ -1,9 +1,10 @@
 """Tasks 012 and 013: where a limited child signs in and unlocks at the greeter,
 and how the station opens there.
 
-Each history composes the qualified SDDM, Plasma lock-screen, fixture app,
+Each history composes the qualified Plasma greeter, lock-screen, fixture app,
 station and FEED08 blocks of `kubuntu_sddm_sign_in`, and on Ubuntu the GDM
 desktop routes of case 278. `onpc_sddm::run_*` performs the same entries.
+A `*_plan` runs at Kubuntu's SDDM and Fedora KDE's Plasma Login Manager.
 Riley (`child`) is the limited child, Jamie (`parent`) the parent and Jordan
 (`other-child`) an account without limits. Riley's app checks use the shared
 Ubuntu fixtures: the activity fixture holds the work, H is Hard and S Soft.
@@ -17,12 +18,12 @@ from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (limit_visit, parent_management, plasma_locker_unlock, prefixed_stages,
                             sddm_challenges, sddm_sign_in, sddm_station_entry, sddm_station_x11_refusal,
                             station_tile_choice)
-from journey_checks import AllowanceJourney
-from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, EXPORT_SIGN_IN_RESULTS, LOCKER_CHOICES,
-                                  LOCKER_REQUEST, PARENT_COMMANDS, REPORT_ACTIONS, ZERO_LIMIT_CHECKS,
-                                  PlasmaLockerJourney, SddmExportJourney, StationApprovalJourney,
-                                  cancelled_then_approved, first_limits, invoked, limits, locked_resume, report,
-                                  retained_work, sddm_actions, station_grant, visit, zero_limit)
+from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, LOCKER_CHOICES, LOCKER_REQUEST,
+                                  PARENT_COMMANDS, REPORT_ACTIONS, SAVE_REQUEST, ZERO_LIMIT_CHECKS,
+                                  PlasmaLockerJourney, SavedTimeJourney, SddmExportJourney, StationApprovalJourney,
+                                  cancelled_then_approved, export_sign_in_results, first_limits, invoked, limits,
+                                  locked_resume, report, retained_work, saved_time, sddm_actions, station_balance,
+                                  station_grant, station_left, visit, zero_limit)
 from private_artifacts import require
 from ui_observations import SettingsObservation
 
@@ -105,107 +106,149 @@ FEDORA_FRESH_PLAN = history('fedora-fresh-sign-in', 'fedora_fresh_sign_in', (
             ('child', 'child-xfce'), ('child', 'child-plasma')), minutes=0, greeter_provider=FEDORA,
    kiosk_request=LOCKER_REQUEST, stage_actions={'parent-desktop': 'keep-ssh-session'})
 
-# Riley at zero: a wrong password, then the right one refused at SDDM. With 30
-# minutes Riley opens work, locks and leaves for SDDM; Jamie takes the time
-# away. The lock screen at zero explains and stays locked.
-# After a real grant the same password box stays open for over five minutes
-# before one unlock to the same work. Jamie exports diagnostics last.
-DIRECT_SIGN_IN_RESULTS = {**EXPORT_SIGN_IN_RESULTS, 'zero': ('kde', 'child', 'unlock', 'denied-no-time'),
-                          'late': ('kde', 'child', 'unlock', 'accepted')}
-DIRECT_PLAN = history('kubuntu-direct-unlock', 'kubuntu_direct_unlock', (
-    setup(0),
-    {**sddm_sign_in('child', 'child-wrong', result='wrong'),
-     **sddm_sign_in('child', 'child-zero', result='time-denied'),
-     **visit('daily', 'ui:time-explanation-enabled-thirty-read'),
-     'daily-logout': 'system:parent-plasma-logout',
-     **sddm_sign_in('child'), **CHILD_DESKTOP, **CHILD_WORK,
-     'child-lock': 'system:child-plasma-lock',
-     'child-return': 'system:child-plasma-return-greeter'},
-    {**zero_limit('limit'),
-     **plasma_locker_unlock('zero', 'time-denied'),
-     'zero-return': 'system:child-plasma-return-greeter'},
-    {**station_grant(), **locked_resume(),
-     **plasma_locker_unlock('late', 'unlocked'),
-     **retained_work('late'),
-     'final-lock': 'system:child-plasma-lock',
-     'final-return': 'system:child-plasma-return-greeter'},
-    report(),
-), entries=(('parent', 'parent'), ('child', 'child-wrong'), ('child', 'child-zero'), ('parent', 'daily'),
-            ('child', 'child'), ('parent', 'limit'), ('child', 'zero'), ('parent', 'resume'), ('child', 'late'),
-            ('parent', 'report')),
-   minutes=0, greeter_provider='sddm',
-   settings_checks={'daily-parent-selected': 'saved-settings',
-                    'daily-saved-settings': SettingsObservation('fixture-child', True, ('30 minutes',)),
-                    'limit-parent-selected': 'daily-saved-settings', **ZERO_LIMIT_CHECKS,
-                    'report-parent-selected': 'limit-saved-settings'},
-   balance_checks={'daily-allowance-configured': 30 * 60, 'limit-allowance-configured': 0},
-   # The work window after the unlock is the one opened before it.
-   activity_checks={'late-work-opened': ('work-capture', 'same')},
-   kiosk_request=LOCKER_REQUEST,
-   stage_actions={'parent-desktop': 'keep-ssh-session', **REPORT_ACTIONS})
+THIRTY_MINUTES = SettingsObservation('fixture-child', True, ('30 minutes',))
 
-# Riley opens work with 30 minutes, locks and leaves for SDDM; Jamie takes the
-# time away. From SDDM Riley's return is refused and the
-# desktop stays locked. After a real grant Jamie's failed entry leaves SDDM's
-# stale launch command, which refuses Riley without a second desktop. Jamie
-# signs in, locks and chooses Switch User; from that fresh greeter Riley
-# returns to the same work.
-RETAINED_PLAN = history('kubuntu-retained-return', 'kubuntu_retained_return', (
-    setup(30),
-    {**sddm_sign_in('child'), **CHILD_DESKTOP, **CHILD_WORK,
-     'child-lock': 'system:child-plasma-lock',
-     'child-return': 'system:child-plasma-return-greeter'},
-    {**zero_limit('limit'),
-     'limit-return': 'system:child-plasma-return-greeter',
-     **sddm_sign_in('child', 'retained-zero', result='time-denied'),
-     'retained-zero-locked': 'system:child-retained-locked'},
-    station_grant(),
-    {**sddm_sign_in('parent', 'other-wrong', result='wrong'),
-     **sddm_sign_in('child', 'stale', result='time-denied'),
-     'stale-locked': 'system:child-retained-locked'},
-    {**sddm_sign_in('parent', 'ordinary'),
-     'ordinary-desktop': 'system:parent-plasma-desktop',
-     'ordinary-lock': 'system:parent-plasma-lock',
-     'ordinary-switch': 'system:parent-plasma-return-greeter',
-     **sddm_sign_in('child', 'return'),
-     'return-desktop': 'system:child-plasma-retained-desktop',
-     **retained_work('return')},
-), entries=(('parent', 'parent'), ('child', 'child'), ('parent', 'limit'), ('child', 'retained-zero'),
-            ('parent', 'other-wrong'), ('child', 'stale'), ('parent', 'ordinary'), ('child', 'return')),
-   minutes=30, greeter_provider='sddm',
-   settings_checks={'limit-parent-selected': 'saved-settings', **ZERO_LIMIT_CHECKS},
-   balance_checks={'limit-allowance-configured': 0},
-   activity_checks={'return-work-opened': ('work-capture', 'same')},
-   kiosk_request=LOCKER_REQUEST,
-   stage_actions={'parent-desktop': 'keep-ssh-session'})
 
-# Kubuntu: Jamie gives Riley 30 minutes and reads that Riley can sign in only
-# to KDE Plasma. Automatic sign-in for Riley returns to SDDM's account list.
-# Jamie, Riley with a password and Jordan, without limits, sign in.
-KUBUNTU_GREETER_PLAN = history('kubuntu-greeter-sign-in', 'kubuntu_greeter_sign_in', (
-    {**limits(sddm_sign_in('parent')),
-     'notice': 'ui:parent-plasma-only-notice',
-     'parent-logout': 'system:parent-plasma-logout'},
-    {'autologin-enable': 'system:autologin-child-enable',
-     'autologin-list': 'ui:sddm-child-refused',
-     'autologin-refused': 'system:autologin-child-refused',
-     'autologin-restore': 'system:autologin-restore'},
-    # After the reboot Jamie's sign-out gives the next entries a fresh greeter.
-    {**sddm_sign_in('parent', 'return'),
-     'return-desktop': 'system:parent-plasma-desktop',
-     'return-logout': 'system:parent-plasma-logout',
-     **sddm_sign_in('child', session='plasma'),
-     'child-desktop': 'system:child-plasma-desktop',
-     'child-logout': 'system:child-plasma-logout',
-     **sddm_sign_in('other-child', 'jordan'),
-     'jordan-desktop': 'system:standard-plasma-desktop',
-     'jordan-logout': 'system:standard-plasma-logout'},
-), entries=(('parent', 'parent'), ('parent', 'return'), ('child', 'child'), ('other-child', 'jordan')),
-   minutes=30, greeter_provider='sddm', child_bindings={'notice': 'child'},
-   reboot_transition=('autologin-enable', 'autologin-list'),
-   # A reboot ends the guest's SSH server; close the connection first.
-   stage_actions={'parent-desktop': 'keep-ssh-session', 'parent-logout': 'end-ssh-session',
-                  'autologin-restore': 'keep-ssh-session'})
+def direct_plan(family, provider):
+    """The greeter's results and the lock screen at one Plasma login manager; `onpc_sddm::run_direct_unlock`.
+
+    Riley at zero: the right password is refused at the greeter. With 30
+    minutes a wrong password fails, then Riley opens work, locks and leaves for
+    the greeter; Jamie takes the time away. The lock screen at zero explains
+    and stays locked. After a real grant the same password box stays open for
+    over five minutes before one unlock to the same work. Jamie exports
+    diagnostics last.
+    """
+    entry = dict(provider=provider)
+    return history(family + '-direct-unlock', family + '_direct_unlock', (
+        setup(0, provider),
+        {**sddm_sign_in('child', 'child-zero', result='time-denied', **entry),
+         **visit('daily', 'ui:time-explanation-enabled-thirty-read', **entry),
+         'daily-logout': 'system:parent-plasma-logout',
+         **sddm_sign_in('child', 'child-wrong', result='wrong', **entry),
+         **sddm_sign_in('child', **entry), **CHILD_DESKTOP, **CHILD_WORK,
+         'child-lock': 'system:child-plasma-lock',
+         'child-return': 'system:child-plasma-return-greeter'},
+        {**zero_limit('limit', **entry),
+         **plasma_locker_unlock('zero', 'time-denied'),
+         'zero-return': 'system:child-plasma-return-greeter'},
+        {**station_grant(**entry), **locked_resume(**entry),
+         **plasma_locker_unlock('late', 'unlocked'),
+         **retained_work('late'),
+         'final-lock': 'system:child-plasma-lock',
+         'final-return': 'system:child-plasma-return-greeter'},
+        report(**entry),
+    ), entries=(('parent', 'parent'), ('child', 'child-zero'), ('parent', 'daily'), ('child', 'child-wrong'),
+                ('child', 'child'), ('parent', 'limit'), ('child', 'zero'), ('parent', 'resume'), ('child', 'late'),
+                ('parent', 'report')),
+       minutes=0, greeter_provider=provider,
+       settings_checks={'daily-parent-selected': 'saved-settings', 'daily-saved-settings': THIRTY_MINUTES,
+                        'limit-parent-selected': 'daily-saved-settings', **ZERO_LIMIT_CHECKS,
+                        'report-parent-selected': 'limit-saved-settings'},
+       balance_checks={'daily-allowance-configured': 30 * 60, 'limit-allowance-configured': 0},
+       # The work window after the unlock is the one opened before it.
+       activity_checks={'late-work-opened': ('work-capture', 'same')},
+       kiosk_request=LOCKER_REQUEST,
+       stage_actions={'parent-desktop': 'keep-ssh-session', **REPORT_ACTIONS})
+
+
+def retained_plan(family, provider):
+    """Returning to a locked desktop through one Plasma greeter; `onpc_sddm::run_retained_return`.
+
+    Riley opens work with 30 minutes, locks and leaves for the greeter; Jamie
+    takes the time away. Riley's return is refused there and the desktop stays
+    locked. Jamie gives the minutes back and saves 15 more for later. Jamie's
+    failed entry then leaves the greeter's stale launch command, which refuses
+    Riley without a second desktop or spending the saved minutes. Jamie signs
+    in, locks and chooses Switch User; from that fresh greeter Riley returns
+    to the same work and the saved minutes start.
+    """
+    entry = dict(provider=provider)
+    return history(family + '-retained-return', family + '_retained_return', (
+        setup(30, provider),
+        {**sddm_sign_in('child', **entry), **CHILD_DESKTOP, **CHILD_WORK,
+         'child-lock': 'system:child-plasma-lock',
+         'child-return': 'system:child-plasma-return-greeter'},
+        {**zero_limit('limit', **entry),
+         'limit-return': 'system:child-plasma-return-greeter',
+         **sddm_sign_in('child', 'retained-zero', result='time-denied', **entry),
+         'retained-zero-locked': 'system:child-retained-locked'},
+        {**visit('daily', 'ui:time-explanation-enabled-thirty-read', **entry),
+         'daily-logout': 'system:parent-plasma-logout-retained',
+         **saved_time(provider), **station_left('saved', provider)},
+        {**sddm_sign_in('parent', 'other-wrong', result='wrong', **entry),
+         **sddm_sign_in('child', 'stale', result='refused', **entry),
+         'stale-locked': 'system:child-retained-locked',
+         **station_balance('kept', provider)},
+        {**sddm_sign_in('parent', 'ordinary', **entry),
+         'ordinary-desktop': 'system:parent-plasma-desktop',
+         'ordinary-lock': 'system:parent-plasma-lock',
+         'ordinary-switch': 'system:parent-plasma-return-greeter',
+         **sddm_sign_in('child', 'return', **entry),
+         'return-desktop': 'system:child-plasma-retained-desktop',
+         **retained_work('return'),
+         'return-lock': 'system:child-plasma-lock',
+         'return-switch': 'system:child-plasma-return-greeter',
+         **station_balance('started', provider)},
+    ), entries=(('parent', 'parent'), ('child', 'child'), ('parent', 'limit'), ('child', 'retained-zero'),
+                ('parent', 'daily'), ('parent', 'other-wrong'), ('child', 'stale'), ('parent', 'ordinary'),
+                ('child', 'return')),
+       minutes=30, greeter_provider=provider,
+       settings_checks={'limit-parent-selected': 'saved-settings', **ZERO_LIMIT_CHECKS,
+                        'daily-parent-selected': 'limit-saved-settings', 'daily-saved-settings': THIRTY_MINUTES},
+       # Riley already used part of today's minutes, so the restored daily
+       # balance is checked through its saved setting only.
+       balance_checks={'limit-allowance-configured': 0},
+       activity_checks={'return-work-opened': ('work-capture', 'same')},
+       kiosk_request=SAVE_REQUEST,
+       stage_actions={'parent-desktop': 'keep-ssh-session'})
+
+
+# Parent tells which desktop a limited child may use; Plasma Login Manager, which
+# remembers another desktop, needs one more sentence.
+PLASMA_NOTICES = {'sddm': 'ui:parent-plasma-only-notice', 'plasmalogin': 'ui:parent-plasmalogin-only-notice'}
+
+
+def greeter_plan(family, provider):
+    """Which sign-ins one Plasma greeter admits, and what they cost; `onpc_sddm::run_greeter_sign_in`.
+
+    Jamie gives Riley 30 minutes, reads that Riley can sign in only to KDE
+    Plasma and saves 15 more minutes for later. Automatic sign-in for Riley
+    returns to the account list, even with time left. Jordan, without limits,
+    signs in. A wrong password, another desktop and a cancelled entry leave
+    Riley's saved minutes alone; Riley's Plasma sign-in starts them.
+    """
+    entry = dict(provider=provider)
+    return history(family + '-greeter-sign-in', family + '_greeter_sign_in', (
+        {**limits(sddm_sign_in('parent', **entry), 30, provider),
+         'notice': PLASMA_NOTICES[provider],
+         'parent-logout': 'system:parent-plasma-logout',
+         **saved_time(provider), **station_left('saved', provider)},
+        {'autologin-enable': 'system:autologin-child-enable',
+         'autologin-list': f'ui:{provider}-child-refused',
+         'autologin-refused': 'system:autologin-child-refused',
+         'autologin-restore': 'system:autologin-restore'},
+        # After the reboot Jordan's sign-out gives the next entries a fresh greeter.
+        {**sddm_sign_in('other-child', 'jordan', **entry),
+         'jordan-desktop': 'system:standard-plasma-desktop',
+         'jordan-logout': 'system:standard-plasma-logout',
+         **sddm_sign_in('child', 'child-wrong', result='wrong', **entry),
+         **sddm_sign_in('child', 'child-gnome', session='gnome', result='refused', **entry),
+         **sddm_sign_in('child', 'child-cancel', session='plasma', result='cancel', **entry),
+         **station_balance('kept', provider),
+         **sddm_sign_in('child', session='plasma', **entry),
+         'child-desktop': 'system:child-plasma-desktop',
+         'child-lock': 'system:child-plasma-lock',
+         'child-return': 'system:child-plasma-return-greeter',
+         **station_balance('started', provider)},
+    ), entries=(('parent', 'parent'), ('other-child', 'jordan'), ('child', 'child-wrong'), ('child', 'child-gnome'),
+                ('child', 'child')),
+       minutes=30, greeter_provider=provider, child_bindings={'notice': 'child'}, kiosk_request=SAVE_REQUEST,
+       reboot_transition=('autologin-enable', 'autologin-list'),
+       # A reboot ends the guest's SSH server; close the connection first.
+       stage_actions={'parent-desktop': 'keep-ssh-session', 'saved-returned': 'end-ssh-session',
+                      'autologin-restore': 'keep-ssh-session'})
+
 
 # Ubuntu: Riley, still without limits, keeps Plasma chosen at GDM. Jamie gives
 # Riley 30 minutes and reads that Riley can sign in only to GNOME; GDM resets
@@ -267,8 +310,7 @@ def cancelled_station(name, provider):
     """The opened station shows only its form, with Riley remembered and Riley's layout; cancel back to the list."""
     return {f'{name}-branch': 'ui:station-default-entry',
             f'{name}-display': 'ui:station-display-entry',
-            f'{name}-cancel': 'ui:kiosk-request-cancel',
-            f'{name}-returned': f'ui:{provider}-station-returned'}
+            **station_left(name, provider)}
 
 
 def station_steps(provider, *, minutes, typed, final):
@@ -297,8 +339,7 @@ def station_steps(provider, *, minutes, typed, final):
          'riley-display': 'ui:station-display-select-riley',
          'jordan-display': 'ui:station-display-select-jordan',
          'reselect-display': 'ui:station-display-reselect-riley',
-         'station-cancel': 'ui:kiosk-request-cancel',
-         'station-returned': f'ui:{provider}-station-returned'},
+         **station_left('station', provider)},
         # Keys follow: Shift, Escape, then away from the station and back.
         {'tile-greeter': f'ui:{provider}-greeter-ready',
          'tile-remembered': f'ui:{provider}-station-current',
@@ -355,10 +396,16 @@ FEDORA_STATION_PLAN = history('fedora-station-entry', 'fedora_station_entry', st
 
 
 class DirectUnlockJourney(PlasmaLockerJourney, DiagnosticExportJourney):
-    sign_in_results = DIRECT_SIGN_IN_RESULTS
+    """The export names the login manager for each greeter entry and Plasma for each unlock."""
+
+    def __init__(self, context, progress, plan, *, actions=None):
+        super().__init__(context, progress, plan, actions=actions)
+        self.sign_in_results = {**export_sign_in_results(plan.greeter_provider),
+                                'zero': ('kde', 'child', 'unlock', 'denied-no-time'),
+                                'late': ('kde', 'child', 'unlock', 'accepted')}
 
 
-class RetainedReturnJourney(PlasmaLockerJourney):
+class RetainedReturnJourney(SavedTimeJourney):
     """The stale-command refusal leaves the same locked desktop the zero-time refusal did."""
 
     def __init__(self, context, progress, plan, *, actions=None):
@@ -376,7 +423,7 @@ class RetainedReturnJourney(PlasmaLockerJourney):
 
 
 class UbuntuGreeterJourney(DesktopAttemptJourney, SddmExportJourney):
-    sign_in_results = EXPORT_SIGN_IN_RESULTS
+    """GDM desktop attempts, then SDDM results in the export."""
 
 
 class StationLayoutJourney(StationApprovalJourney):
@@ -423,15 +470,23 @@ def fedora_selected(context):
     return context.verified.environment == 'fedora-kde'
 
 
-def fixture_case(caller, plan, journey_type, timeout, fedora=None):
-    """With Riley's fixtures, on Kubuntu and, with a `fedora` (plan, journey type), on Fedora KDE.
+def plasma_plans(plan):
+    """One history at Kubuntu's SDDM and at Fedora KDE's Plasma Login Manager."""
+    return plan('kubuntu', 'sddm'), plan('fedora', 'plasmalogin')
 
-    The scenario's environment schedules only those families."""
+
+def plasma_plan(context, plans):
+    kubuntu, fedora = plans
+    return fedora if fedora_selected(context) else kubuntu
+
+
+def fixture_case(caller, plans, journey_type, timeout):
+    """With Riley's fixtures, on Kubuntu and Fedora KDE, the families the scenario's environment schedules."""
     def execute(recorder, context):
         from e2e_fixture_preparation import ACTIVITY_SUBSETS
         context.fixture_subsets = ACTIVITY_SUBSETS
         context.fixture_caller = caller
-        run(recorder, context, *(fedora if fedora_selected(context) else (plan, journey_type)), timeout)
+        run(recorder, context, plasma_plan(context, plans), journey_type, timeout)
     return execute
 
 
@@ -442,26 +497,27 @@ def kubuntu_selected():
     return family_environment(vm_config.selected().family) == 'kubuntu'
 
 
+GREETER_PLANS = plasma_plans(greeter_plan)
+
+
 def greeter_sign_in(recorder, context):
-    if kubuntu_selected():
-        run(recorder, context, KUBUNTU_GREETER_PLAN, AllowanceJourney, 3600)
+    if fedora_selected(context) or kubuntu_selected():
+        run(recorder, context, plasma_plan(context, GREETER_PLANS), SavedTimeJourney, 5400)
     else:
         run(recorder, context, UBUNTU_GREETER_PLAN, UbuntuGreeterJourney, 5400)
 
 
 def station_entry(recorder, context):
-    run(recorder, context, FEDORA_STATION_PLAN if fedora_selected(context) else LAYOUT_PLAN,
-        StationLayoutJourney, 3600)
+    run(recorder, context, plasma_plan(context, (LAYOUT_PLAN, FEDORA_STATION_PLAN)), StationLayoutJourney, 3600)
 
 
 E2E_CASES = {
-    'kubuntu-fresh-child-sign-in': fixture_case('E2E-071/kubuntu-fresh-child-sign-in', FRESH_PLAN,
-                                                PlasmaLockerJourney, 3600,
-                                                fedora=(FEDORA_FRESH_PLAN, PlasmaLockerJourney)),
+    'kubuntu-fresh-child-sign-in': fixture_case('E2E-071/kubuntu-fresh-child-sign-in',
+                                                (FRESH_PLAN, FEDORA_FRESH_PLAN), PlasmaLockerJourney, 3600),
     'limited-child-signs-in-at-greeter': greeter_sign_in,
-    'kubuntu-direct-child-unlock': fixture_case('E2E-073/kubuntu-direct-child-unlock', DIRECT_PLAN,
-                                                DirectUnlockJourney, 5400),
-    'kubuntu-retained-greeter-return': fixture_case('E2E-074/kubuntu-retained-greeter-return', RETAINED_PLAN,
-                                                    RetainedReturnJourney, 3600),
+    'kubuntu-direct-child-unlock': fixture_case('E2E-073/kubuntu-direct-child-unlock',
+                                                plasma_plans(direct_plan), DirectUnlockJourney, 5400),
+    'kubuntu-retained-greeter-return': fixture_case('E2E-074/kubuntu-retained-greeter-return',
+                                                    plasma_plans(retained_plan), RetainedReturnJourney, 5400),
     'kubuntu-station-entry-and-layout': station_entry,
 }

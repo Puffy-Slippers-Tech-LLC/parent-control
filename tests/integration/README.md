@@ -1709,15 +1709,29 @@ temporary bus rule and broker override, restores policy and signs out.
 The fault is confined to this installed engineering check.
 
 System **329** (`test_desktop_entry_ordering`) shares this phase, fixture and
-named guarded entries, without the fault. Watchers armed before each attempt
-record the pinned app's exit and the first time logind reports the desktop
-active and unlocked. The sign-in helper's journal record for the step that
-enters the desktop must fall between them, with the expected service, Wayland
-type, desktop and UID, and on return the same session ID and start time. Real
-launches then check the block, the allowed app and another child's copy. On
-Plasma, an expired account's correct password at SDDM's return must fail in
-native account validation before the check, leaving the app, grant and lock
-unchanged. Customer ordering stays in the Kubuntu E2E histories.
+named guarded entries, without the fault, and adds a hard-blocked app. Watchers
+armed before each attempt record the pinned soft app's exit and the first time
+logind reports the desktop active and unlocked. The sign-in helper's journal
+record for the step that enters the desktop must fall between them, with the
+expected service, Wayland type, desktop and UID, and on return the same session
+ID and start time. Real launches then check both blocks, the allowed app and
+another child's copy.
+
+On Kubuntu and Fedora KDE a correct password must also be refused, with the
+app open and the time, blocks and session unchanged, when:
+
+- the password is due for renewal. Before that attempt, a renewal completed
+  through the installed login service must end without admitting the child
+- a restarted broker has not observed the greeter on screen
+- the attempt ends during its entry check. The test stops the check and ends
+  the login manager's helper; the check must end with it. On Fedora SELinux
+  has moved the check to the account's domain by then. The test then restarts
+  the login manager, whose own replacement greeter can stay black after this
+- the account has expired, on the return to the locked desktop
+- no time is left. A real grant then admits the child at that same greeter,
+  with the soft app allowed and the hard block kept
+
+Customer ordering stays in the E2E histories.
 
 ### Station route and sign-out on Plasma
 

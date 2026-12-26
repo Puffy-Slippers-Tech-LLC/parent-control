@@ -1058,6 +1058,10 @@ the managed account decision.
   Run the vendor password rules as a substack so their early success
   reaches Kubuntu's `renew` check. After renewal a limited child must sign
   in again with the changed password. Preserve native renewal for others.
+* Neither Plasma greeter can complete a renewal itself. Its
+  [daemon answers one or two prompts](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp)
+  and a renewal asks three. The attempt stays open, and the greeter ignores
+  every later sign-in until a new greeter starts.
 * `plasmalogin-autologin` uses `pam_permit` and includes `system-auth` for
   account and session. Enforce refusal in account even if no common
   authentication hook ran. The account decision also runs after the normal
@@ -1077,8 +1081,9 @@ Fedora runs `pam_selinux.so open` before the session include. A
 The native module passes the original PAM caller PID from before fork.
 The helper checks that PID before and after rearming the signal following
 exec, before any broker action. The broker also checks the live caller
-and deadline. Cancellation across the actual domain transition still
-requires installed verification.
+and deadline. On both Fedora guests, killing the login helper during the
+entry check ended the check across the actual domain transition and spent
+no time.
 
 #### Native PAM updates
 
@@ -1333,7 +1338,7 @@ keyboard. A visible desktop alone cannot establish usable input.
 | --- | --- |
 | Clean and mixed systems | Verify the starting packages and transaction. The RPM adds neither GDM nor GNOME Shell on clean KDE. A Workstation upgrade keeps its manager and desktop. Switch the default on a mixed system and check both pairings again. Add Plasma Login Manager after the product and check that the product configures itself in that transaction. |
 | Admission | Confirm actual helper arguments, PAM selection, logind identity and observation ordering. Check manual recovery after automatic refusal, retry after a grant on the same greeter, stale selections and recovery with a new greeter. A refused desktop keeps the password prompt and leaves the remembered choice unchanged. Expired accounts and password renewal leave grants and apps untouched. |
-| Messages | The **Login Failed** exception in [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement) covers only SDDM. The Fedora greeter [keeps the time-limit reason](#fedora-refusal-message) after a zero-time refusal on the account list and the typed-name form. A wrong password still ends with **Login Failed**. Confirm the reason on retained return and the lock screen before qualifying it. |
+| Messages | The **Login Failed** exception in [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement) covers only SDDM. The Fedora greeter [keeps the time-limit reason](#fedora-refusal-message) after a zero-time refusal on the account list and the typed-name form. A wrong password still ends with **Login Failed**. The reason also [stays on return through the greeter and shows on the lock screen](#fedora-kde-observations). |
 | Station | The desktop menu excludes the station. First use, remembered Plasma or GNOME and typed station entry reach only the confined form. X11, missing hooks or an unverified command give no desktop. Check that ordinary sign-in still works. |
 | Desktop | Verify [Plasma 6.8 lock integrity](#plasma-68-lock-screen) and the helper's response to **Pause timer**. Check sign-out, station focus, other users and immediate re-entry. |
 | Lifecycle | Check effective bus reload, native locker updates and retirement, local edits, interrupted configuration, retry, erase and purge without related SELinux denials. Native PAM, ordinary unlock and unrelated policy survive. |
@@ -1425,8 +1430,27 @@ the same desktop. Check 267 refused every wrong, missing or stale launch
 request, with and without the broker, and found the Breeze import only in
 the greeter. Escape also blanks this greeter, and the next key only wakes it.
 
+**Sign-in and unlock checks.** On 26 December 2026 E2E cases 282–285 and
+installed checks 324 and 329 passed on both guests. At zero time the right
+password was refused on fresh sign-in, on return through the greeter and
+on the lock screen, each with the time-limit reason. After an approval the
+child signed in, and unlocked to the same work. GNOME and Xfce were
+refused on the password form, and Plasma chosen there then opened.
+Automatic sign-in was refused with time left. A wrong password, a
+cancelled entry, a refused desktop and a stale launch command left saved
+time unused. The next accepted entry started it once. After the stale
+command a new greeter returned the child to the same work. The exported
+sign-in records named `plasmalogin` and `kde` as the actual services.
+
+Two native behaviors appeared during these checks:
+
+* On return to a locked desktop, the lock screen sometimes ignored the
+  first key although its password box had focus. The next key showed it.
+* When the login helper was killed on Fedora 44, the replacement greeter
+  sometimes stayed black until the login manager was restarted.
+
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.
-Direct unlock and the remaining installed enforcement still need
+The remaining installed enforcement still needs
 [qualification](#fedora-kde-qualification).

@@ -941,13 +941,16 @@ TOGGLE_OPERATIONS = {
     'parent-toggle-hidden-refused': {'refusal': 'hidden-control', 'state': False},
 }
 OPERATIONS |= frozenset(TOGGLE_OPERATIONS)
-# Parent names the desktop it admits for a limited child: GNOME under GDM,
-# KDE Plasma where SDDM pairs with Plasma.
+# Parent names the desktop it admits for a limited child: GNOME under GDM, KDE
+# Plasma under SDDM and Plasma Login Manager, which remembers another choice.
 SIGN_IN_NOTICES = {
     f'parent-{name}-only-notice': f'With screen time limits, this child can sign in only to {desktop}. '
                                   'They must use the sign-in screen each time. If they are signed into another '
                                   'desktop now, the change applies after they sign out.'
     for name, desktop in (('gnome', 'GNOME'), ('plasma', 'KDE Plasma'))}
+SIGN_IN_NOTICES['parent-plasmalogin-only-notice'] = (
+    SIGN_IN_NOTICES['parent-plasma-only-notice']
+    + ' If another desktop is selected, choose KDE Plasma once at sign-in.')
 OPERATIONS |= set(SIGN_IN_NOTICES)
 ACCESSIBILITY_TRACE_OPERATIONS = frozenset((
     'feedback-collection-refused',
@@ -15342,7 +15345,7 @@ class AccessibleUI:
 
         def locked_session():
             current = session_control.sessions(deadline=time.monotonic() + 10, desktop_metadata=True)
-            identity, _metadata = session_control.plasma_metadata(current, account.pw_uid)
+            identity = session_control.plasma_source(current, account.pw_uid)
             require(current[identity]['LockedHint'] == 'yes' and session_control.screen_saver_active(
                 account.pw_uid, plasma=True), 'ui:plasma-locker-unlocked')
             return identity

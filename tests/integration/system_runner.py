@@ -63,8 +63,19 @@ ENTRY_RETRY_CASE = 'test_broker_retries_app_blocks_after_entry'
 ENTRY_ORDERING_CASE = 'test_desktop_entry_ordering'
 # Both histories use the same native fixture and real child sign-ins.
 ENTRY_PHASE_CASES = {ENTRY_RETRY_CASE: ('retry-child-login', 'retry-child-unlock'),
-                     ENTRY_ORDERING_CASE: ('ordering-child-login', 'ordering-child-expired',
-                                           'ordering-child-return')}
+                     ENTRY_ORDERING_CASE: (
+                         'ordering-child-cancelled', 'ordering-child-unobserved', 'ordering-child-renewal',
+                         'ordering-child-login', 'ordering-child-expired', 'ordering-child-return',
+                         'ordering-child-zero', 'ordering-child-granted')}
+# Entries that start at a new greeter.
+FRESH_ENTRIES = ('firefox-child-entry', 'retry-child-login', 'ordering-child-cancelled', 'ordering-child-renewal',
+                 'ordering-child-login')
+# A Plasma greeter must refuse these right passwords. The value is
+# `fixture_desktop_plan`'s last reading. The guest ends an `interrupted`
+# attempt itself, so nothing is read after its password.
+REFUSED_ENTRIES = {'ordering-child-cancelled': 'interrupted', 'ordering-child-unobserved': 'refused',
+                   'ordering-child-renewal': 'refused', 'ordering-child-expired': 'refused',
+                   'ordering-child-zero': 'time-denied'}
 ENTRY_RETRY_PHASE = 'entry-retry'
 ENFORCEMENT_STARTUP_PHASE = 'enforcement-startup'
 BROKER_STARTUP_CASE = 'test_broker_policy_startup_failure_recovery'
@@ -2591,7 +2602,7 @@ class HistoryObservation:
 
 def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                           *, role='child', operation='fixture-desktop-entry', greeter='gdm', retained=False,
-                          refused=False, station=None, plasma=None, actions=None):
+                          refused=None, station=None, plasma=None, actions=None):
     """Enter a fixture desktop, or take one request-station or Plasma step, under the installed runner's live lease."""
     sys.path.insert(0, str(ROOT / 'tests/e2e'))
     from desktop_session import fixture_desktop_plan, fixture_plasma_plan, fixture_station_plan, run_attached
@@ -2601,9 +2612,11 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
             and fixture_selection is not None and (station is None or not retained)
             and (station is None or plasma is None), 'fixture-desktop:attached-inputs')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
+    interrupted = refused == 'interrupted'
     plan = (fixture_station_plan(station) if station is not None
             else fixture_plasma_plan(plasma) if plasma is not None
-            else fixture_desktop_plan(role, greeter, retained=retained, refused=refused))
+            else fixture_desktop_plan(role, greeter, retained=retained,
+                                      refused='refused' if interrupted else refused))
     if retained:
         from session_control import observe
         observe(vm, 'child-return-greeter' if greeter == 'gdm' else 'child-plasma-return-greeter')
@@ -2613,6 +2626,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
     with ledger.measure('test', operation=operation):
         result = run_attached(output, lease, vm, ledger, plan,
             expected_inputs=verified.source_files, verified=verified, actions=actions,
+            stop_before=plan.stages[-1] if interrupted else None,
             progress=lambda stage, observed: log('stage:' + operation + '-' + stage))
     (output / 'result.json').write_bytes(baseline.encode(result))
     return result
@@ -2979,6 +2993,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                and item.case_id in ('test_broker_save_failure_recovery', *ENTRY_PHASE_CASES)
                for item in selection.executions) and 'command' not in subsets:
             subsets += ('command',)
+        if any(item.case_id == ENTRY_ORDERING_CASE for item in selection.executions):
+            subsets += ('retention',)
         if any(item.case_id in ('test_partial_app_termination_retry', *ENTRY_PHASE_CASES)
                for item in selection.executions):
             subsets += ('trusted-hard-launcher',)
@@ -3084,26 +3100,25 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
     def child_entry(operation):
         # A Plasma greeter refuses a limited child if a remote login that began
         # after it started has ended. Hold one SSH session open from before the
-        # greeter restarts until the child's desktop is ready. A refused return
-        # keeps it through the next attempt at the same greeter.
+        # greeter restarts until the child's desktop is ready. A refused entry
+        # keeps it, with the greeter on screen, for the next attempt there.
         with ExitStack() as session:
-            if held_entry_sessions:
+            same_greeter = bool(held_entry_sessions)
+            if same_greeter:
                 session.push(held_entry_sessions.pop())
             else:
                 session.enter_context(vm.persistent_session())
             manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
                                'display-manager.service'], timeout=30).strip()
             greeter = PLASMA_PROVIDERS.get(manager, 'gdm')
-            fresh = operation in ('firefox-child-entry', 'retry-child-login', 'ordering-child-login')
+            fresh = operation in FRESH_ENTRIES
             if fresh:
                 vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
+            refused = REFUSED_ENTRIES.get(operation)
             enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                   operation=operation, greeter=greeter,
-                                  # Plasma's greeter already shows after the refused return.
-                                  retained=not fresh and not (greeter != 'gdm'
-                                                              and operation == 'ordering-child-return'),
-                                  refused=operation == 'ordering-child-expired')
-            if operation == 'ordering-child-expired':
+                                  retained=not fresh and not same_greeter, refused=refused)
+            if refused is not None:
                 held_entry_sessions.append(session.pop_all())
 
     def run_plasma_session(case):

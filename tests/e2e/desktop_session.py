@@ -195,21 +195,25 @@ class DesktopSessionJourney(InstalledJourney):
         super().__init__(context, progress, plan, actions=actions, transport=transport)
 
 
-def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=False):
+def fixture_desktop_plan(role, greeter='gdm', *, retained=False, refused=None):
     """One guarded sign-in with an independently observed desktop.
 
-    `refused` submits the right password on SDDM and reads its usable account
-    list, as after a refusal at zero time; the caller checks why independently.
+    `refused` submits the right password on a Plasma greeter that opens no
+    desktop; the caller checks why. `time-denied` reads the greeter's reason at
+    zero time and `refused` only its usable account list.
     """
     from private_artifacts import require
 
     require(not retained or role == 'child', 'fixture-desktop:retained-role')
-    require(not refused or greeter == 'sddm', 'fixture-desktop:refused-greeter')
+    require(refused in (None, 'time-denied', 'refused')
+            and (refused is None or greeter != 'gdm'), 'fixture-desktop:refused-greeter')
     if greeter in ('sddm', 'plasmalogin'):
         # Either Plasma greeter: SDDM on Kubuntu, Plasma Login Manager on Fedora KDE.
         require(role in ('child', 'standard', 'parent'), 'fixture-desktop:role')
         account = {'child': 'child', 'standard': 'other-child', 'parent': 'parent'}[role]
         entry = sddm_sign_in(account, result='time-denied' if refused else 'desktop', provider=greeter)
+        if refused == 'refused':
+            entry[f'{account}-refused'] = f'ui:{greeter}-{account}-refused'
         desktop = {} if refused else {f'{account}-desktop': f'system:{role}-plasma-desktop'}
         return JourneyPlan(
             prefix='fixture-desktop', worker_mode=f'fixture_{greeter}_desktop', greeter_provider=greeter,
@@ -315,8 +319,9 @@ def run_attached(directory, lease, transport, ledger, plan, *, expected_inputs,
 
     This completes controller stages and closes its worker. The caller retains
     the session, transport, VM watch and restoration authority; no completed
-    worker module or customer acceptance result is claimed. A diagnostic may
-    stop before a declared stage, retaining only its verified completed prefix.
+    worker module or customer acceptance result is claimed. A diagnostic, or a
+    caller that ends the attempt itself, may stop before a declared stage,
+    retaining only its verified completed prefix.
     """
     from private_artifacts import require
     from fixture_credentials import FixtureCredentials

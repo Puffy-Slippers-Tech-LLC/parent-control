@@ -515,6 +515,7 @@ OPERATION_LABELS.update({
 
 OPERATION_LABELS['parent-gnome-only-notice'] = 'Reading the GNOME-only sign-in notice beside the limit switch'
 OPERATION_LABELS['parent-plasma-only-notice'] = 'Reading the Plasma-only sign-in notice beside the limit switch'
+OPERATION_LABELS['parent-plasmalogin-only-notice'] = OPERATION_LABELS['parent-plasma-only-notice']
 
 
 OPERATION_LABELS.update({

@@ -384,15 +384,19 @@ sub enter_kiosk_mate_password {
             $saved_time ||= ($journey->{prefix} // '') =~ /\Asaved-time-(?:runs-out|midnight-saved)-save\z/
                 && ($journey->{stage_prefix} // '') eq 'save-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,0';
-            # E2E-076 on Kubuntu (onpc_plasma_station_saved_time): 15 saved minutes under `save-`, five now unscoped.
-            $saved_time ||= ($journey->{prefix} // '') =~ /\Akubuntu-plasma-station-saved-time(?:-(save))?\z/
-                && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '')
-                && ref($request) eq 'ARRAY'
-                && join(',', @$request) eq (defined($1) ? 'child,parent,900,1' : 'child,parent,300,0');
+            # onpc_sddm::save_time: 15 saved minutes with soft apps.
+            $saved_time ||= ($journey->{prefix} // '') =~
+                /\A(?:kubuntu-plasma-station-saved-time|(?:kubuntu|fedora)-(?:greeter-sign-in|retained-return))-save\z/
+                && ($journey->{stage_prefix} // '') eq 'save-'
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,1';
+            # E2E-076 on Kubuntu (onpc_plasma_station_saved_time): five minutes to use now.
+            $saved_time ||= ($journey->{prefix} // '') eq 'kubuntu-plasma-station-saved-time'
+                && ($journey->{stage_prefix} // '') eq ''
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,300,0';
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
-                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|retained-return|plasma-panel)|plasma-panel-toggle-and-request|fedora-(?:station-entry|fresh-sign-in|direct-unlock|retained-return))\z/
+                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|plasma-panel)|plasma-panel-toggle-and-request|fedora-(?:station-entry|fresh-sign-in|direct-unlock))\z/
                     &&($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/

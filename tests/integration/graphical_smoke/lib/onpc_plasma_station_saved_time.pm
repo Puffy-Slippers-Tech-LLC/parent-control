@@ -6,7 +6,6 @@ use warnings;
 use onpc_gdm ();
 use onpc_journey ();
 use onpc_parent ();
-use onpc_password ();
 use onpc_plasma_lifecycle ();
 use onpc_progress ();
 use onpc_request_flow ();
@@ -46,17 +45,8 @@ sub run {
     onpc_plasma_lifecycle::leave($journey, 'child-leave');
 
     # Request & Use Later saves 15 minutes with soft apps.
-    onpc_sddm::enter_station($journey->scope('save'));
-    $journey->seen($_) for qw(save-child save-tab save-read);
-    my $save = $journey->scope('save');
-    $save->{kiosk_request} = ['child', 'parent', 900, 1];
-    $save->seen('request-tab');
-    onpc_request_flow::prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 1,
-        'kiosk');
-    $save->consume_observation('approval-open', $save->seen('approval-open'));
-    onpc_password::enter_kiosk_mate_password($save, 'bound-request');
-    $save->consume_observation('approval-success', $save->seen('approval-success'));
-    $journey->seen($_) for qw(saved-read saved-reread);
+    onpc_sddm::save_time($journey);
+    $journey->seen('saved-reread');
 
     # Five more minutes to use now: cancelled at the prompt, then approved.
     my $cancel = $journey->scope('cancel');

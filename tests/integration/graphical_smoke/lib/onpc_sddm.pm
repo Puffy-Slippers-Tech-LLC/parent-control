@@ -53,8 +53,9 @@ sub _choose_desktop {
 # The controller opens it and independently checks both input recipients.
 # Matches journey_blocks.sddm_sign_in: an optional named entry chooses a
 # desktop and ends at its desktop, the account list after a wrong
-# password, a refused desktop or the right password refused at zero time
-# (`time-denied`), or that list after cancelling the entry.
+# password, a refused desktop, the right password refused with time left
+# (`refused` without a desktop) or at zero time (`time-denied`), or that list
+# after cancelling the entry.
 # Consumes the final observation directly or gives it to the caller's next action.
 sub sign_in {
     onpc_progress::operation('Signing in through the declared Plasma greeter');
@@ -66,8 +67,8 @@ sub sign_in {
         || (@_ == 6 && $result eq 'desktop' && ref($on_desktop) eq 'CODE')) && ref($journey) eq 'onpc_journey'
         && !$journey->{review} && defined($role) && !ref($role) && exists($usernames{$role})
         && $name =~ /\A[a-z][a-z0-9-]*\z/ && (!defined($session) || $session =~ /\A[a-z]+\z/)
-        && $result =~ /\A(?:desktop|cancel|wrong|refused|time-denied)\z/
-        && ($result ne 'refused' || defined($session));
+        && $result =~ /\A(?:desktop|cancel|wrong|refused|time-denied)\z/;
+    my $refused_desktop = $result eq 'refused' && defined($session);
     my $id = "$name-login";
     die 'plasma:sign-in-binding' unless $provider =~ /\A(?:sddm|plasmalogin)\z/;
     if ($result ne 'cancel') {
@@ -77,7 +78,7 @@ sub sign_in {
     }
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
 
-    $journey->seen("$name-prepare") if $result eq 'refused';
+    $journey->seen("$name-prepare") if $refused_desktop;
     _consume_input_receipt($journey, "$name-greeter");
     # Wake the greeter's auto-hidden controls with one nonprinting key.
     testapi::send_key('shift') if $provider eq 'sddm';
@@ -93,10 +94,10 @@ sub sign_in {
         my $desktop = $journey->seen("$name-desktop");
         return $on_desktop ? $on_desktop->($desktop) : $journey->consume_observation("$name-desktop", $desktop);
     }
-    $journey->seen("$name-desktop-refused") if $result eq 'refused' && $provider eq 'sddm';
+    $journey->seen("$name-desktop-refused") if $refused_desktop && $provider eq 'sddm';
     my $refused = $journey->consume_observation("$name-refused", $journey->invoke("$name-refused"));
     # Plasma Login Manager's brief failure text is read first.
-    $journey->seen("$name-desktop-refused") if $result eq 'refused' && $provider ne 'sddm';
+    $journey->seen("$name-desktop-refused") if $refused_desktop && $provider ne 'sddm';
     return $refused;
 }
 
@@ -194,10 +195,11 @@ sub _cancelled_station {
 }
 
 # Matches journey_blocks.plasma_locker_unlock, starting at the child's retained
-# lock screen. Once the lock screen holds its hidden box, one Up Arrow wakes it (Shift does not). Before an unlock the controller keeps the same box
-# open for over five minutes, and a second Up Arrow shows it again. After two
-# fresh recipient proofs the password is typed once; the controller presses
-# Unlock once.
+# lock screen. Once the lock screen holds its hidden box, Up Arrow wakes it.
+# Plasma can lose the first key after a desktop returns, so it is pressed twice.
+# Before an unlock the controller keeps the same box open for over five
+# minutes, and another Up Arrow shows it again. After two fresh recipient
+# proofs the password is typed once; the controller presses Unlock once.
 sub locker_unlock {
     onpc_progress::operation('Answering the child’s Plasma lock screen');
     my ($journey, $name, $result) = @_;
@@ -207,7 +209,7 @@ sub locker_unlock {
     die 'sddm:locker-binding' unless ref($binding) eq 'ARRAY'
         && join('/', @$binding) eq "child/$name-recipient/$name-recipient-rechecked";
     _consume_input_receipt($journey, "$name-ready");
-    testapi::send_key('up');
+    testapi::send_key('up') for 1 .. 2;
     _consume_input_receipt($journey, "$name-woken");
     if ($result eq 'unlocked') {
         _consume_input_receipt($journey, "$name-held");
@@ -285,6 +287,31 @@ sub _station_grant {
     station_grant($journey, 'fixture-child', 1200, 0);
 }
 
+# Matches kubuntu_sddm_sign_in.saved_time: from the greeter, Request & Use Later
+# saves 15 minutes with soft apps for Riley and leaves the station's form open.
+sub save_time {
+    onpc_progress::operation('Saving approved time for later at the request station');
+    my ($journey) = @_;
+    my $save = $journey->scope('save');
+    $save->{kiosk_request} = ['child', 'parent', 900, 1];
+    enter_station($save);
+    $save->seen($_) for qw(child tab read request-tab);
+    onpc_request_flow::prepare($save, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent', 900, 1,
+        'kiosk');
+    $save->consume_observation('approval-open', $save->seen('approval-open'));
+    onpc_password::enter_kiosk_mate_password($save, 'bound-request');
+    $save->consume_observation('approval-success', $save->seen('approval-success'));
+    $journey->seen('saved-read');
+}
+
+# Matches kubuntu_sddm_sign_in.station_balance.
+sub _station_balance {
+    my ($journey, $name) = @_;
+    my $station = $journey->scope($name);
+    enter_station($station);
+    $station->seen($_) for qw(child tab read cancel returned);
+}
+
 # Matches kubuntu_sddm_sign_in.locked_resume.
 sub _locked_resume {
     my ($journey) = @_;
@@ -313,10 +340,13 @@ sub _report {
         onpc_window::close($journey, 'feedback', $proof, 'export-'));
 }
 
+# Station requests: 20 minutes to use now, or 15 with soft apps saved for later (`save_time`).
+my %requests = (grant => 'child,parent,1200,0', save => 'child,parent,900,1');
+
 # The 20-minute station grant every lock-screen history shares.
 sub _locker_journey {
-    my ($prefix, $exchange, $invocations, $challenges, $request, $count) = @_;
-    die 'sddm:plan' unless ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';
+    my ($prefix, $exchange, $invocations, $challenges, $request, $count, $kind) = @_;
+    die 'sddm:plan' unless ref($request) eq 'ARRAY' && join(',', @$request) eq $requests{$kind // 'grant'};
     my $journey = _journey($prefix, $exchange, $invocations, $challenges, $count);
     $journey->{kiosk_request} = $request;
     return $journey;
@@ -324,10 +354,10 @@ sub _locker_journey {
 
 # One greeter_entry_cases history at Kubuntu's SDDM or Fedora KDE's Plasma Login Manager.
 sub _greeter_journey {
-    my ($history, $exchange, $invocations, $challenges, $request, $provider, $count) = @_;
-    die 'sddm:plan' unless @_ == 7 && $provider =~ /\A(?:sddm|plasmalogin)\z/;
+    my ($history, $kind, $count, $exchange, $invocations, $challenges, $request, $provider) = @_;
+    die 'sddm:plan' unless @_ == 8 && $provider =~ /\A(?:sddm|plasmalogin)\z/;
     my $journey = _locker_journey(($provider eq 'sddm' ? 'kubuntu-' : 'fedora-') . $history,
-        $exchange, $invocations, $challenges, $request, $count);
+        $exchange, $invocations, $challenges, $request, $count, $kind);
     $journey->{provider} = $provider;
     return $journey;
 }
@@ -358,7 +388,7 @@ sub run_plasma_locker {
 # the later Sway are refused. On Fedora KDE Plasma then opens from the same greeter.
 sub run_fresh_sign_in {
     onpc_progress::operation('Checking a limited child’s fresh sign-in at the Plasma greeter');
-    my $journey = _greeter_journey('fresh-sign-in', @_, 6);
+    my $journey = _greeter_journey('fresh-sign-in', 'grant', 6, @_);
     sign_in($journey, 'parent');
     _limits($journey);
     _app_rules($journey);
@@ -377,19 +407,20 @@ sub run_fresh_sign_in {
     $journey->finish();
 }
 
-# E2E kubuntu-direct-child-unlock: SDDM wrong password and zero-time refusal,
-# the lock screen at zero and after a real grant, then Parent's export.
+# E2E kubuntu-direct-child-unlock (greeter_entry_cases.direct_plan): the
+# greeter's zero-time refusal and wrong password, the lock screen at zero and
+# after a real grant, then Parent's export.
 sub run_direct_unlock {
     onpc_progress::operation('Checking a limited child’s greeter entry and Plasma unlock');
-    my $journey = _greeter_journey('direct-unlock', @_, 10);
+    my $journey = _greeter_journey('direct-unlock', 'grant', 10, @_);
     sign_in($journey, 'parent');
     _limits($journey);
     _app_rules($journey);
     $journey->seen('parent-logout');
-    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
     sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
     _visit($journey, 'daily');
     $journey->seen('daily-logout');
+    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
     sign_in($journey, 'child', 'child', undef, 'desktop');
     $journey->seen('panels-removed');
     _child_work($journey);
@@ -406,13 +437,14 @@ sub run_direct_unlock {
     $journey->finish();
 }
 
-# E2E kubuntu-retained-greeter-return. Riley's locked desktop is refused at
-# zero from SDDM; after a real grant a failed Parent entry leaves SDDM's stale
-# launch command, which refuses Riley too. Jamie's sign-in and Switch User
-# give a fresh greeter, from which Riley returns to the same work.
+# E2E kubuntu-retained-greeter-return (greeter_entry_cases.retained_plan).
+# Riley's locked desktop is refused at zero from the greeter. With daily and
+# saved minutes a failed Parent entry leaves the greeter's stale launch
+# command, which refuses Riley and spends nothing. Jamie's sign-in and Switch
+# User give a fresh greeter, from which Riley returns to the same work.
 sub run_retained_return {
     onpc_progress::operation('Checking a limited child’s return through the Plasma greeter');
-    my $journey = _greeter_journey('retained-return', @_, 8);
+    my $journey = _greeter_journey('retained-return', 'save', 9, @_);
     sign_in($journey, 'parent');
     _limits($journey);
     _app_rules($journey);
@@ -425,14 +457,20 @@ sub run_retained_return {
     $journey->seen('limit-return');
     sign_in($journey, 'child', 'retained-zero', undef, 'time-denied');
     $journey->seen('retained-zero-locked');
-    _station_grant($journey);
+    _visit($journey, 'daily');
+    $journey->seen('daily-logout');
+    save_time($journey);
+    $journey->seen($_) for qw(saved-cancel saved-returned);
     sign_in($journey, 'parent', 'other-wrong', undef, 'wrong');
-    sign_in($journey, 'child', 'stale', undef, 'time-denied');
+    sign_in($journey, 'child', 'stale', undef, 'refused');
     $journey->seen('stale-locked');
+    _station_balance($journey, 'kept');
     sign_in($journey, 'parent', 'ordinary', undef, 'desktop');
     $journey->seen($_) for qw(ordinary-lock ordinary-switch);
     sign_in($journey, 'child', 'return', undef, 'desktop');
     _retained_work($journey, 'return');
+    $journey->seen($_) for qw(return-lock return-switch);
+    _station_balance($journey, 'started');
     $journey->finish();
 }
 
@@ -512,25 +550,31 @@ sub run_fedora_station_entry {
     $journey->finish();
 }
 
-# E2E limited-child-signs-in-at-greeter on Kubuntu: automatic sign-in is
-# refused at SDDM; Jamie, Riley with a password and unlimited Jordan sign in.
+# E2E limited-child-signs-in-at-greeter at a Plasma greeter
+# (greeter_entry_cases.greeter_plan): with minutes saved for later, automatic
+# sign-in is refused and unlimited Jordan signs in. Riley's wrong password,
+# GNOME and cancelled entry spend nothing; Riley's Plasma sign-in does.
 sub run_greeter_sign_in {
-    onpc_progress::operation('Checking that a limited child signs in at SDDM');
-    die 'sddm:plan' unless @_ == 3;
-    my $journey = _journey('kubuntu-greeter-sign-in', @_, 4);
+    onpc_progress::operation('Checking which sign-ins a Plasma greeter admits for a limited child');
+    my $journey = _greeter_journey('greeter-sign-in', 'save', 5, @_);
     sign_in($journey, 'parent');
     _limits($journey);
     $journey->seen($_) for qw(notice parent-logout);
+    save_time($journey);
+    $journey->seen($_) for qw(saved-cancel saved-returned);
     # The controller reboots after enabling automatic sign-in.
     $journey->seen('autologin-enable');
     $journey->consume_observation('autologin-list', $journey->invoke('autologin-list'));
     $journey->seen($_) for qw(autologin-refused autologin-restore);
-    sign_in($journey, 'parent', 'return', undef, 'desktop');
-    $journey->seen('return-logout');
-    sign_in($journey, 'child', 'child', 'plasma', 'desktop');
-    $journey->seen('child-logout');
     sign_in($journey, 'other-child', 'jordan', undef, 'desktop');
     $journey->seen('jordan-logout');
+    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
+    sign_in($journey, 'child', 'child-gnome', 'gnome', 'refused');
+    sign_in($journey, 'child', 'child-cancel', 'plasma', 'cancel');
+    _station_balance($journey, 'kept');
+    sign_in($journey, 'child', 'child', 'plasma', 'desktop');
+    $journey->seen($_) for qw(child-lock child-return);
+    _station_balance($journey, 'started');
     $journey->finish();
 }
 
@@ -580,8 +624,8 @@ sub fixture_desktop {
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    # desktop_session.fixture_desktop_plan(refused=True) declares the account
-    # list read after the right password is refused.
+    # desktop_session.fixture_desktop_plan declares the reading that follows
+    # a refused right password.
     my $refused = grep { $_ eq "$role-refused" } @$invocations;
     sign_in($journey, $role, $role, undef, $refused ? 'time-denied' : 'desktop');
     $journey->finish();

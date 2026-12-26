@@ -212,9 +212,14 @@ def desktop_session(uid, *, plasma):
         require(re.fullmatch(r'[a-zA-Z0-9]+', session), 'session-id')
         names = ('User', 'Class', 'Seat', 'Service', 'Type', 'Remote', 'State',
                  'Scope', 'TimestampMonotonic', 'Active', 'LockedHint')
-        properties = guest.parse_properties(guest.run([
-            'loginctl', 'show-session', session, *(f'--property={name}' for name in names)
-        ], timeout=10), names, category='entry-retry:session-properties')
+        try:
+            raw = guest.run(['loginctl', 'show-session', session,
+                             *(f'--property={name}' for name in names)], timeout=10)
+        except guest.CommandError:
+            # A session signing out can end after it was listed.
+            require(not (Path('/run/systemd/sessions') / session).exists(), 'session-unread')
+            continue
+        properties = guest.parse_properties(raw, names, category='entry-retry:session-properties')
         require(properties['User'] == str(uid), 'session-owner')
         if (properties['Class'] not in ('user', 'user-early') or properties['Seat'] != 'seat0'
                 or properties['Type'] not in ('wayland', 'x11') or properties['State'] == 'closing'):

@@ -209,7 +209,7 @@ sub run {
         return;
     }
     # E2E greeter entry, unlock and return histories (greeter_entry_cases.py).
-    for my $history (qw(fresh_sign_in direct_unlock retained_return)) {
+    for my $history (qw(fresh_sign_in greeter_sign_in direct_unlock retained_return)) {
         my $provider = $ready->{"kubuntu_$history"} ? 'sddm' : $ready->{"fedora_$history"} ? 'plasmalogin' : next;
         console('sut')->disable();
         exchange('setup-detached', undef);
@@ -228,12 +228,6 @@ sub run {
         exchange('setup-detached', undef);
         onpc_sddm::run_fedora_station_entry(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
             $ready->{kiosk_request});
-        return;
-    }
-    if ($ready->{kubuntu_greeter_sign_in}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_sddm::run_greeter_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
     # E2E-022 lifecycle histories on Kubuntu (onpc_plasma_lifecycle).

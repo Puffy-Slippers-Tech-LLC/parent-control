@@ -129,19 +129,19 @@
       "title": "A limited child signs in at the sign-in screen, never automatically",
       "category": "customer-journey",
       "owners": ["child-access"],
-      "requirements": ["ONPC-CORE-TIME-013"],
+      "requirements": ["ONPC-CORE-TIME-013", "ONPC-CORE-SAVED-004"],
       "requirement_gap": null,
       "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Screen-Time.md", "docs/SystemDesign/Plasma.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
-      "components": ["parent", "child", "broker"],
-      "environment": ["ubuntu", "kubuntu"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["ubuntu", "kubuntu", "fedora-kde"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
       "phases": {
-        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu or Ubuntu VM, whose baseline carries Plasma, Xfce and the local SDDM packages, and bind fixture accounts and assets."}],
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu, Fedora KDE or Ubuntu VM, whose baseline carries Plasma, GNOME and Xfce and on Ubuntu the local SDDM packages, and bind fixture accounts and assets."}],
         "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt with every fixture account signed out."}],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma."},
+          {"id": "step-1", "operation": "ui", "description": "Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Kubuntu and Fedora KDE, Jamie then saves fifteen more minutes for later at the station. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma."},
           {"id": "step-2", "operation": "ui", "description": "Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again."},
-          {"id": "step-3", "operation": "ui", "description": "On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice."}
+          {"id": "step-3", "operation": "ui", "description": "On Kubuntu and Fedora KDE, Jordan signs in. Riley types a wrong password, tries GNOME with the right one, and chooses Plasma but cancels. After reading Riley's time at the station, Riley signs in to Plasma, locks and returns to the sign-in screen, and the station is read again. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline, including the original display manager, under the attempt's ownership."}]
@@ -149,13 +149,13 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-3", "description": "Parent names KDE Plasma on Kubuntu and GNOME on Ubuntu and explains that Riley must use the sign-in screen. Automatic sign-in is refused although time is left, and SDDM returns to the account list. Riley signs in with a password. Jamie and Jordan keep their sign-ins. On Ubuntu, GDM refuses Plasma for Riley and leaves GNOME saved, while Jordan uses Plasma. Under SDDM, Riley's Plasma Wayland desktop opens from the kept choice. GNOME and Xfce are refused with the remembered desktop unchanged. The diagnostics record Riley's wrong password, zero-time refusal and accepted entry by role, without names or passwords. After GDM is restored, Riley signs in to GNOME with limits still on."}
+          {"id": "visible-result", "step_id": "step-3", "description": "Parent names KDE Plasma on Kubuntu and Fedora KDE and GNOME on Ubuntu, and explains that Riley must use the sign-in screen and, on Fedora KDE, may need to choose Plasma once. Automatic sign-in is refused although time is left, and SDDM or Plasma Login Manager returns to the account list. Jordan's sign-in still works. The refused, wrong-password, GNOME and cancelled attempts leave Riley's saved minutes unused; Riley's password sign-in to Plasma starts them once, on one timer with the daily time. On Ubuntu, GDM refuses Plasma for Riley and leaves GNOME saved, while Jordan uses Plasma. Under SDDM, Riley's Plasma Wayland desktop opens from the kept choice. GNOME and Xfce are refused with the remembered desktop unchanged. The diagnostics record Riley's wrong password, zero-time refusal and accepted entry by role, without names or passwords. After GDM is restored, Riley signs in to GNOME with limits still on."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 5400,
-      "matrix": {"dimensions": {"route": ["greeter-sign-in"]}, "full_combinations": [], "rationale": "One variant per target family: Kubuntu exercises SDDM's account list and Ubuntu GDM's, then SDDM selected for Plasma. Automatic sign-in is the attempted route without a password on both."},
+      "matrix": {"dimensions": {"route": ["greeter-sign-in"]}, "full_combinations": [], "rationale": "One variant per target family: Kubuntu exercises SDDM's account list, Fedora KDE Plasma Login Manager's and Ubuntu GDM's, then SDDM selected for Plasma. Automatic sign-in is the attempted route without a password on each."},
       "variants": [
         {"coverage_id": 283, "id": "limited-child-signs-in-at-greeter", "owner": "child-access", "parameters": {"route": "greeter-sign-in"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "limited-child-signs-in-at-greeter"}}
       ]
@@ -170,16 +170,16 @@
       "requirement_gap": null,
       "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/SystemDesign/Logging-and-Feedback.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
       "components": ["parent", "child", "kiosk", "broker"],
-      "environment": ["kubuntu"],
+      "environment": ["kubuntu", "fedora-kde"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
       "phases": {
-        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
-        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu or Fedora KDE VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at the account list with every fixture account signed out."}],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out."},
-          {"id": "step-2", "operation": "ui", "description": "Riley types a wrong password, then the right one. Jamie gives thirty minutes. Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM."},
+          {"id": "step-2", "operation": "ui", "description": "Riley types the right password. Jamie gives thirty minutes. Riley types a wrong password, then signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to the sign-in screen."},
           {"id": "step-3", "operation": "ui", "description": "Jamie takes Riley's daily time away and signs out to Riley's lock screen. Riley types the right password there."},
-          {"id": "step-4", "operation": "ui", "description": "Riley asks the station for twenty minutes without soft apps and Jamie approves. Riley keeps the lock screen's password box open for over five minutes, unlocks once, submits the draft again in the same work window and tries the Hard fixture, then locks and returns to SDDM."},
+          {"id": "step-4", "operation": "ui", "description": "Riley asks the station for twenty minutes without soft apps and Jamie approves. Riley keeps the lock screen's password box open for over five minutes, unlocks once, submits the draft again in the same work window and tries the Hard fixture, then locks and returns to the sign-in screen."},
           {"id": "step-5", "operation": "ui", "description": "Jamie signs in, prepares a feedback draft and exports diagnostics once."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
@@ -188,13 +188,13 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-5", "description": "At zero SDDM refuses Riley's right password and the lock screen explains that time is used up and stays locked. After the approval one unlock returns Riley to the same desktop: the same work window keeps its submitted draft and takes another submit, the Hard fixture is still refused and the panels stay away. The exported diagnostics record the wrong password, zero-time refusal and accepted entry at SDDM and the refused and accepted unlocks, by role, without names or passwords."}
+          {"id": "visible-result", "step_id": "step-5", "description": "At zero the sign-in screen refuses Riley's right password, on Fedora KDE with the time-limit reason, and the lock screen explains that time is used up and stays locked. After the approval one unlock returns Riley to the same desktop: the same work window keeps its submitted draft and takes another submit, the Hard fixture is still refused and the panels stay away. The exported diagnostics record the zero-time refusal, wrong password and accepted entry under the computer's login manager and the refused and accepted unlocks, by role, without names or passwords."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 5400,
-      "matrix": {"dimensions": {"return": ["direct-unlock"]}, "full_combinations": [], "rationale": "One Kubuntu history reaches the native Plasma lock screen at zero and after a real grant, with a late unlock to retained work while app blocks stay in force."},
+      "matrix": {"dimensions": {"return": ["direct-unlock"]}, "full_combinations": [], "rationale": "One history per Plasma login manager reaches the native lock screen at zero and after a real grant, with a late unlock to retained work while app blocks stay in force."},
       "variants": [
         {"coverage_id": 284, "id": "kubuntu-direct-child-unlock", "owner": "child-access", "parameters": {"return": "direct-unlock"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-direct-child-unlock"}}
       ]
@@ -202,25 +202,25 @@
     {
       "id": "E2E-074",
       "subcategory": "general",
-      "title": "A limited child returns to locked Plasma work through SDDM",
+      "title": "A limited child returns to locked Plasma work through the sign-in screen",
       "category": "customer-journey",
       "owners": ["child-access"],
-      "requirements": ["ONPC-CORE-TIME-008", "ONPC-CORE-APPS-011"],
+      "requirements": ["ONPC-CORE-TIME-008", "ONPC-CORE-APPS-011", "ONPC-CORE-SAVED-004"],
       "requirement_gap": null,
       "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
       "components": ["parent", "child", "kiosk", "broker"],
-      "environment": ["kubuntu"],
+      "environment": ["kubuntu", "fedora-kde"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
       "phases": {
-        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
-        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out."}],
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu or Fedora KDE VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at the account list with every fixture account signed out."}],
         "steps": [
           {"id": "step-1", "operation": "ui", "description": "Jamie signs in, turns on Riley's limit with thirty minutes, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out."},
-          {"id": "step-2", "operation": "ui", "description": "Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM."},
-          {"id": "step-3", "operation": "ui", "description": "Jamie takes Riley's daily time away and signs out. From SDDM Riley types the right password."},
-          {"id": "step-4", "operation": "ui", "description": "Riley asks the station for twenty minutes without soft apps, Jamie approves, and Riley's locked desktop returns to SDDM."},
-          {"id": "step-5", "operation": "ui", "description": "Jamie types a wrong password at SDDM; on the same sign-in screen Riley types the right one."},
-          {"id": "step-6", "operation": "ui", "description": "Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window and tries the Hard fixture."}
+          {"id": "step-2", "operation": "ui", "description": "Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to the sign-in screen."},
+          {"id": "step-3", "operation": "ui", "description": "Jamie takes Riley's daily time away and signs out. From the sign-in screen Riley types the right password."},
+          {"id": "step-4", "operation": "ui", "description": "Jamie gives the thirty minutes back and signs out. At the station Riley asks for fifteen minutes with soft apps to use later and Jamie approves."},
+          {"id": "step-5", "operation": "ui", "description": "Jamie types a wrong password; on the same sign-in screen Riley types the right one. Read Riley's time at the station."},
+          {"id": "step-6", "operation": "ui", "description": "Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window, tries the Hard fixture, locks and returns. Read Riley's time at the station again."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
@@ -228,13 +228,13 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-6", "description": "At zero SDDM refuses Riley's return and the desktop stays locked. After Jamie's failed sign-in the same screen refuses Riley again and keeps the same locked desktop, with no second one. From the fresh screen after Jamie's Switch User Riley returns to the same desktop: the same work window keeps its submitted draft and takes another submit, the Hard fixture is still refused and the panels stay away."}
+          {"id": "visible-result", "step_id": "step-6", "description": "At zero the sign-in screen refuses Riley's return, on Fedora KDE with the time-limit reason, and the desktop stays locked. With daily and saved time, after Jamie's failed sign-in the same screen refuses Riley, keeps the same locked desktop with no second one and leaves the saved minutes unused. From the fresh screen after Jamie's Switch User Riley returns to the same desktop and the saved minutes start once, on one timer with the daily time: the same work window keeps its submitted draft and takes another submit, the Hard fixture is still refused and the panels stay away."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
-      "duration_seconds": 3600,
-      "matrix": {"dimensions": {"return": ["retained-greeter"]}, "full_combinations": [], "rationale": "One Kubuntu history covers the retained return refused at zero, the ambiguous return on a greeter that kept a failed entry's launch command, and the return from a fresh greeter."},
+      "duration_seconds": 5400,
+      "matrix": {"dimensions": {"return": ["retained-greeter"]}, "full_combinations": [], "rationale": "One history per Plasma login manager covers the retained return refused at zero, the ambiguous return on a greeter that kept a failed entry's launch command, and the return from a fresh greeter."},
       "variants": [
         {"coverage_id": 285, "id": "kubuntu-retained-greeter-return", "owner": "child-access", "parameters": {"return": "retained-greeter"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-retained-greeter-return"}}
       ]

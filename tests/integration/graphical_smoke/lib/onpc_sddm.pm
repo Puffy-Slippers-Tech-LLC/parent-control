@@ -440,7 +440,9 @@ sub _station_steps {
     $journey->seen($_) for qw(riley-display jordan-display reselect-display station-cancel station-returned);
     _key($journey, 'tile-greeter', 'shift');
     _key($journey, 'tile-remembered', 'esc');
-    _key($journey, 'tile-escaped', $arrows[0]);
+    # Escape blanks Plasma Login Manager's screen, where the next key only wakes it.
+    _key($journey, 'tile-escaped', 'shift');
+    testapi::send_key($arrows[0]);
     _key($journey, 'tile-away', $arrows[1]);
     _consume_input_receipt($journey, 'tile-highlighted');
     sign_in($journey, 'parent', 'ordinary', undef, 'desktop');

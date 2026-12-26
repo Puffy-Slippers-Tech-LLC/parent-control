@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **012 — [Check requests and approvals at the Fedora sign-in screen](Fedora-KDE-Tasks/012.md)**.
+Next task: **013 — [Check when children can sign in and unlock](Fedora-KDE-Tasks/013.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).

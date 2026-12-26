@@ -209,25 +209,12 @@ sub run {
         return;
     }
     # E2E greeter entry, unlock and return histories (greeter_entry_cases.py).
-    if ($ready->{kubuntu_fresh_sign_in}) {
+    for my $history (qw(fresh_sign_in direct_unlock retained_return)) {
+        my $provider = $ready->{"kubuntu_$history"} ? 'sddm' : $ready->{"fedora_$history"} ? 'plasmalogin' : next;
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_sddm::run_fresh_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
-            $ready->{kiosk_request});
-        return;
-    }
-    if ($ready->{kubuntu_direct_unlock}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_sddm::run_direct_unlock(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
-            $ready->{kiosk_request});
-        return;
-    }
-    if ($ready->{kubuntu_retained_return}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_sddm::run_retained_return(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
-            $ready->{kiosk_request});
+        onpc_sddm->can("run_$history")->(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{kiosk_request}, $provider);
         return;
     }
     if ($ready->{kubuntu_station_entry_layout}) {

@@ -41,7 +41,7 @@ sub enter_sign_in_challenge {
     my $ok = eval {
         die 'secret:challenge' unless defined($surface) && !ref($surface)
             && ($surface eq 'gdm' || $surface eq 'sddm' || $surface eq 'plasmalogin' || $surface eq 'plasma-locker')
-            && (@_ == 3 || @_ == 4 && ($surface eq 'gdm' || $surface eq 'sddm') && defined($wrong) && $wrong eq 'wrong')
+            && (@_ == 3 || @_ == 4 && $surface ne 'plasma-locker' && defined($wrong) && $wrong eq 'wrong')
             && ref($journey) eq 'onpc_journey'
             && !$journey->{review} && defined($id) && !$challenges_used{$id}
             && ref($journey->{challenges}) eq 'HASH'
@@ -392,7 +392,7 @@ sub enter_kiosk_mate_password {
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
-                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|retained-return|plasma-panel)|plasma-panel-toggle-and-request|fedora-station-entry)\z/
+                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|retained-return|plasma-panel)|plasma-panel-toggle-and-request|fedora-(?:station-entry|fresh-sign-in|direct-unlock|retained-return))\z/
                     &&($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/

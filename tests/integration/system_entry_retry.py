@@ -248,8 +248,8 @@ def entry_retry(record, enter):
     allowed, _, _ = native_paths(ALLOWED)
     kiosk = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
     manager = Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name
-    require(manager in ('sddm.service', 'gdm.service', 'gdm3.service'), 'display-manager')
-    plasma = manager == 'sddm.service'
+    require(manager in ('sddm.service', guest.PLASMA_LOGIN, 'gdm.service', 'gdm3.service'), 'display-manager')
+    plasma = manager in ('sddm.service', guest.PLASMA_LOGIN)
 
     def stage(name):
         return validation_stage('entry-retry', name, record=record)

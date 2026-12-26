@@ -336,8 +336,9 @@ an interpreter startup failure cannot produce that explanation.
 Plasma Login Manager 6.8.4 [forwards the information](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L321-L344),
 then [reports account refusal as an authentication error](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/backend/PamBackend.cpp#L232-L243).
 The [greeter's failure handler](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Main.qml#L369-L390)
-can overwrite that message with **Login Failed**. Only SDDM has a
-[message exception](../Specification.md#screen-time-setup-and-enforcement).
+then overwrites that message with **Login Failed**. The product's
+[Fedora screen](#fedora-refusal-message) keeps the reason on the form. Only
+SDDM has a [message exception](../Specification.md#screen-time-setup-and-enforcement).
 Check that Fedora explains exhaustion on fresh and retained entry before
 qualification. A PAM trace alone cannot establish what the child sees.
 
@@ -603,10 +604,34 @@ On Fedora, the [service drop-in](../../data/systemd/user/plasma-login.service.d/
 sets the [Qt import path](https://doc.qt.io/qt-6/qtqml-syntax-imports.html#qml-import-path)
 only for `plasma-login.service`. The [module](../../data/plasmalogin/qmldir)
 re-exports the installed Breeze components through the `native` link and
-extends [SessionManagementScreen](../../data/plasmalogin/base/qmldir),
-the base of the [built-in login form](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Login.qml).
-The vendor greeter retains its login action, session selection and
-authentication. The locker and desktop keep their normal imports.
+puts the tile in place of SessionManagementScreen, the base of the
+[built-in login form](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Login.qml).
+The tile's own [base](../../data/plasmalogin/base/qmldir) is a
+[Fedora-only screen](../../data/plasmalogin/base/Login.qml) that extends the
+native one. The vendor greeter retains its login action, session selection
+and authentication. The locker and desktop keep their normal imports.
+
+<a id="fedora-refusal-message"></a>
+
+Plasma Login Manager's greeter replaces what a sign-in module said with
+**Login Failed** when it refuses an attempt. The
+[time-limit reason](#shared-greeter-checks) would show for about two
+seconds. The Fedora-only screen listens to the same
+[authentication signals](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/frontend/greeter/qml/Main.qml#L369-L390)
+and records the messages of an attempt started on its own form. The last
+message of a refused attempt is PAM's closing error. The screen keeps the
+one before it on the form with a conditional binding. A wrong password
+gives only the closing error, so **Login Failed** still shows. The kept
+message clears on the next attempt and when the selected account or typed
+name changes. It replaces the Caps Lock hint while shown.
+
+The greeter cannot tell which module spoke without matching translated
+text, so every module gets the same rule. The product's module sends only
+the time-limit reason, and Fedora's stock stack for this greeter has no
+fingerprint or security-key prompt. A module an administrator adds would
+leave its last message on a refused form in place of **Login Failed**.
+The `org.kde.plasma.login` import stays out of the shared tile,
+so SDDM keeps its [stock behavior](#evidence-for-a-return-through-sddm).
 
 The RPM relies on Fedora's `/usr/lib64/qt6/qml/org/kde/breeze/components`
 module layout. Check module loading in the stock greeter's `--test`
@@ -1308,7 +1333,7 @@ keyboard. A visible desktop alone cannot establish usable input.
 | --- | --- |
 | Clean and mixed systems | Verify the starting packages and transaction. The RPM adds neither GDM nor GNOME Shell on clean KDE. A Workstation upgrade keeps its manager and desktop. Switch the default on a mixed system and check both pairings again. Add Plasma Login Manager after the product and check that the product configures itself in that transaction. |
 | Admission | Confirm actual helper arguments, PAM selection, logind identity and observation ordering. Check manual recovery after automatic refusal, retry after a grant on the same greeter, stale selections and recovery with a new greeter. A refused desktop keeps the password prompt and leaves the remembered choice unchanged. Expired accounts and password renewal leave grants and apps untouched. |
-| Messages | The **Login Failed** exception in [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement) covers only SDDM. Confirm the Fedora greeter explains exhaustion and resolve any mismatch before qualifying it. |
+| Messages | The **Login Failed** exception in [ONPC-CORE-TIME-008](../Specification.md#screen-time-setup-and-enforcement) covers only SDDM. The Fedora greeter [keeps the time-limit reason](#fedora-refusal-message) after a zero-time refusal on the account list and the typed-name form. A wrong password still ends with **Login Failed**. Confirm the reason on retained return and the lock screen before qualifying it. |
 | Station | The desktop menu excludes the station. First use, remembered Plasma or GNOME and typed station entry reach only the confined form. X11, missing hooks or an unverified command give no desktop. Check that ordinary sign-in still works. |
 | Desktop | Verify [Plasma 6.8 lock integrity](#plasma-68-lock-screen) and the helper's response to **Pause timer**. Check sign-out, station focus, other users and immediate re-entry. |
 | Lifecycle | Check effective bus reload, native locker updates and retirement, local edits, interrupted configuration, retry, erase and purge without related SELinux denials. Native PAM, ordinary unlock and unrelated policy survive. |

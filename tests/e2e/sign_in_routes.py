@@ -39,15 +39,17 @@ SDDM_ENV = Path('/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-sddm.sh')
 SDDM_ENV_RECEIPT = Path('/var/lib/oh-no-parent-control') / ('installed-plasma-' + SDDM_ENV.name)
 SDDM_CURSOR = '/run/onpc-e2e-sddm-{role}.cursor'
 SDDM_STATE = Path('/var/lib/sddm/state.conf')
+PLASMALOGIN_STATE = Path('/var/lib/plasmalogin/.local/state/plasma-login-greeterstaterc')
 # Owned automatic sign-in for one account, removed again with readback.
-SDDM_AUTOLOGIN = Path('/etc/sddm.conf.d/90-onpc-e2e-autologin.conf')
+AUTOLOGIN_FILES = {manager: Path(f'/etc/{manager}.conf.d/90-onpc-e2e-autologin.conf')
+                   for manager in ('sddm', 'plasmalogin')}
 DISPLAY_MANAGER_FILE = Path('/etc/X11/default-display-manager')
 DISPLAY_MANAGER_LINK = Path('/etc/systemd/system/display-manager.service')
 DISPLAY_MANAGER_RECORD = Path('/var/lib/onpc-e2e-display-manager.json')
 SDDM_SERVICE = '/usr/lib/systemd/system/sddm.service'
 AUTOMATIC_DENIAL = re.compile(r'onpc\.session-limit \S+ outcome=denied-unsupported-route '
-                              r'service=(sddm|gdm)-autologin target=\[Child user\]')
-SDDM_DESKTOP_REFUSAL = 'onpc.session-limit account outcome=denied-unsupported-route service=sddm target=[Child user]'
+                              r'service=(sddm|gdm|plasmalogin)-autologin target=\[Child user\]')
+DESKTOP_REFUSAL = 'onpc.session-limit account outcome=denied-unsupported-route service={} target=[Child user]'
 DEFAULT_GNOME = ('gnome', 'gnome-wayland', 'ubuntu', 'ubuntu-wayland')
 SESSION_DIRECTORIES = {'wayland': '/usr/share/wayland-sessions', 'x11': '/usr/share/xsessions'}
 SWAY_PACKAGES = '/var/lib/onpc-apps/sway'
@@ -89,6 +91,9 @@ for _role in ACCOUNTS:
     for _desktop in SDDM_DESKTOPS:
         for _action in ('sddm-prepare', 'sddm-runs', 'sddm-refused'):
             BINDINGS[f'desktop-{_role}-{_desktop}-{_action}'] = (_role, _action, _desktop)
+for _desktop in ('gnome', 'xfce'):
+    for _action in ('plasmalogin-prepare', 'plasmalogin-refused'):
+        BINDINGS[f'desktop-child-{_desktop}-{_action}'] = ('child', _action, _desktop)
 BINDINGS.update({'autologin-child-enable': ('child', 'autologin-enable', None),
                  'autologin-child-refused': ('child', 'autologin-refused', None),
                  'autologin-restore': ('child', 'autologin-restore', None),
@@ -111,6 +116,8 @@ LABELS = {'capability': 'Checking the baseline desktops for desktop sign-in',
           'sddm-prepare': 'Arming the SDDM desktop entry observation',
           'sddm-runs': 'Reading the SDDM desktop from logind and signing out',
           'sddm-refused': 'Checking that the SDDM desktop entry is refused',
+          'plasmalogin-prepare': 'Arming the Plasma Login Manager desktop entry observation',
+          'plasmalogin-refused': 'Checking that the Plasma Login Manager desktop entry is refused',
           'autologin-enable': 'Enabling automatic sign-in for the next boot',
           'autologin-refused': 'Checking the refused automatic sign-in of this boot',
           'autologin-restore': 'Turning automatic sign-in off again',
@@ -461,71 +468,82 @@ def desktop_attempt(account, action, desktop, binding, receipt):
 
 # SDDM, automatic sign-in and the display manager -------------------------------
 
-def sddm_desktop(desktop):
-    """(session, type, processes) of a desktop chosen in SDDM's own menu."""
-    return ('ubuntu', 'wayland', ('gnome-shell',)) if desktop == 'gnome' else DESKTOPS[desktop]
+def sddm_desktop(desktop, provider='sddm'):
+    """(session, type, processes) of a desktop chosen in a Plasma greeter's own menu."""
+    return (('ubuntu' if provider == 'sddm' else 'gnome', 'wayland', ('gnome-shell',)) if desktop == 'gnome'
+            else DESKTOPS[desktop])
 
 
 def display_manager():
     return DISPLAY_MANAGER_FILE.read_text().strip()
 
 
-def sddm_greeter():
-    """The sole active SDDM greeter while no local desktop is open, or None."""
+def login_manager():
+    """The configured login manager: gdm, sddm or plasmalogin."""
+    return Path(os.readlink(DISPLAY_MANAGER_LINK)).name.removesuffix('.service').replace('gdm3', 'gdm')
+
+
+def plasma_greeter(provider='sddm'):
+    """The sole active Plasma greeter while no local desktop is open, or None."""
     current = sessions()
     if any(props.get('Class', '').startswith('user') and props.get('Remote') == 'no'
            and props.get('Type') in ('wayland', 'x11') for props in current.values()):
         return None
     greeters = [key for key, props in current.items() if props.get('Class') == 'greeter'
-                and props.get('State') == 'active' and props.get('Service') == 'sddm-greeter']
+                and props.get('State') == 'active' and props.get('Service') == provider + '-greeter']
     return greeters[0] if len(greeters) == 1 else None
 
 
-def sddm_remembered():
-    """The desktop SDDM preselects for everyone, as its state file records it."""
+def remembered_desktop(account, provider):
+    """The desktop the greeter preselects, as its state file records it.
+
+    SDDM keeps one for everyone, Plasma Login Manager one for each account."""
     from configparser import ConfigParser
     state = ConfigParser(interpolation=None)
-    if SDDM_STATE.exists():
-        state.read_string(SDDM_STATE.read_text())
-    return state.get('Last', 'Session', fallback='')
+    path = SDDM_STATE if provider == 'sddm' else PLASMALOGIN_STATE
+    if path.exists():
+        state.read_string(path.read_text())
+    if provider == 'sddm':
+        return state.get('Last', 'Session', fallback='')
+    return json.loads(state.get('General', 'LastLoggedInSession', fallback='') or '{}').get(account.pw_name, '')
 
 
-def sddm_attempt(role, account, action, desktop):
-    """A desktop entered from SDDM's session menu, or its refusal.
+def greeter_attempt(role, account, provider, action, desktop):
+    """A desktop entered from a Plasma greeter's session menu, or its refusal.
 
-    Prepare arms the journal before the guarded password entry; SDDM itself
-    chooses the session, so nothing here changes routing. A refusal must
+    Prepare arms the journal before the guarded password entry; the greeter
+    itself chooses the session, so nothing here changes routing. A refusal must
     leave the same greeter and remembered desktop as prepare found them.
     """
     uid = account.pw_uid
-    session, kind, names = sddm_desktop(desktop)
+    session, kind, names = sddm_desktop(desktop, provider)
     cursor_path = Path(SDDM_CURSOR.format(role=role))
-    require(display_manager() == '/usr/bin/sddm', 'sddm-not-display-manager')
+    require(login_manager() == provider, provider + '-not-display-manager')
     require((Path(SESSION_DIRECTORIES[kind]) / f'{session}.desktop').is_file(),
             'desktop-missing' + ('' if desktop == 'sway' else '; ' + REFRESH))
-    if action == 'sddm-prepare':
+    if action == 'prepare':
         require(not sessions(uid) and not cursor_path.exists(), 'desktop-attempt-order')
-        greeter = wait_for(sddm_greeter, 'greeter-not-ready', GREETER_WAIT_SECONDS)
+        greeter = wait_for(lambda: plasma_greeter(provider), 'greeter-not-ready', GREETER_WAIT_SECONDS)
         descriptor = os.open(cursor_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(descriptor, 'w') as stream:
-            json.dump([journal_cursor(), sddm_remembered(), greeter], stream)
+            json.dump([journal_cursor(), remembered_desktop(account, provider), greeter], stream)
         return {'result': 'prepared'}
-    if action == 'sddm-refused':
+    if action == 'refused':
         require(cursor_path.is_file(), 'desktop-attempt-order')
         cursor, remembered, greeter = json.loads(cursor_path.read_text())
         cursor_path.unlink()
 
         def refused():
             require(not desktop_processes(uid, names), 'desktop-opened')
-            # Exhaustion or an unverifiable session would also leave SDDM open.
-            return (any(row.get('_UID') == '0' and row['MESSAGE'] == SDDM_DESKTOP_REFUSAL
-                        for row in journal_after(cursor)) and not sessions(uid) and sddm_greeter())
+            # Exhaustion or an unverifiable session would also leave the greeter open.
+            return (any(row.get('_UID') == '0' and row['MESSAGE'] == DESKTOP_REFUSAL.format(provider)
+                        for row in journal_after(cursor)) and not sessions(uid) and plasma_greeter(provider))
 
         wait_for(refused, 'desktop-not-refused', START_WAIT_SECONDS)
         time.sleep(STABLE_SECONDS)
         require(not sessions(uid) and not desktop_processes(uid, names), 'desktop-reopened')
-        require(sddm_greeter() == greeter, 'sign-in-screen-restarted')
-        require(sddm_remembered() == remembered, 'refused-desktop-remembered')
+        require(plasma_greeter(provider) == greeter, 'sign-in-screen-restarted')
+        require(remembered_desktop(account, provider) == remembered, 'refused-desktop-remembered')
         return {'result': 'refused', 'record': 'sign-in-check'}
     require(not cursor_path.exists(), 'desktop-attempt-order')
     identity, found = desktop_running(uid, desktop, 'sddm')
@@ -538,38 +556,40 @@ def sddm_attempt(role, account, action, desktop):
     # SDDM reports an ended session's helper as crashed and shows no new
     # greeter, so restart it as the GDM route does.
     restart_display_manager()
-    wait_for(sddm_greeter, 'greeter-not-ready', GREETER_WAIT_SECONDS)
+    wait_for(plasma_greeter, 'greeter-not-ready', GREETER_WAIT_SECONDS)
     return {'result': 'ran', 'type': kind, 'desktop': value, 'processes': found, 'signed_out': True}
 
 
 def automatic_sign_in(account, action):
     """Owned automatic sign-in for one account on the current display manager."""
-    sddm = display_manager() == '/usr/bin/sddm'
+    manager = login_manager()
+    setting = AUTOLOGIN_FILES.get(manager)  # GDM's is an AccountsService property.
+    content = f'[Autologin]\nUser={account.pw_name}\nSession=plasma\n'
     accounts = Accounts(account.pw_uid)
     if action == 'autologin-enable':
-        require(not SDDM_AUTOLOGIN.exists() and accounts.get('AutomaticLogin') is False,
-                'automatic-login-preset')
-        if sddm:
-            content = f'[Autologin]\nUser={account.pw_name}\nSession=plasma\n'
-            descriptor = os.open(SDDM_AUTOLOGIN, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        require(not any(path.exists() for path in AUTOLOGIN_FILES.values())
+                and accounts.get('AutomaticLogin') is False, 'automatic-login-preset')
+        if setting is None:
+            accounts.set('AutomaticLogin', 'b', True)
+        else:
+            setting.parent.mkdir(exist_ok=True)
+            descriptor = os.open(setting, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
             with os.fdopen(descriptor, 'w') as stream:
                 stream.write(content)
-            require(SDDM_AUTOLOGIN.read_text() == content, 'automatic-login-readback')
-        else:
-            accounts.set('AutomaticLogin', 'b', True)
-        return {'result': 'enabled', 'manager': 'sddm' if sddm else 'gdm'}
+            require(setting.read_text() == content, 'automatic-login-readback')
+        return {'result': 'enabled', 'manager': manager}
     if action == 'autologin-restore':
-        if SDDM_AUTOLOGIN.exists():
-            require(SDDM_AUTOLOGIN.read_text() == f'[Autologin]\nUser={account.pw_name}\nSession=plasma\n',
-                    'automatic-login-foreign')
-            SDDM_AUTOLOGIN.unlink()
+        for path in AUTOLOGIN_FILES.values():
+            if path.exists():
+                require(path.read_text() == content, 'automatic-login-foreign')
+                path.unlink()
         if accounts.get('AutomaticLogin') is not False:
             accounts.set('AutomaticLogin', 'b', False)
-        require(not SDDM_AUTOLOGIN.exists() and accounts.get('AutomaticLogin') is False,
-                'automatic-login-readback')
+        require(not any(path.exists() for path in AUTOLOGIN_FILES.values())
+                and accounts.get('AutomaticLogin') is False, 'automatic-login-readback')
         return {'result': 'restored'}
     # The boot journal and logind cover this boot from before the display manager.
-    service = 'sddm-autologin' if sddm else 'gdm-autologin'
+    service = manager + '-autologin'
 
     def denied():
         raw = run(['/usr/bin/journalctl', '-b', '--no-pager', '-o', 'json', '--output-fields=MESSAGE'],
@@ -581,9 +601,9 @@ def automatic_sign_in(account, action):
                    for match in map(AUTOMATIC_DENIAL.match, messages))
 
     # GDM may still be starting; it shows no greeter after the refusal, even
-    # without the product, so only SDDM's account list is required.
+    # without the product, so only a Plasma greeter's account list is required.
     wait_for(denied, 'automatic-login-not-refused', START_WAIT_SECONDS)
-    wait_for(lambda: not sessions(account.pw_uid) and (sddm_greeter() if sddm else True),
+    wait_for(lambda: not sessions(account.pw_uid) and (manager == 'gdm' or plasma_greeter(manager)),
              'automatic-login-desktop', GREETER_WAIT_SECONDS)
     return {'result': 'refused', 'service': service}
 
@@ -847,8 +867,8 @@ def guest_main(packet):
             return {**result, **gnome_exemptions()}
         account = pwd.getpwnam(ACCOUNTS[role])
         require(account.pw_uid >= 1000, 'fixture-identity')
-        if action.startswith('sddm-'):
-            return {**result, **sddm_attempt(role, account, action, desktop)}
+        if action.startswith(('sddm-', 'plasmalogin-')):
+            return {**result, **greeter_attempt(role, account, *action.split('-'), desktop)}
         if action.startswith('autologin-'):
             return {**result, **automatic_sign_in(account, action)}
         if action in SSH_PASSWORD_ACTIONS:
@@ -882,7 +902,7 @@ def expected_reply(result, binding, role, action, desktop):
                 and value == 'ran' and body['type'] == kind and body['desktop'] == SDDM_DESKTOPS[desktop]
                 and body['signed_out'] is True and type(body['processes']) is list and body['processes']
                 and set(body['processes']) <= set(names))
-    if action == 'sddm-refused':
+    if action in ('sddm-refused', 'plasmalogin-refused'):
         return body == {'result': 'refused', 'record': 'sign-in-check'}
     if action in ('select-sddm', 'restore-display-manager'):
         return body == {'result': 'selected', 'display_manager':
@@ -890,12 +910,13 @@ def expected_reply(result, binding, role, action, desktop):
     if action == 'gnome-exemptions':
         return body == {'result': 'gnome-exempt'}
     if action == 'autologin-enable':
-        return body.keys() == {'result', 'manager'} and value == 'enabled' and body['manager'] in ('sddm', 'gdm')
+        return (body.keys() == {'result', 'manager'} and value == 'enabled'
+                and body['manager'] in ('gdm', *AUTOLOGIN_FILES))
     if action == 'autologin-refused':
-        return body.keys() == {'result', 'service'} and value == 'refused' and body['service'] in (
-            'sddm-autologin', 'gdm-autologin')
-    if action in ('sddm-prepare', 'autologin-restore'):
-        return body == {'result': 'prepared' if action == 'sddm-prepare' else 'restored'}
+        return (body.keys() == {'result', 'service'} and value == 'refused'
+                and body['service'] in ('gdm-autologin', *(name + '-autologin' for name in AUTOLOGIN_FILES)))
+    if action in ('sddm-prepare', 'plasmalogin-prepare', 'autologin-restore'):
+        return body == {'result': 'restored' if action == 'autologin-restore' else 'prepared'}
     if action == 'prepare':
         return (body.keys() == {'result', 'receipt'} and value == 'prepared'
                 and valid_desktop_receipt(body['receipt'], binding.removesuffix('-prepare')))

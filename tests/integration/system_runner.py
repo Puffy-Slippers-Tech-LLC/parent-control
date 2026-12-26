@@ -2606,7 +2606,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
             else fixture_desktop_plan(role, greeter, retained=retained, refused=refused))
     if retained:
         from session_control import observe
-        observe(vm, 'child-plasma-return-greeter' if greeter == 'sddm' else 'child-return-greeter')
+        observe(vm, 'child-return-greeter' if greeter == 'gdm' else 'child-plasma-return-greeter')
     verified = VerifiedInputs(lease=lease, root=ROOT)
     output = directory / operation
     output.mkdir(mode=0o700)
@@ -3082,8 +3082,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
     held_entry_sessions = []
 
     def child_entry(operation):
-        # SDDM refuses a limited child if a remote login that began after its
-        # greeter started has ended. Hold one SSH session open from before the
+        # A Plasma greeter refuses a limited child if a remote login that began
+        # after it started has ended. Hold one SSH session open from before the
         # greeter restarts until the child's desktop is ready. A refused return
         # keeps it through the next attempt at the same greeter.
         with ExitStack() as session:
@@ -3093,14 +3093,14 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 session.enter_context(vm.persistent_session())
             manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
                                'display-manager.service'], timeout=30).strip()
-            greeter = 'sddm' if manager == b'sddm.service' else 'gdm'
+            greeter = PLASMA_PROVIDERS.get(manager, 'gdm')
             fresh = operation in ('firefox-child-entry', 'retry-child-login', 'ordering-child-login')
             if fresh:
                 vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
             enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                   operation=operation, greeter=greeter,
-                                  # SDDM already shows its greeter after the refused return.
-                                  retained=not fresh and not (greeter == 'sddm'
+                                  # Plasma's greeter already shows after the refused return.
+                                  retained=not fresh and not (greeter != 'gdm'
                                                               and operation == 'ordering-child-return'),
                                   refused=operation == 'ordering-child-expired')
             if operation == 'ordering-child-expired':

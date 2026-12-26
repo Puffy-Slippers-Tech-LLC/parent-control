@@ -5,7 +5,7 @@ Watchers armed before authentication record the app's exit and the first time
 logind reports the desktop active and unlocked. The sign-in helper's journal
 record of the step that entered the desktop must fall between the two.
 On Plasma a correct password for an expired account must leave the app and
-grant alone on the return through SDDM.
+grant alone on the return through the greeter.
 """
 
 from contextlib import contextmanager
@@ -147,9 +147,9 @@ def entry_ordering(record, enter):
     allowed, _, _ = native_paths(ALLOWED)
     kiosk = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
     manager = Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name
-    require(manager in ('sddm.service', 'gdm.service', 'gdm3.service'), 'display-manager')
-    plasma = manager == 'sddm.service'
-    service = 'sddm' if plasma else 'gdm-password'
+    require(manager in ('sddm.service', guest.PLASMA_LOGIN, 'gdm.service', 'gdm3.service'), 'display-manager')
+    plasma = manager in ('sddm.service', guest.PLASMA_LOGIN)
+    service = guest.plasma_login_service() if plasma else 'gdm-password'
 
     def stage(name):
         return validation_stage('entry-ordering', name, record=record)
@@ -270,7 +270,7 @@ def entry_ordering(record, enter):
                             lines = journal_lines(cursor)
                             require(witness.result() is None and witness.exited is None
                                     and app.poll() is None, 'expired-account-entered-or-closed-app')
-                            require(any(re.fullmatch(r'pam_unix\(sddm:account\): account \S+ has expired.*',
+                            require(any(re.fullmatch(rf'pam_unix\({service}:account\): account \S+ has expired.*',
                                                      message) for _, message in lines)
                                     and not any(item[1] in ('account', 'entry') for item in helper_steps(lines)),
                                     'account-validation-not-first')

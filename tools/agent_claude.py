@@ -58,6 +58,8 @@ MAX_COMMAND_TIMEOUT_MS = 4 * 60 * 60 * 1000
 # A command moved to the background keeps running up to this limit, so a test run
 # of many E2E cases reaches its verdict. The CLI default would stop it after 30 minutes.
 BACKGROUND_TIMEOUT_MS = 24 * 60 * 60 * 1000
+# Claude's structured result repeatedly did not match the schema; the CLI stays usable.
+REJECTED_RESULT = 'error_max_structured_output_retries'
 # Claude answers a developer message through this tool of the launcher's own MCP
 # server: notes written between tool calls may not reach Watch.
 REPLY_SERVER = 'developer'
@@ -74,8 +76,8 @@ CHAT_GUIDANCE = (
     "keeps running and its completion, with a helper's report, starts your next turn. "
     'Do not start another copy. Unless asked to monitor or do other work, end your turn '
     'without polling, sleeping or editing. If a structured result is required while it runs, submit a '
-    'placeholder (status `continue` where the schema has one); the launcher discards it and '
-    "accepts only a result given after it finishes. Read a moved command's named output file "
+    'placeholder with every required field (status `continue` where the schema has one); the launcher '
+    "discards it and accepts only a result given after it finishes. Read a moved command's named output file "
     'only after the completion notice. When asked to monitor tests, you can start '
     '`tools/run-tests` with run_in_background=true. Check live steps at intervals with '
     '`tools/run-tests --status` in a separate Bash call. This also works for an already '
@@ -254,13 +256,16 @@ def result_event(packet, *, structured):
     """
     if packet.get('stop_reason') == 'refusal':
         return failure('refusal', 'Claude refused the assignment; no result accepted')
+    if not structured and packet.get('subtype') == REJECTED_RESULT:
+        return None  # Only the placeholder was rejected; the conversation continues.
     status = packet.get('api_error_status')
     if (packet.get('subtype') != 'success' or packet.get('is_error') is not False
             or packet.get('terminal_reason') not in (None, 'completed')
             or packet.get('errors') or status is not None):
         detail = '; '.join(map(str, packet.get('errors') or ())) or str(packet.get('result') or '')
         category = ('authentication' if status in (401, 403) else 'rate_limit' if status == 429 else
-                    'capacity' if status == 529 or 'overloaded' in detail.lower() else 'process')
+                    'capacity' if status == 529 or 'overloaded' in detail.lower() else
+                    'rejected_result' if packet.get('subtype') == REJECTED_RESULT else 'process')
         return failure(category, f'Claude ended without a completed result ({category})'
                        + (f': {detail[:1000]}' if detail else ''))
     if not structured:
@@ -856,7 +861,9 @@ class ClaudeProtocol(ClaudeStream):
         self.candidate = result_event(packet, structured=self.structured and not self.background
                                       and self.question is None)
         if self.candidate is not None and self.candidate.kind == 'failure':
-            if not self.candidate.data['usage_limit']:
+            # A usage limit can lift, and a task that finished during this turn can still
+            # start another one after a rejected result: decide those once the CLI is idle.
+            if self.candidate.data['details']['category'] not in ('rate_limit', 'rejected_result'):
                 self.active_turn = False
                 yield from self.settle(self.candidate)
         elif self.unanswered and not self.unread:

@@ -704,13 +704,19 @@ def plasmalogin_session_digest(identity, props):
     return hashlib.sha256(json.dumps([identity, helper, *[props[key] for key in fields]]).encode()).hexdigest()
 
 
-def plasma_metadata(current, uid, *, provider='sddm'):
+def plasma_source(current, uid, *, provider=None):
+    """`uid`'s active Plasma desktop under `provider`, by default the live login manager; readable by that account."""
     identity = source_identity(current, uid)
-    props = current[identity]
+    require({**PLASMA_DESKTOP, 'Service': provider or plasma_provider()}.items() <= current[identity].items(),
+            'plasma-session')
+    return identity
+
+
+def plasma_metadata(current, uid, *, provider='sddm'):
+    identity = plasma_source(current, uid, provider=provider)
     metadata = {**PLASMA_DESKTOP, 'Service': provider}
-    require(metadata.items() <= props.items(), 'plasma-session')
     if provider == 'plasmalogin':
-        metadata['session_sha256'] = plasmalogin_session_digest(identity, props)
+        metadata['session_sha256'] = plasmalogin_session_digest(identity, current[identity])
     return identity, metadata
 
 
@@ -871,7 +877,7 @@ def plasma_expiry_lock(uid):
     or of the first read, to the end of the first read that found it locked.
     """
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    source = plasma_source(sessions(deadline=deadline, desktop_metadata=True), uid)
     armed = unlocked = None
     while True:
         started = time.monotonic_ns()
@@ -967,7 +973,7 @@ def plasmalogin_stage(account, action):
 def plasma_panels(uid, *, remove=False):
     """Remove every panel of the unlocked Plasma desktop, or read that none returned."""
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    source = plasma_source(sessions(deadline=deadline, desktop_metadata=True), uid)
     require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
     account = pwd.getpwuid(uid)
     identity = {'env': environment(account), 'user': uid, 'group': account.pw_gid,
@@ -1005,7 +1011,7 @@ def plasma_panel_layout(uid, action):
     """
     require(action in PLASMA_PANEL_ACTIONS, 'plasma-panel-action')
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    source = plasma_source(sessions(deadline=deadline, desktop_metadata=True), uid)
     require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
     account = pwd.getpwuid(uid)
     identity = {'env': environment(account), 'user': uid, 'group': account.pw_gid,
@@ -1099,7 +1105,7 @@ def plasma_windows(uid, action):
     """Run one native window observation as the child on its unlocked Plasma desktop."""
     require(action in PLASMA_WINDOW_ACTIONS, 'plasma-window-action')
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    source = plasma_source(sessions(deadline=deadline, desktop_metadata=True), uid)
     require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
     account = pwd.getpwuid(uid)
     observed = subprocess.run(
@@ -1130,9 +1136,7 @@ def plasma_display_layout(uid):
     smallest, with the refresh rate nearest 60 Hz, then the fewest pixels.
     """
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    provider = plasma_provider()
-    source, _metadata = plasma_metadata(sessions(deadline=deadline, **plasma_session_fields(provider)), uid,
-                                        provider=provider)
+    source = plasma_source(sessions(deadline=deadline, desktop_metadata=True), uid)
     require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
     account = pwd.getpwuid(uid)
     env = environment(account)

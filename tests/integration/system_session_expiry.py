@@ -24,8 +24,11 @@ GDM_PASSWORD = 'gdm-password'
 UNPAIRED_SERVICES = ('login', 'sshd')
 AUTOLOGIN_SERVICES = ('gdm-autologin', 'sddm-autologin', 'plasmalogin-autologin')
 SERVICES = (GDM_PASSWORD, *AUTOLOGIN_SERVICES, *UNPAIRED_SERVICES)
+PLASMA_SERVICES = ('sddm', 'plasmalogin')
 # Automatic and unpaired sign-ins refuse limited children at the account step.
 PAM_PERM_DENIED = 6
+PAM_NEW_AUTHTOK_REQD = 12
+PAM_CHANGE_EXPIRED_AUTHTOK = 0x20
 NON_GDM_DENIAL = 'onpc.pam limited sign-in outcome=denied route=non-gdm service='
 # Installed admission and scope discovery must have time to run while the
 # guest is busy. The native module tests exercise the exact one-second cap.
@@ -358,18 +361,19 @@ def wait_for_extension_recovery(manager, account, category):
         time.sleep(0.25)
 
 
-def pam_password_status(uid, password, *, account_only=False):
+def pam_password_status(uid, password, *, account_only=False, service=GDM_PASSWORD, renewed=None):
     """Bound each installed PAM transaction in its own recorded process.
 
     Credentials travel only through stdin, never command arguments, artifacts,
     or exception text. Native PAM modules must not be able to stall the entire
-    runtime suite inside its long-lived Python observer.
+    runtime suite inside its long-lived Python observer. `renewed` instead
+    changes a password whose renewal the service's account step requires.
     """
     from system_caller import FixturePassword
     guest.guard()
-    guest.require(isinstance(password, FixturePassword)
+    guest.require(isinstance(password, FixturePassword) and isinstance(renewed, FixturePassword | None)
                   and uid == identities()['child'], 'expiry:pam-password-fixture')
-    phase = 'account' if account_only else 'authenticate'
+    phase = 'renew' if renewed is not None else 'account' if account_only else 'authenticate'
     # Authentication can use two 35-second time reads and 120-second recovery,
     # and the account step waits as long for a change in progress. Retain a
     # finite outer bound with room for the remaining PAM stack.
@@ -378,7 +382,8 @@ def pam_password_status(uid, password, *, account_only=False):
     raw = guest.commands.run([
         '/usr/bin/python3', '-B', str(guest.PAYLOAD / 'system_session_expiry.py'),
         '--pam-password', phase],
-        input=json.dumps({'uid': uid, 'password': password._value.decode('ascii')}).encode(),
+        input=json.dumps({'uid': uid, 'service': service, 'passwords': [
+            item._value.decode('ascii') for item in (password, renewed) if item is not None]}).encode(),
         timeout=timeout, merge_stderr=False)
     try:
         result = json.loads(raw)
@@ -388,16 +393,21 @@ def pam_password_status(uid, password, *, account_only=False):
     return result
 
 
-def pam_password_in_process(uid, secret, *, account_only=False):
-    """The installed GDM authentication/account stacks, with a real PAM secret.
+def pam_password_in_process(uid, secrets, phase, service):
+    """One login service's installed PAM step, with a real PAM secret.
 
     No desktop is opened. PAM owns and frees the malloc-backed responses, as
     required by pam_conv; prompt text and credentials never enter evidence.
+    Hidden prompts take the secrets in turn; the last one answers the rest,
+    as for a renewal's current, new and retyped passwords.
     """
     guest.guard()
-    guest.require(uid == identities()['child'] and isinstance(secret, bytes)
-                  and 1 <= len(secret) <= 256 and b'\0' not in secret,
+    guest.require(uid == identities()['child'] and phase in ('authenticate', 'account', 'renew')
+                  and service in (GDM_PASSWORD, *PLASMA_SERVICES)
+                  and len(secrets) == (2 if phase == 'renew' else 1)
+                  and all(1 <= len(secret) <= 256 and b'\0' not in secret for secret in secrets),
                   'expiry:pam-password-fixture')
+    answers = list(secrets)
     pam, libc = ctypes.CDLL('libpam.so.0'), ctypes.CDLL(None)
     libc.calloc.argtypes = [ctypes.c_size_t, ctypes.c_size_t]
     libc.calloc.restype = ctypes.c_void_p
@@ -428,6 +438,7 @@ def pam_password_in_process(uid, secret, *, account_only=False):
             for index in range(count):
                 style = messages[index].contents.style
                 if style in (1, 2):
+                    secret = answers.pop(0) if style == 1 and len(answers) > 1 else answers[0]
                     responses[index].text = libc.strdup(secret if style == 1 else username)
                     if not responses[index].text:
                         raise MemoryError
@@ -446,14 +457,19 @@ def pam_password_in_process(uid, secret, *, account_only=False):
 
     pam.pam_start.argtypes = [ctypes.c_char_p, ctypes.c_char_p,
                              ctypes.POINTER(Conversation), ctypes.POINTER(ctypes.c_void_p)]
-    for name in ('pam_authenticate', 'pam_acct_mgmt', 'pam_end'):
+    for name in ('pam_authenticate', 'pam_acct_mgmt', 'pam_chauthtok', 'pam_end'):
         getattr(pam, name).argtypes = [ctypes.c_void_p, ctypes.c_int]
     handle, conversation = ctypes.c_void_p(), Conversation(converse, None)
-    guest.require(pam.pam_start(b'gdm-password', username, ctypes.byref(conversation),
+    guest.require(pam.pam_start(service.encode(), username, ctypes.byref(conversation),
                                ctypes.byref(handle)) == 0, 'expiry:pam-password-start')
     try:
-        operation = pam.pam_acct_mgmt if account_only else pam.pam_authenticate
-        return operation(handle, 0)
+        if phase == 'authenticate':
+            return pam.pam_authenticate(handle, 0)
+        status = pam.pam_acct_mgmt(handle, 0)
+        if phase == 'renew':
+            guest.require(status == PAM_NEW_AUTHTOK_REQD, 'expiry:pam-renewal-not-required')
+            status = pam.pam_chauthtok(handle, PAM_CHANGE_EXPIRED_AUTHTOK)
+        return status
     finally:
         pam.pam_end(handle, 0)
 
@@ -755,13 +771,14 @@ if __name__ == '__main__':
     try:
         guest.guard()
         if len(sys.argv) == 3 and sys.argv[1] == '--pam-password':
-            guest.require(sys.argv[2] in ('account', 'authenticate'), 'expiry:pam-password-phase')
             payload = json.loads(sys.stdin.buffer.read(1024))
-            guest.require(isinstance(payload, dict) and set(payload) == {'uid', 'password'}
-                          and type(payload['uid']) is int and isinstance(payload['password'], str),
+            guest.require(isinstance(payload, dict) and set(payload) == {'uid', 'service', 'passwords'}
+                          and type(payload['uid']) is int and isinstance(payload['passwords'], list)
+                          and all(isinstance(item, str) for item in payload['passwords']),
                           'expiry:pam-password-input')
-            print(json.dumps(pam_password_in_process(payload['uid'], payload['password'].encode('ascii'),
-                             account_only=sys.argv[2] == 'account')), flush=True)
+            print(json.dumps(pam_password_in_process(
+                payload['uid'], [item.encode('ascii') for item in payload['passwords']],
+                sys.argv[2], payload['service'])), flush=True)
         else:
             guest.require(len(sys.argv) == 4 and sys.argv[1] == '--pam', 'expiry:arguments')
             report = Path(sys.argv[3])

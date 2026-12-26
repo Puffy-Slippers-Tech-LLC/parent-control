@@ -28,7 +28,10 @@ from kiosk_approved_flow import approved_request
 from parent_setup_qualification import ParentJourneyQualification
 from private_artifacts import require
 from request_flow import prepared_request
+from saved_time_away_daily import ACTIONS
+from saved_time_fresh_login import deferred_approval
 from saved_time_kiosk_pause_reuse import SavedTimeKioskPauseReuseJourney
+from saved_time_retained_unlock import SECONDS_MARGIN, check_game_time
 from synthetic_files import diagnostic_export_actions
 from ui_observations import SettingsObservation
 
@@ -219,6 +222,41 @@ def station_grant(choices=LOCKER_CHOICES, provider='sddm'):
             'new-returned': f'ui:{provider}-station-returned'}
 
 
+# Fifteen minutes with soft apps, saved at the station for later.
+SAVED_SECONDS = 900
+SAVE_REQUEST = ('child', 'parent', SAVED_SECONDS, True)
+# Riley's daily time waits while Riley is away; one read can straddle a tick.
+HELD_SLACK_SECONDS = 2
+
+
+def saved_time(provider='sddm'):
+    """At the station, while the child's daily time waits, Request & Use Later saves `SAVE_REQUEST`.
+
+    The form stays open. `onpc_sddm::save_time` performs the same request and
+    `SavedTimeJourney` checks it."""
+    return {**prefixed_stages('save', sddm_station_entry(provider=provider)),
+            'save-child': 'ui:kiosk-request-child',
+            'save-tab': 'ui:kiosk-saved-tab-approved',
+            'save-read': 'ui:kiosk-saved-read',
+            'save-request-tab': 'ui:kiosk-saved-tab-request',
+            **deferred_approval('save'),
+            'saved-read': 'ui:kiosk-saved-read'}
+
+
+def station_left(name, provider='sddm'):
+    """Cancel the station's open form back to the account list."""
+    return {f'{name}-cancel': 'ui:kiosk-request-cancel', f'{name}-returned': f'ui:{provider}-station-returned'}
+
+
+def station_balance(name, provider='sddm'):
+    """Open the station, read the child's Approved time and cancel; `onpc_sddm::_station_balance`."""
+    return {**prefixed_stages(name, sddm_station_entry(provider=provider)),
+            f'{name}-child': 'ui:kiosk-request-child',
+            f'{name}-tab': 'ui:kiosk-saved-tab-approved',
+            f'{name}-read': 'ui:kiosk-saved-read',
+            **station_left(name, provider)}
+
+
 def cancelled_then_approved(choices, provider='sddm'):
     """At the station's form for the selected child: a cancelled approval adds nothing, then a real grant exits.
 
@@ -277,9 +315,12 @@ LOCKER_PLAN = plan('kubuntu-plasma-locker', 'kubuntu_plasma_locker', {
 # gives 30 minutes; Riley signs in, locks and returns to SDDM. Jamie then
 # exports diagnostics once through FEED08 (`diagnostic_export.SCREENS` without
 # case 155's refusals); the archive records each of Riley's attempts.
-EXPORT_SIGN_IN_RESULTS = {'child-wrong': ('sddm', 'child', 'password', 'wrong-credential'),
-                          'child-zero': ('sddm', 'child', 'authentication', 'denied-no-time'),
-                          'child': ('sddm', 'child', 'entry', 'accepted')}
+def export_sign_in_results(service):
+    return {'child-wrong': (service, 'child', 'password', 'wrong-credential'),
+            'child-zero': (service, 'child', 'authentication', 'denied-no-time'),
+            'child': (service, 'child', 'entry', 'accepted')}
+
+
 def report(session=None, provider='sddm'):
     """Parent signs in, selects the child and exports diagnostics once with its draft (FEED08)."""
     return {
@@ -379,19 +420,81 @@ class StationApprovalJourney(KioskApprovalJourney):
             SavedTimeKioskPauseReuseJourney.check_balance(observed['ui']['saved_time'], 'none', 0)
 
 
+def check_app_access(stage, observed):
+    app, choice = APP_ACCESS[stage]
+    require(observed['ui'].get('access') == {'app': app, 'choice': choice}, 'fixture-apps:access')
+    observed['comparison'] = {'exact_access_choice': True}
+
+
 class PlasmaLockerJourney(StationApprovalJourney):
     """Each saved fixture app rule reads back as its declared access."""
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
         if stage in APP_ACCESS:
-            app, choice = APP_ACCESS[stage]
-            require(observed['ui'].get('access') == {'app': app, 'choice': choice}, 'plasma-locker:access')
-            observed['comparison'] = {'exact_access_choice': True}
+            check_app_access(stage, observed)
+
+
+class SavedTimeJourney(AllowanceJourney):
+    """Riley's saved minutes beside the waiting daily time, read at the station.
+
+    `saved_time` declares the save. A `kept-read` finds it untouched after refused
+    or unfinished sign-ins, a `started-read` finds it running once after an entry.
+    The caption and the one offered action prove each state.
+    """
+
+    def __init__(self, context, progress, plan, *, actions=None):
+        super().__init__(context, progress, plan, actions=actions)
+        self.daily = self.saved = self.saved_bounds = None
+
+    def card(self, value, timer):
+        """Riley's daily and approved seconds in the declared timer state, offering only its one action."""
+        require(value['child'] == 'fixture-child' and value['state'] == 'ready' and value['timer_state'] == timer
+                and [name for name, offered in value['actions'].items() if offered] == [ACTIONS[timer]],
+                'saved-time:approved-time-state')
+        return value['remaining_seconds'] - value['grant_seconds'], value['grant_seconds']
+
+    def check_saved(self, observed, value):
+        """The saved minutes with soft apps, unchanged, beside the waiting daily time."""
+        daily, grant = self.card(value, 'saved')
+        soft = check_game_time(value, control='saved', wording='screen-lock')
+        # Riley is away: daily time waits at its first reading.
+        require(abs(daily - self.daily) <= HELD_SLACK_SECONDS and grant == soft == SAVED_SECONDS,
+                'saved-time:saved-balance')
+        self.saved, self.saved_bounds = value['remaining_seconds'], tuple(self.ui.read_bounds)
+        observed['comparison'] = {'daily_seconds': daily, 'saved_seconds': grant, 'saved_soft_seconds': soft}
+
+    def check_settings(self, stage, observed):
+        super().check_settings(stage, observed)
+        value = observed.get('ui', {}).get('saved_time')
+        if stage in APP_ACCESS:
+            check_app_access(stage, observed)
+        elif stage == 'save-new-estimate':
+            request = observed['ui']['valid_choice']['request']
+            require(request['child'] == 'fixture-child' and request['approver'] == 'fixture-parent'
+                    and request['duration_seconds'] == SAVED_SECONDS and request['allow_soft'] is True,
+                    'saved-time:request')
+        elif stage == 'save-read':
+            # Daily time waits while Riley is away; SIGN IN NOW is its only action.
+            self.daily = value['remaining_seconds']
+            self.card(value, 'allowance-paused')
+            require(0 < self.daily <= 30 * 60 and value['soft_apps'] == {'seconds': 0, 'allowed': False},
+                    'saved-time:daily-waiting')
+            observed['comparison'] = {'daily_seconds': self.daily, 'daily_pause_offered': False}
+        elif stage in ('saved-read', 'kept-read'):
+            self.check_saved(observed, value)
+        elif stage == 'started-read':
+            # One timer holds the daily and the saved minutes, started once since the last saved reading.
+            self.card(value, 'fixed')
+            check_game_time(value, control='pause', wording='screen-lock')
+            decrease = self.saved - value['remaining_seconds']
+            elapsed = (self.ui.read_bounds[1] - self.saved_bounds[0]) / 1e9
+            require(0 < decrease <= elapsed + SECONDS_MARGIN, 'saved-time:started-balance')
+            observed['comparison'] = {'decrease_seconds': decrease, 'at_most_seconds': round(elapsed, 3)}
 
 
 class SddmExportJourney(AllowanceJourney, DiagnosticExportJourney):
-    sign_in_results = EXPORT_SIGN_IN_RESULTS
+    sign_in_results = export_sign_in_results('sddm')
 
 
 class SddmSignInQualification(ParentJourneyQualification):

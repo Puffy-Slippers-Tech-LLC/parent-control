@@ -538,13 +538,14 @@ focus or types through the accessibility API on return.
 
 `greeter_entry_cases.py` (cases 282–286)
 composes the qualified blocks of `kubuntu_sddm_sign_in` (`APP_RULES`, `CHILD_WORK`, `visit`,
-`zero_limit`, `station_grant`, `retained_work`, `report`) and their
-`onpc_sddm` helpers. Kubuntu-only cases refuse other families before input
-(`kubuntu-target-required`); case 283 selects its Kubuntu or Ubuntu history by
-family, with the same three steps. A kept SSH connection spans every SDDM entry
+`zero_limit`, `station_grant`, `saved_time`, `station_balance`, `retained_work`,
+`report`) and their `onpc_sddm` helpers. Each case selects SDDM on Kubuntu or
+Plasma Login Manager on Fedora KDE by family (`plasma_plan`); a `*_plan(family,
+provider)` is one history for both. Case 283 also has an Ubuntu history with
+the same three steps. A kept SSH connection spans every Plasma greeter entry
 and closes before each reboot.
 
-Riley's apps are the shared Ubuntu fixtures, as on Ubuntu: Kubuntu families use
+Riley's apps are the shared fixtures, as on Ubuntu: Kubuntu families use
 the Ubuntu fixture recipe, and cases 282, 284 and 285 run with
 `ACTIVITY_SUBSETS` under their own callers. `APP_RULES` sets H Hard and S Soft;
 `CHILD_WORK` opens and submits the activity fixture (`native_activity_entry`)
@@ -555,20 +556,27 @@ and the H denial. The command launches run in the child's Plasma session.
 - 282: zero-time refusal, a station grant, Plasma entry with the work fixture
   usable and both blocks refused, then GNOME, Xfce and later-installed Sway refused.
   Each refusal must come from the account check for an unsupported desktop
-  and leave the same SDDM greeter and its saved session in place.
-- 283: PARENT21 (Plasma on Kubuntu, GNOME on Ubuntu), refused automatic sign-in,
-  password entries for Jamie, Riley and Jordan. Ubuntu adds case 278's GDM
+  and leave the same SDDM greeter and its saved session in place. On Fedora KDE
+  GNOME and Xfce are refused with the password form open; Plasma then opens
+  from that greeter.
+- 283: PARENT21 (Plasma on Kubuntu and Fedora KDE, GNOME on Ubuntu), refused
+  automatic sign-in, password entries for Jamie, Riley and Jordan. On both
+  Plasma families Jamie first saves 15 minutes for Riley beside 30 daily
+  minutes. Riley's wrong password, GNOME and cancelled entry leave them saved
+  (`kept`); the Plasma sign-in starts them (`started`). `SavedTimeJourney`
+  compares the station's readings with the saved ones. Ubuntu adds case 278's GDM
   attempts for Riley, the local SDDM package transaction and its activation
   receipt, Riley's SDDM attempts and FEED08 export. It restores GDM with SDDM
   still installed and uses SIGN01 to enter GNOME for Riley without changing the
   saved selection.
-- 284: SDDM attempts with a wrong password, no time and usable time, the lock
-  screen at zero and late unlock after a grant, then FEED08 with both
-  lock-screen rows.
-- 285: retained SDDM return refused at zero, a grant, Jamie's wrong password,
-  Riley's stale-command refusal on that greeter with the same locked session
-  (`child-retained-locked`), Jamie's Plasma lock and Switch User
-  (`parent-plasma-lock`, `parent-plasma-return-greeter`) and Riley's return.
+- 284: greeter attempts at zero, then with a wrong password and usable time, the
+  lock screen at zero and late unlock after a grant, then FEED08 with the login
+  manager's rows and both lock-screen rows.
+- 285: retained return refused at zero, daily minutes and 15 saved ones, Jamie's
+  wrong password, Riley's stale-command refusal on that greeter with the same
+  locked session (`child-retained-locked`) and saved minutes, Jamie's Plasma
+  lock and Switch User (`parent-plasma-lock`, `parent-plasma-return-greeter`)
+  and Riley's return, which starts the saved minutes.
 - 286 (fresh station, plain `run` without app fixtures): Riley's Plasma
   layout at scale 2 with another mode
   (`child-plasma-display-layout`: one kscreen-doctor apply, read back by
@@ -620,8 +628,7 @@ and the H denial. The command launches run in the child's Plasma session.
   `station-display-remembered-riley` reads the screen once Riley's remembered
   form (its custom duration kept) is open.
 
-Not composed: saved credit's start/no-start comparisons on entry with daily
-time left, GDM's late Plasma refusal with a running timer
+Not composed: GDM's late Plasma refusal with a running timer
 and app closure, an alternate desktop kept running while limits are enabled,
 and the station on GDM. These remain in the engineering selector and earlier
 cases.

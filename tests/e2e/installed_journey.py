@@ -386,6 +386,7 @@ class JourneyPlan:
                     self.screen_tags[transition[1]] in ('ui:gdm-list', 'ui:gdm-product-free-list',
                                                         'ui:sddm-greeter-ready', 'ui:sddm-child-refused',
                                                         'ui:plasmalogin-greeter-ready',
+                                                        'ui:plasmalogin-child-refused',
                                                         # GDM shows no greeter after this refusal.
                                                         'system:autologin-child-refused') and
                     transition[0] not in self.stage_actions, self.prefix + ':reboot-plan')

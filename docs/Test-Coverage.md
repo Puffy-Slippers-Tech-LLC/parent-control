@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 128 | 118 | 113 | 113 | 119 | 114 | 119 | 114 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 3 | 155 | 3 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **117** | **274** | **117** |  |
+| E2E | — | 154 | 14 | 14 | 154 | 155 | 6 | 155 | 6 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **120** | **274** | **120** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -198,7 +198,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [282](#scenario-282) | A limited child's fresh sign-in at a Plasma greeter opens only Plasma | `E2E-071/kubuntu-fresh-child-sign-in` | ready |
 | [283](#scenario-283) | A limited child signs in at the sign-in screen, never automatically | `E2E-072/limited-child-signs-in-at-greeter` | ready |
 | [284](#scenario-284) | A limited child unlocks Plasma's lock screen only with time | `E2E-073/kubuntu-direct-child-unlock` | ready |
-| [285](#scenario-285) | A limited child returns to locked Plasma work through SDDM | `E2E-074/kubuntu-retained-greeter-return` | ready |
+| [285](#scenario-285) | A limited child returns to locked Plasma work through the sign-in screen | `E2E-074/kubuntu-retained-greeter-return` | ready |
 | [286](#scenario-286) | The request station opens from a Plasma greeter with the child's screen layout | `E2E-075/kubuntu-station-entry-and-layout` | ready |
 | [287](#scenario-287) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: retained work) | `E2E-076/plasma-expiry-station-retained-work` | ready |
 | [288](#scenario-288) | Plasma locks the child's work when time runs out and the station's approval returns to it (return: saved time) | `E2E-076/plasma-station-pause-and-saved-time` | ready |
@@ -2464,9 +2464,9 @@ Variant: route: greeter sign in
 
 **Steps:**
 
-- Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma.
+- Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Kubuntu and Fedora KDE, Jamie then saves fifteen more minutes for later at the station. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma.
 - Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again.
-- On Kubuntu, Jamie, Riley with a password and Jordan sign in at SDDM. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice.
+- On Kubuntu and Fedora KDE, Jordan signs in. Riley types a wrong password, tries GNOME with the right one, and chooses Plasma but cancels. After reading Riley's time at the station, Riley signs in to Plasma, locks and returns to the sign-in screen, and the station is read again. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice.
 
 ### Scenario 284
 
@@ -2479,14 +2479,14 @@ Variant: return: direct unlock
 **Steps:**
 
 - Jamie signs in, turns on Riley's limit with no daily time, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out.
-- Riley types a wrong password, then the right one. Jamie gives thirty minutes. Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM.
+- Riley types the right password. Jamie gives thirty minutes. Riley types a wrong password, then signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to the sign-in screen.
 - Jamie takes Riley's daily time away and signs out to Riley's lock screen. Riley types the right password there.
-- Riley asks the station for twenty minutes without soft apps and Jamie approves. Riley keeps the lock screen's password box open for over five minutes, unlocks once, submits the draft again in the same work window and tries the Hard fixture, then locks and returns to SDDM.
+- Riley asks the station for twenty minutes without soft apps and Jamie approves. Riley keeps the lock screen's password box open for over five minutes, unlocks once, submits the draft again in the same work window and tries the Hard fixture, then locks and returns to the sign-in screen.
 - Jamie signs in, prepares a feedback draft and exports diagnostics once.
 
 ### Scenario 285
 
-**A limited child returns to locked Plasma work through SDDM**
+**A limited child returns to locked Plasma work through the sign-in screen**
 
 Case: `E2E-074/kubuntu-retained-greeter-return` · Category: customer-journey · Status: **ready**
 
@@ -2495,11 +2495,11 @@ Variant: return: retained greeter
 **Steps:**
 
 - Jamie signs in, turns on Riley's limit with thirty minutes, blocks the Hard fixture (Hard) and the Soft fixture (Soft) and signs out.
-- Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to SDDM.
-- Jamie takes Riley's daily time away and signs out. From SDDM Riley types the right password.
-- Riley asks the station for twenty minutes without soft apps, Jamie approves, and Riley's locked desktop returns to SDDM.
-- Jamie types a wrong password at SDDM; on the same sign-in screen Riley types the right one.
-- Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window and tries the Hard fixture.
+- Riley signs in, the panels are removed, the work fixture opens and its draft is submitted, the Hard and Soft fixtures are tried, and Riley locks and returns to the sign-in screen.
+- Jamie takes Riley's daily time away and signs out. From the sign-in screen Riley types the right password.
+- Jamie gives the thirty minutes back and signs out. At the station Riley asks for fifteen minutes with soft apps to use later and Jamie approves.
+- Jamie types a wrong password; on the same sign-in screen Riley types the right one. Read Riley's time at the station.
+- Jamie signs in, locks and chooses Switch User. Riley signs in from the new sign-in screen, submits the draft again in the same work window, tries the Hard fixture, locks and returns. Read Riley's time at the station again.
 
 ### Scenario 286
 

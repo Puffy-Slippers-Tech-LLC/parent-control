@@ -32,34 +32,34 @@
   },
   "E2E-072": {
     "summary": "Check that a limited child must sign in at the sign-in screen, not automatically.",
-    "expected": "Parent names the admitted desktop. Automatic sign-in leaves the child at the account list, while a password sign-in works and the parent and an account without limits keep their routes. On Ubuntu GDM keeps the child to GNOME; with SDDM selected Plasma opens from the kept choice, other desktops are refused, and the diagnostics export records each attempt.",
+    "expected": "Parent names the admitted desktop. Automatic sign-in leaves the child at the account list, while a password sign-in works and an account without limits keeps its route. At a Plasma sign-in screen refused, wrong and cancelled attempts leave the child's saved time unused and the Plasma sign-in starts it once. On Ubuntu GDM keeps the child to GNOME; with SDDM selected Plasma opens from the kept choice, other desktops are refused, and the diagnostics export records each attempt.",
     "steps": [
-      "Jamie turns on Riley's limit with thirty minutes and reads the notice; on Ubuntu, Riley's GDM desktop choices before and after.",
+      "Jamie turns on Riley's limit with thirty minutes, reads the notice and saves fifteen more; on Ubuntu, Riley's GDM desktop choices before and after instead.",
       "Turn on automatic sign-in for Riley and restart; Riley stays at the sign-in screen.",
-      "Sign in with passwords; on Ubuntu with SDDM selected, check Riley's attempts and desktops, then export diagnostics."
+      "Jordan signs in; Riley's failed attempts leave the saved time unused and signing in to Plasma starts it. On Ubuntu with SDDM selected, check Riley's attempts and desktops, then export diagnostics."
     ]
   },
   "E2E-073": {
     "summary": "Check that a limited child unlocks Plasma's lock screen only with time and returns to the same work.",
-    "expected": "At zero SDDM and the lock screen refuse the right password and the desktop stays locked. After a real approval one late unlock returns to the same work with app rules in force. The diagnostics export records each sign-in and unlock attempt.",
+    "expected": "At zero the sign-in screen and the lock screen refuse the right password and the desktop stays locked. After a real approval one late unlock returns to the same work with app rules in force. The diagnostics export records each sign-in and unlock attempt.",
     "steps": [
       "Jamie turns on Riley's limit with no time and blocks two test apps.",
-      "Riley's wrong and right passwords are refused; with thirty minutes Riley opens work and locks.",
+      "Riley's right password is refused; with thirty minutes a wrong one fails and Riley opens work and locks.",
       "Jamie takes the time away; the lock screen refuses Riley.",
       "After Jamie approves twenty minutes Riley unlocks once after a long wait and continues the work.",
       "Jamie exports diagnostics once."
     ]
   },
   "E2E-074": {
-    "summary": "Check that a limited child returns to locked Plasma work through SDDM only with time and from a fresh sign-in screen.",
-    "expected": "At zero and after another account's failed sign-in on the same screen, Riley's return is refused and the same desktop stays locked. From the fresh screen after Switch User Riley returns to the same work with app rules in force.",
+    "summary": "Check that a limited child returns to locked Plasma work only with time and from a fresh sign-in screen.",
+    "expected": "At zero and after another account's failed sign-in on the same screen, Riley's return is refused, the same desktop stays locked and saved time stays unused. From the fresh screen after Switch User Riley returns to the same work with app rules in force and the saved time starts once.",
     "steps": [
       "Jamie turns on Riley's limit with thirty minutes and blocks two test apps.",
-      "Riley opens work, locks and returns to SDDM.",
+      "Riley opens work, locks and returns to the sign-in screen.",
       "Jamie takes the time away; Riley's return is refused.",
-      "Jamie approves twenty minutes from the station.",
-      "After Jamie's wrong password Riley's return on the same screen is refused.",
-      "Jamie signs in and chooses Switch User; Riley returns to the same work."
+      "Jamie gives the time back and saves fifteen more minutes for later at the station.",
+      "After Jamie's wrong password Riley's return on the same screen is refused; the saved time stays.",
+      "Jamie signs in and chooses Switch User; Riley returns to the same work and the saved time starts."
     ]
   },
   "E2E-075": {

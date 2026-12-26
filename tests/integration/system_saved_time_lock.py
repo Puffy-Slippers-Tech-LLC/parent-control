@@ -103,8 +103,8 @@ def grant_status(kiosk, child):
 
 
 @contextmanager
-def temporary_password(uid):
-    """Keep a generated PAM credential local to one approval."""
+def temporary_password(uid, *, renewed=False):
+    """Keep a generated PAM credential local to one approval, or to one renewal that replaces it."""
     from owned_commands import Commands
 
     guest.guard()
@@ -132,7 +132,7 @@ def temporary_password(uid):
     try:
         yield password
     finally:
-        guest.require(pwd.getpwuid(uid).pw_name == name and shadow_row() == changed,
+        guest.require(pwd.getpwuid(uid).pw_name == name and (renewed or shadow_row() == changed),
                       'pause-capture:temporary-password-replaced')
         commands.run(['/usr/sbin/chpasswd', '--encrypted'],
                      input=f'{name}:{original[1]}\n'.encode('ascii'),

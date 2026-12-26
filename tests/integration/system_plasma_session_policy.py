@@ -15,13 +15,15 @@ import time
 from gi.repository import Gio, GLib
 
 import system_guest as guest
+from owned_commands import CommandError
 from system_assertions import accepted, account_states, validation_stage
 from system_caller import PersistentCaller, TextAgent, drop_identity
 from system_enforcement import native_paths, observe_launch, provision_native
-from system_entry_retry import desktop_session, reload_bus
+from system_entry_retry import desktop_session, owned_file, reload_bus
 from system_graphical_expiry import wait_for
 from system_kiosk_confinement import user_command
 from system_plasma_expiry import installed_adapters, original_desktop
+from system_product_failures import allow_product_fault
 from system_saved_time_lock import grant_status, temporary_password, timer_unavailable
 from system_session_expiry import LIMITS, identities
 from system_usage_checkpoint import Trace, bus_identity, is_reply, values
@@ -34,6 +36,9 @@ SESSION = LOGIN + '.Session'
 DBUS = 'org.freedesktop.DBus'
 DENIED = ('bus', DBUS + '.Error.AccessDenied')
 BUSY = guest.BUS + '.Error.Busy'
+ROLLBACK = guest.BUS + '.Error.RollbackFailure'
+BUS_FAULT = Path('/etc/dbus-1/system.d/90-onpc-plasma-policy.conf')
+LOCKER_POLICY = Path('/run/oh-no-parent-control-plasma/system.kdeglobals')
 PROPERTIES = DBUS + '.Properties'
 DAILY_MINUTES = 240
 SOFT_SECONDS = 300
@@ -371,12 +376,16 @@ def verify_conflicting_settings(uid):
         require(settings <= set(path.read_bytes().splitlines()), 'configuration-conflict-removed')
 
 
-def parent_request(parent, uid, method, signature, *args):
+def parent_reply(parent, uid, method, signature, *args):
     def request():
         reply = parent.call(method, signature, (uid, *args))
         return None if reply.get('error') == BUSY else reply
 
-    return accepted(wait_for(request, 'plasma-policy:broker-busy:' + method, timeout=30),
+    return wait_for(request, 'plasma-policy:broker-busy:' + method, timeout=30)
+
+
+def parent_request(parent, uid, method, signature, *args):
+    return accepted(parent_reply(parent, uid, method, signature, *args),
                     category='plasma-policy:' + method)
 
 
@@ -390,6 +399,41 @@ def preferences(parent, uid):
 
 def save(parent, uid, settings):
     parent_request(parent, uid, 'SetPreferences', '(us)', json.dumps(settings))
+
+
+def locker_readers():
+    """The children who may read the broker's lock settings. The file admits nobody else."""
+    info = LOCKER_POLICY.lstat()
+    entries = guest.run(['getfacl', '--omit-header', '--numeric', '--absolute-names',
+                         str(LOCKER_POLICY)], timeout=10).split()
+    named = [entry for entry in entries if re.fullmatch(r'user:[0-9]+:r--', entry)]
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_nlink == 1
+            and entries == ['user::rw-', *named, 'group::---', *(['mask::r--'] if named else []),
+                            'other::---'], 'locker-policy-access')
+    return {int(entry.split(':')[1]) for entry in named}
+
+
+def failed_reload(parent, caller, uid, session, native):
+    """Refuse to enable limits while the bus rejects new rules, leaving the child as before.
+
+    dbus-broker keeps its loaded rules when an included file is malformed.
+    dbus-daemon skips such a file, so this fault cannot stop its reload.
+    """
+    if guest.unit_properties('dbus.service', 'Id')['Id'] != 'dbus-broker.service':
+        return
+    unchanged = preferences(parent, uid), account_states((uid,))[uid][1:]
+    with allow_product_fault('broker', 'backend'), owned_file(BUS_FAULT, '<busconfig>\n'):
+        try:
+            reload_bus()
+        except CommandError:
+            pass
+        else:
+            raise guest.GuestError('plasma-policy:failed-reload:fault-not-armed')
+        require(parent_reply(parent, uid, 'SetParentControl', '(ubu)', True, DAILY_MINUTES)
+                == {'error': ROLLBACK}, 'failed-reload:change-not-refused')
+        require((preferences(parent, uid), account_states((uid,))[uid][1:]) == unchanged
+                and original_calls(caller, session) == native and not locker_readers(),
+                'failed-reload:policy-changed')
 
 
 def locker_input(enter, step, uid, session, *, remains_locked):
@@ -410,8 +454,10 @@ def live_policy(enter, root, original, peer, child, session, owner, parent, reco
     with validation_stage('plasma-policy', 'baseline-native-lock', record=record):
         lock(root, child, session)
     locker_input(enter, 'plasma-policy-baseline-key', child, session, remains_locked=False)
+    failed_reload(parent, original, child, session[0], native)
     lock(root, child, session)
     parent_control(parent, child, True)
+    require(locker_readers() == {child}, 'live:locker-policy-readers')
     locker_input(enter, 'plasma-policy-live-key', child, session, remains_locked=True)
 
     with LogindCaller(child, owner) as new:
@@ -429,6 +475,7 @@ def live_policy(enter, root, original, peer, child, session, owner, parent, reco
         for caller in (original, new):
             require(original_calls(caller, session[0]) == native, 'removed:native-authorization-changed')
         require(original_calls(peer, session[0]) == peer_native, 'removed:peer-authorization-changed')
+        require(not locker_readers(), 'removed:locker-policy-readers')
         recover(root, child, session, 'name')
     record('onpc.plasma-policy.baseline-native', json.dumps(native, sort_keys=True))
 
@@ -540,12 +587,8 @@ def station_approval(enter, bus, root, parent, caller, accounts, child, session,
         require(sum(native_grant) == grant_end, 'native-grant-deadline-mismatch')
 
     def unavailable():
-        def status():
-            reply = parent.call('GetGrantStatus', '(uu)', (child, 0))
-            return None if reply.get('error') == BUSY else reply
-
-        reply = wait_for(status, 'plasma-policy:usage-status-busy', timeout=20)
-        require(reply == {'error': guest.BUS + '.Error.BackendFailure'}, 'daily-usage-reader-did-not-fail')
+        require(parent_reply(parent, child, 'GetGrantStatus', '(uu)', 0)
+                == {'error': guest.BUS + '.Error.BackendFailure'}, 'daily-usage-reader-did-not-fail')
 
     with timer_unavailable():
         unavailable()
@@ -577,6 +620,7 @@ def station_approval(enter, bus, root, parent, caller, accounts, child, session,
 def verify(record, enter):
     guest.guard()
     guest.plasma_login_service()
+    started = time.time()
     accounts = provision_native('trusted-soft', trusted_variants=('trusted-hard', 'trusted-soft'))
     child, other, parent_uid = (accounts[role] for role in ('child', 'other', 'parent'))
     guest.enable_diagnostics()
@@ -613,6 +657,7 @@ def verify(record, enter):
                     verify_conflicting_settings(other)
                     lock(root, other, session)
                     parent_control(parent, other, True)
+                    require(locker_readers() == {other}, 'second-managed-uid:locker-policy-readers')
                     locker_input(enter, 'plasma-policy-peer-key', other, session, remains_locked=True)
                     protected_calls(peer, session[0], 'second-managed-uid')
                     recover(root, other, session, 'name')
@@ -644,6 +689,12 @@ def verify(record, enter):
                 restored = account_states((child, other))
                 require(all(restored[uid][1:] == baseline[uid][1:] for uid in restored),
                         'native-policy-not-restored')
+    if guest.os_release().get('ID') == 'fedora':
+        audit = guest.access_audit(related_only=True, since=started)
+        print(json.dumps({'event': 'plasma-policy-selinux-audit', **audit}, sort_keys=True),
+              file=sys.stderr, flush=True)
+        require(audit.get('available'), 'audit-unavailable')
+        require(not audit['denials'], 'related-selinux-denial')
 
 
 if __name__ == '__main__':

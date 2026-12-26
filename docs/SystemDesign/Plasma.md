@@ -1370,6 +1370,23 @@ now waits for the lock screen process before it sends further lock
 requests. Whether the product should accept KWin's emergency screen as
 locked is undecided.
 
+**Refused bus reload.** On 25 December 2026 a malformed file in
+`/etc/dbus-1/system.d` made dbus-broker refuse `ReloadConfig` on both
+guests and keep its loaded rules. The broker then refused to enable
+limits. The saved setting, the native limit, the child's bus access and
+the locker ACL stayed as before. Enabling succeeded once the file was
+removed. The same installed check found no related SELinux denial.
+
+**Lock and expiry checks.** On 25 December 2026 installed checks 325 and
+326 passed on both guests with SELinux enforcing. They covered the bus
+rules on open and new connections, immediate authentication despite
+conflicting user settings, false locked reports, a broker stop across the
+deadline, suspend and usage charged once. Two parts of
+[lock integrity](#plasma-68-lock-screen) were left unchecked and stay
+required before support: same-user isolation of the lock screen's
+authentication worker under the stock `ptrace_scope=0`, and loss of lock
+after a compositor restart with a stale hint.
+
 Both guests also had GDM, GNOME Shell and GNOME Classic installed.
 The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.

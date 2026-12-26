@@ -2696,13 +2696,14 @@
     "expected": "The broker recovers on its next pass after each failure. Only the child's blocked app closes. The original desktop stays usable."
   },
   "325": {
-    "summary": "Verify effective Plasma lock protection on an installed Kubuntu desktop.",
+    "summary": "Verify effective Plasma lock protection on an installed Plasma desktop.",
     "steps": [
-      "Compare the child's native lock and system bus permissions before and after enabling limits, reloading the rules and removing them.",
+      "Where the system bus can refuse new rules, try to enable limits during such a refusal and check that nothing changes.",
+      "Compare the child's native lock, system bus permissions and access to the lock settings before and after enabling limits, reloading the rules and removing them.",
       "Verify immediate authentication on the already locked desktop despite conflicting user settings. Enable limits for a second child and check that child's protection.",
       "Approve time from the request station while the saved switch is off. Observe lock protection, the running grant and the earlier end of soft app permission."
     ],
-    "expected": "Both old and new child connections honor the current rules. Native authentication becomes immediate when protected, and the other account and privileged recovery still work. A station approval enables protection before starting native limits."
+    "expected": "A refused rule reload fails the change without altering saved or native limits, and the next attempt succeeds. Both old and new child connections honor the current rules. Only managed children can read the lock settings. Native authentication becomes immediate when protected, and the other account and privileged recovery still work. A station approval enables protection before starting native limits. Fedora records no related SELinux denial."
   },
   "326": {
     "summary": "Verify lock timing, retained work and usage accounting across interruptions on Plasma.",

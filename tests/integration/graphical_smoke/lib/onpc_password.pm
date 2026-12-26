@@ -52,10 +52,9 @@ sub enter_sign_in_challenge {
         $functional_started = 1;
         $functional_input_started = 1;
         my ($role, $first, $second) = @{$journey->{challenges}{$id}};
-        die 'secret:challenge' if $surface eq 'sddm'
+        die 'secret:challenge' if ($surface eq 'sddm' || $surface eq 'plasmalogin')
             && $role ne 'parent' && $role ne 'child' && $role ne 'other-child';
-        die 'secret:challenge' if ($surface eq 'plasma-locker' && $role ne 'child')
-            || ($surface eq 'plasmalogin' && $role ne 'child' && $role ne 'parent');
+        die 'secret:challenge' if $surface eq 'plasma-locker' && $role ne 'child';
         $authentication_started = 1;
         die 'secret:console' unless testapi::current_console() eq 'sut';
         die 'secret:video-policy' unless testapi::get_var('NOVIDEO', 0) eq '1';

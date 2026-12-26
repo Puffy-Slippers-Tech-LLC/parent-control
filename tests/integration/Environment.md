@@ -589,6 +589,14 @@ post-resume Virtio graphics queue wait that blocked the child Shell during
 unlock; the shared copied display, VNC input and desktop assertions are unchanged.
 Preparation sets 1920×1080 as the preferred mode on standard VGA and verifies
 the setting before boot, including on VMs already using standard VGA.
+Preparation also sets the action of every
+[watchdog device](https://libvirt.org/formatdomain.html#watchdog-devices) to
+`none` and verifies it before boot; both templates declare the same action.
+Q35 always includes the chipset's `itco` watchdog, whose default action resets
+the guest. Fedora loads the `iTCO_wdt` driver; after an S3 wake the watchdog
+fired and Fedora guests restarted about 30 seconds later.
+The action is a domain setting shared by every family; the guest's watchdog
+stays as the system starts it.
 The virtio balloon also enables
 [`freePageReporting`](https://www.libvirt.org/formatdomain.html#memory-balloon-device),
 allowing unused guest pages to return to the host instead of preserving stale

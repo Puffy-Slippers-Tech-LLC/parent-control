@@ -21,7 +21,7 @@ def interrupt_plasma_lock_signal(session):
     from system_session_expiry import identities
 
     guest.guard()
-    guest.require(session.uid == identities()['child'] and session.service == 'sddm'
+    guest.require(session.uid == identities()['child'] and session.service == guest.plasma_login_service()
                   and session.desktop == 'KDE' and session.kind == 'wayland'
                   and session.active and not session.remote
                   and re.fullmatch(r'/org/freedesktop/login1/session/[a-zA-Z0-9_]+', session.path),

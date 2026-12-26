@@ -1090,11 +1090,14 @@ SDDM_GREETER_OPERATIONS = frozenset({
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
+# Plasma Login Manager's typed entry (Other…) for each fixture account.
+PLASMALOGIN_GREETER_ACCOUNTS = {
+    f'plasmalogin-{role}-{step}': account
+    for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
+    for step in ('manual-username', 'username-set', 'recipient', 'recipient-rechecked')
+}
 PLASMALOGIN_OPERATIONS = frozenset({
-    'plasmalogin-greeter-ready', 'plasmalogin-manual-username', 'plasmalogin-child-username-set',
-    'plasmalogin-child-recipient', 'plasmalogin-child-recipient-rechecked',
-    'plasmalogin-parent-manual-username', 'plasmalogin-parent-username-set',
-    'plasmalogin-parent-recipient', 'plasmalogin-parent-recipient-rechecked',
+    'plasmalogin-greeter-ready', *PLASMALOGIN_GREETER_ACCOUNTS,
     'plasmalogin-installed-accounts', 'plasmalogin-product-free-account',
     'plasmalogin-station-open', 'plasmalogin-station-returned',
 })
@@ -1123,8 +1126,9 @@ CHILD_DESKTOP_OPERATIONS |= PLASMA_LOCKER_OPERATIONS
 
 def greeter_recipient_operation(surface, role):
     if surface == 'plasmalogin':
-        require(role in ('parent', 'child'), 'ui:challenge-provider')
-        return f'plasmalogin-{role}-recipient'
+        recipient = f'plasmalogin-{role}-recipient'
+        require(recipient in PLASMALOGIN_GREETER_ACCOUNTS, 'ui:challenge-provider')
+        return recipient
     if surface == 'sddm':
         recipient = f'sddm-{role}-recipient'
         require(recipient in SDDM_GREETER_ACCOUNTS, 'ui:challenge-provider')
@@ -15133,11 +15137,12 @@ class AccessibleUI:
             act(self.wait(manual_button, 'sddm-other-entry'), 'Press', 'ui:sddm-other-action')
 
         recipient = not manual and not operation.endswith('-username-set')
-        account = ('parent' if operation.startswith('plasmalogin-parent-') else
-                   'child' if provider == 'plasmalogin' else
+        account = (PLASMALOGIN_GREETER_ACCOUNTS[operation] if provider == 'plasmalogin' else
                    None if manual else SDDM_GREETER_ACCOUNTS[operation])
+        remembered = None
 
         def verified_fields():
+            nonlocal remembered
             result = surface()
             if result is None:
                 return None
@@ -15150,9 +15155,9 @@ class AccessibleUI:
             username, password = unique(nodes, 'text'), unique(nodes, 'password text')
             if not usable(username, 'EDITABLE') or not usable(password, 'EDITABLE'):
                 return None
-            # Plasma Login Manager can remember the locked user's name on
-            # Other… and focus the password directly. Never append or submit
-            # a name on that form. Verify it just as strictly as a typed one.
+            # Plasma Login Manager fills in the last signed-in name on Other…
+            # and focuses the password directly. Never append or submit a
+            # name on that form. Verify it just as strictly as a typed one.
             preset = provider == 'plasmalogin' and self.has_state(password, self.api.StateType.FOCUSED)
             focus = password if recipient or preset else username
             if not self.has_state(focus, self.api.StateType.FOCUSED):
@@ -15174,13 +15179,20 @@ class AccessibleUI:
             identity, secret = username.get_text_iface(), password.get_text_iface()
             require(identity is not None and secret is not None, 'ui:sddm-text-interface')
             count = self.api.Text.get_character_count(identity)
-            expected = '' if manual and not preset else session_control.ACCOUNTS[account]
-            require(count == len(expected) and (not count or
-                    self.api.Text.get_text(identity, 0, count) == expected), 'ui:sddm-wrong-recipient')
+            name = self.api.Text.get_text(identity, 0, count) if count else ''
             require(self.api.Text.get_character_count(secret) == 0, 'ui:sddm-password-not-empty')
             require(session_control.plasma_greeter(session_control.sessions(
                     deadline=time.monotonic() + 10, desktop_metadata=True), provider) == self.plasma_binding,
                     'ui:greeter-session-changed')
+            if manual and preset and name != session_control.ACCOUNTS[account]:
+                # Another account's name: hand its field back once for the
+                # focus move below, then wait for that focus.
+                if remembered is not None:
+                    return None
+                remembered = name
+                return username
+            expected = (remembered or '') if manual and not preset else session_control.ACCOUNTS[account]
+            require(name == expected, 'ui:sddm-wrong-recipient')
             if not recipient:
                 return 'password' if preset else 'username'
             # Send only an opaque stamp. The controller compares the same
@@ -15190,6 +15202,15 @@ class AccessibleUI:
             return hashlib.sha256(repr(stamp).encode()).hexdigest()
 
         proof = self.wait(verified_fields, operation)
+        if remembered is not None:
+            # The controller's Ctrl+A and typed name replace the remembered
+            # one. Qt's focus action name differs between its releases.
+            component = proof.get_component_iface()
+            require(component is not None, 'ui:greeter-name-focus-unavailable')
+            self.input_uncertain = True
+            require(component.grab_focus(), 'ui:greeter-name-focus-refused')
+            proof = self.wait(verified_fields, operation)
+            self.input_uncertain = False
         return proof if recipient or provider == 'plasmalogin' else None
 
     def provider_action(self, node, name, code):

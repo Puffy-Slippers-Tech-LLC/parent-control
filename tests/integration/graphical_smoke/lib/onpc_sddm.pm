@@ -48,7 +48,7 @@ sub sign_in {
         && ($result ne 'refused' || defined($session));
     my $id = "$name-login";
     die 'plasma:sign-in-binding' unless $provider eq 'sddm' || ($provider eq 'plasmalogin'
-        && ($role eq 'child' || $role eq 'parent') && !defined($session) && $result eq 'desktop');
+        && !defined($session) && $result eq 'desktop');
     if ($result ne 'cancel') {
         my $binding = $journey->{challenges}{$id};
         die 'sddm:sign-in-binding' unless ref($binding) eq 'ARRAY'
@@ -68,8 +68,13 @@ sub sign_in {
     }
     my $read_focus = $provider eq 'plasmalogin';
     my $focus = _consume_input_receipt($journey, "$name-username", $read_focus);
-    # The Qt field exposes no editable text interface.
-    testapi::type_string($usernames{$role}) if $focus eq 'username';
+    if ($focus eq 'username') {
+        # Plasma Login Manager's field can hold another account's remembered
+        # name: select it so that the typed name replaces it.
+        testapi::send_key('ctrl-a') if $provider eq 'plasmalogin';
+        # The Qt field exposes no editable text interface.
+        testapi::type_string($usernames{$role});
+    }
     die 'plasma:entry-focus-changed'
         unless _consume_input_receipt($journey, "$name-username-set", $read_focus) eq $focus;
     if ($result eq 'cancel') {
@@ -448,13 +453,15 @@ sub run_ubuntu_greeter_sign_in {
 
 sub fixture_desktop {
     onpc_progress::operation('Signing in to the declared fixture desktop');
-    my ($exchange, $invocations, $challenges) = @_;
-    die 'sddm:fixture-entry-plan' unless @_ == 3 && ref($exchange) eq 'CODE'
-        && ref($challenges) eq 'HASH' && keys(%$challenges) == 1;
+    my ($exchange, $invocations, $challenges, $provider) = @_;
+    die 'sddm:fixture-entry-plan' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($challenges) eq 'HASH' && keys(%$challenges) == 1
+        && defined($provider) && $provider =~ /\A(?:sddm|plasmalogin)\z/;
     my ($id) = keys(%$challenges);
     die 'sddm:fixture-entry-role' unless $id =~ /\A(child|other-child|parent)-login\z/;
     my $role = $1;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-desktop', review => 0);
+    $journey->{provider} = $provider;
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();

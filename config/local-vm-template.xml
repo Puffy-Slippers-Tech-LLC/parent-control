@@ -63,7 +63,7 @@
         <resolution x="1920" y="1080"/>
       </model>
     </video>
-    <watchdog model="itco" action="reset"/>
+    <watchdog model="itco" action="none"/>
     <memballoon model="virtio" freePageReporting="on"/>
     <rng model="virtio"><backend model="random">/dev/urandom</backend></rng>
   </devices>

@@ -548,8 +548,8 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     """
     from accessible_ui import SDDM_SESSIONS
     name = role if name is None else name
-    require(provider == 'sddm' or provider == 'plasmalogin' and role in ('parent', 'child')
-            and session is None and result == 'desktop', 'journey:plasma-provider')
+    require(provider == 'sddm' or provider == 'plasmalogin' and session is None and result == 'desktop',
+            'journey:plasma-provider')
     require(role in ('parent', 'child', 'other-child') and type(name) is str
             and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
             and result in ('desktop', 'cancel', 'wrong', 'refused', 'time-denied')
@@ -561,7 +561,7 @@ def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='s
     if session is not None:
         stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
                        f'{name}-session': f'ui:sddm-session-{session}'})
-    manual = 'plasmalogin-parent' if provider == 'plasmalogin' and role == 'parent' else provider
+    manual = f'plasmalogin-{role}' if provider == 'plasmalogin' else provider
     stages.update({f'{name}-username': f'ui:{manual}-manual-username',
                    f'{name}-username-set': f'ui:{provider}-{role}-username-set'})
     if result == 'cancel':

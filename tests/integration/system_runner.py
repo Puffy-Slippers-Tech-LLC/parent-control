@@ -190,7 +190,10 @@ PLASMA_PANEL_CASE = 'test_plasma_panel_activation_recovery'
 PLASMA_SESSION_CASES = (PLASMA_POLICY_CASE, *PLASMA_EXPIRY_CASES, SDDM_STATION_CASE, PLASMA_REPLACEMENT_CASE,
                         PLASMA_PANEL_CASE)
 PLASMA_SESSION_FAMILY = 'kubuntu26.04-x86_64'
-SDDM_ENTRY = 'guarded-sddm-plasma-desktop-entry'
+# Fedora KDE runs these through Plasma Login Manager; the rest keep Kubuntu's SDDM bindings.
+FEDORA_PLASMA_CASES = (PLASMA_POLICY_CASE, PLASMA_EXPIRY_CASE)
+PLASMA_PROVIDERS = {b'sddm.service': 'sddm', b'plasmalogin.service': 'plasmalogin'}
+PLASMA_ENTRY = 'guarded-plasma-desktop-entry'
 GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING_APPROVAL_CASE,
                         POLICY_ORDER_CASE, SESSION_REPLACEMENT_CASE, BROKER_CRASH_CASE, BROKER_STOP_CASE,
                         BROKER_STALL_CASE, TIMER_REPLACEMENT_CASE, LOCK_COMPLETION_CASE, LOCK_RETRY_CASE,
@@ -608,10 +611,13 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     require(not any(identity.case_id in incompatible_histories for identity in identities),
             'selection:history-package-format-mismatch')
     if target_family is not None and target_family != PLASMA_SESSION_FAMILY:
-        require(test not in PLASMA_SESSION_CASES and not any(
-            identity.case_id in PLASMA_SESSION_CASES for identity in identities),
+        fedora_kde = baseline.guest_contract.vm_config.is_fedora_kde_family(target_family)
+        restricted = tuple(case for case in PLASMA_SESSION_CASES
+                           if not (fedora_kde and case in FEDORA_PLASMA_CASES))
+        require(test not in restricted and not any(
+            identity.case_id in restricted for identity in identities),
             'selection:plasma-session-requires-kubuntu')
-        incompatible_histories.update(PLASMA_SESSION_CASES)
+        incompatible_histories.update(restricted)
     for name, cases in inventories.items():
         inventories[name] = tuple(case for case in cases if case not in incompatible_histories)
 
@@ -706,9 +712,9 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
             target_family == PLASMA_SESSION_FAMILY and
             (REMOVAL_HISTORIES[0].case_id in chosen.get('removal', ()) or
              FIRST_CONFIGURE_CASE in chosen.get('package', ()))):
-        # Kubuntu's removal and first-configuration histories use guarded SDDM
-        # entry, rather than GDM's automatic sign-in or empty-token probes.
-        prerequisites.extend(('fixture-passwords', SDDM_ENTRY))
+        # Plasma histories, and Kubuntu's removal and first-configuration histories,
+        # use guarded Plasma greeter entry rather than GDM's automatic sign-in.
+        prerequisites.extend(('fixture-passwords', PLASMA_ENTRY))
     if any(item.area == 'authorization' and item.case_id != KIOSK_AGENT_CASE for item in executions):
         prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
     if any(item.case_id == KIOSK_AGENT_CASE for item in executions):
@@ -1950,7 +1956,7 @@ def stage_selected_inputs(selection, destination):
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
     if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
                             FIREFOX_ENTRY_CASE, *ENTRY_PHASE_CASES, *PLASMA_SESSION_CASES)
-           for item in selection.executions) or SDDM_ENTRY in selection.prerequisites:
+           for item in selection.executions) or PLASMA_ENTRY in selection.prerequisites:
         # This stdlib-only command has its own guarded CLI. It does not import
         # its host observation adapter when run for one pinned desktop action.
         inputs.append(('tests/e2e/session_control.py', 'session-control'))
@@ -2030,7 +2036,7 @@ def stage_selected_inputs(selection, destination):
             'sources': {'tests/e2e/startup_observations.py':
                         baseline.digest(ROOT / 'tests/e2e/startup_observations.py')}}
     if (any(phase in selection.phases for phase in ATTACHED_ENTRY_PHASES) or
-            SDDM_ENTRY in selection.prerequisites or
+            PLASMA_ENTRY in selection.prerequisites or
             any(item.case_id in (*GRAPHICAL_EXPIRY_CASES, SAVED_TIME_LOCK_CASE,
                                  KIOSK_AGENT_CASE, SAVED_GRANT_UPDATE_CASE, FIREFOX_ENTRY_CASE,
                                  *PLASMA_SESSION_CASES)
@@ -3031,11 +3037,11 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         if fixture_context is not None:
             fixture_context['controller'].require_ready(fixture_context['receipt'])
 
-    sddm_entry = SDDM_ENTRY in selection.prerequisites
+    plasma_entry = PLASMA_ENTRY in selection.prerequisites
 
     def reboot():
-        attached_login = saved_grant_desktop or sddm_entry or any(phase in selection.phases
-                                                                  for phase in ATTACHED_ENTRY_PHASES)
+        attached_login = saved_grant_desktop or plasma_entry or any(phase in selection.phases
+                                                                    for phase in ATTACHED_ENTRY_PHASES)
         if already_installed or attached_login:
             require_fixture_ready()
         vm.reboot()
@@ -3186,13 +3192,15 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 from session_control import observe
                 observe(vm, source + '-plasma-return-greeter')
             enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                                  role=role, operation=operation, greeter='sddm')
+                                  role=role, operation=operation, greeter=provider)
 
+        # The family's own Plasma login manager must be live before any input.
         manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
                            'display-manager.service'], timeout=30).strip()
-        require(manager == b'sddm.service', 'plasma-session:expected-sddm')
+        provider = PLASMA_PROVIDERS.get(manager)
+        require(provider == ('plasmalogin' if fedora_kde else 'sddm'), 'plasma-session:expected-manager')
         prepare_ordinary_clock(vm)
-        # Keep one SSH session through SDDM entry and the expiry history's suspend.
+        # Keep one SSH session through Plasma entry and the expiry history's suspend.
         with vm.persistent_session(across_suspend=bool(suspend)):
             vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
             request = fixture_desktop_request(vm, run, enter, *entries, *keys, *suspend, *stations, named=True)
@@ -3305,6 +3313,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                               if PHASE_SEMANTICS.get(phase, phase) == 'rebooted')
         configured = baseline.guest_contract.vm_config.selected(required=False)
         fedora_kde = configured is not None and configured.fedora_kde
+        # Kubuntu's removal, reinstallation and first-configuration histories enter at SDDM.
+        sddm_entry = plasma_entry and not fedora_kde
         clean_kde_install = fedora_kde and not has_previous and any(
             item.area == 'package' and item.case_id in (*PACKAGE_READINESS_CASES, KIOSK_ACTIVATION_CASE)
             for item in selection.executions)
@@ -3395,7 +3405,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     vm.call(guest_command(run, 'hold-baseline-display-gate'), timeout=180)
                 if current_build:
                     history.start(owner)
-                if saved_grant_desktop or sddm_entry:
+                if saved_grant_desktop or plasma_entry:
                     reboot()
                 else:
                     vm.reboot()
@@ -3451,7 +3461,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                         history.start(phase_owner(phase))
                     if phase == 'reinstalled-rebooted' and sddm_entry:
                         activation_modal_reboot()
-                    elif phase == SAVED_TIME_ORDINARY_PHASE or sddm_entry:
+                    elif phase == SAVED_TIME_ORDINARY_PHASE or plasma_entry:
                         reboot()  # Renew the installed fixture receipt for this boot.
                     else:
                         vm.reboot()

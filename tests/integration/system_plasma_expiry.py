@@ -592,13 +592,17 @@ def logout_during_reader_outage(record, logind, usage, original, parent):
                                      row['fields']['stage'] == 'record' and row['fields']['outcome'] == 'failed'
                                      for _, row in events.since(initiated)),
                          'plasma-expiry:closing-record-interruption-unverified', timeout=15)
+                # The broker dates the sign-out when its own pass sees it, which can
+                # be the whole second after this observation. Keep the reader away
+                # beyond that, so an end moved by a later retry stays outside.
+                time.sleep(max(0, later + 3 - time.time()))
             finally:
                 cancel.set()
     recorded = wait_for(lambda: added_usage(usage, original, baseline),
                         'plasma-expiry:closing-usage-retry-missing', timeout=30)
     guest.require(sum(recorded.values()) == 1, 'plasma-expiry:closing-usage-interval-count')
     start, end = next(iter(recorded))
-    guest.require(abs(start - usage_start) <= 2 and start < end and earlier <= end <= later,
+    guest.require(abs(start - usage_start) <= 2 and start < end and earlier <= end <= later + 1,
                   'plasma-expiry:closing-usage-beyond-cutoff')
     record_outcome(record, 'closing-accounting', {'completed_intervals': 1, 'ended_at_closing': True})
     return baseline + recorded

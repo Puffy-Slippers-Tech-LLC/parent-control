@@ -242,27 +242,27 @@
     {
       "id": "E2E-075",
       "subcategory": "general",
-      "title": "The request station opens from SDDM with the child's screen layout",
+      "title": "The request station opens from a Plasma greeter with the child's screen layout",
       "category": "customer-journey",
       "owners": ["child-access"],
       "requirements": ["ONPC-COMP-KIOSK-001", "ONPC-COMP-KIOSK-007"],
       "requirement_gap": null,
       "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md", "docs/SystemDesign/Kiosk-Confinement.md", "docs/TestAutomation/E2E-Building-Blocks.md"],
       "components": ["parent", "child", "kiosk", "broker"],
-      "environment": ["kubuntu"],
+      "environment": ["kubuntu", "fedora-kde"],
       "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
       "phases": {
-        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu VM and bind fixture accounts and assets."}],
-        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at SDDM with every fixture account signed out and the station never opened."}],
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Kubuntu or Fedora KDE VM and bind fixture accounts and assets."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at the account list with every fixture account signed out and the station never opened."}],
         "steps": [
-          {"id": "step-1", "operation": "ui", "description": "Riley signs in to Plasma, saves a screen layout with another resolution and scale, and signs out. Jamie signs in, turns on Riley's limit with thirty minutes and signs out."},
+          {"id": "step-1", "operation": "ui", "description": "Riley signs in to Plasma, saves a screen layout with another resolution and scale, and signs out. Jamie signs in, turns on Riley's limit, with thirty minutes on Kubuntu and none on Fedora, and signs out."},
           {"id": "step-2", "operation": "ui", "description": "Click the station's tile. Read the screen, select Riley, then Jordan, then Riley again, and cancel."},
-          {"id": "step-3", "operation": "ui", "description": "At the account list check the station's tile while remembered, after Escape, after Right to an ordinary account and after Left back to it."},
-          {"id": "step-4", "operation": "ui", "description": "Jamie signs in to Plasma with a password and signs out."},
-          {"id": "step-5", "operation": "ui", "description": "Click Jordan's tile, press Left to the station and Enter to open it. Read the screen and cancel."},
-          {"id": "step-6", "operation": "ui", "description": "Choose GNOME, click Jordan's tile, press Left to the station and Space to open it. Read the screen and cancel."},
+          {"id": "step-3", "operation": "ui", "description": "At the account list check the station's tile while remembered, after Escape, after an arrow key to an ordinary account and after the opposite arrow back to it."},
+          {"id": "step-4", "operation": "ui", "description": "Jamie signs in to Plasma with a password and signs out. On Fedora, type the station's account name through Other, with Plasma chosen and no password, read the screen and cancel."},
+          {"id": "step-5", "operation": "ui", "description": "Click Jordan's tile, press the arrow key to the station and Enter to open it. Read the screen and cancel."},
+          {"id": "step-6", "operation": "ui", "description": "Click Jordan's tile, press the arrow key to the station and, with GNOME chosen, Space to open it. Read the screen and cancel."},
           {"id": "step-7", "operation": "ui", "description": "Choose Xfce and click the station's tile."},
-          {"id": "step-8", "operation": "ui", "description": "Check the desktop menu and choose Plasma. Jamie signs in and signs out."}
+          {"id": "step-8", "operation": "ui", "description": "Check the desktop menu and choose Plasma. Jamie signs in and, on Kubuntu, signs out. On Fedora Jamie opens the Parent App, locks the desktop and switches user. At the station Jamie cancels one approval for Riley, then approves twenty minutes, returns to the same desktop and reads Riley's balance."}
         ],
         "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings, session continuity and owned worker shutdown."}],
         "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
@@ -270,13 +270,13 @@
       "interventions": [],
       "assertions": {
         "visible": [
-          {"id": "visible-result", "step_id": "step-8", "description": "Selecting Riley changes the station's screen once, from another resolution and scale to Riley's saved ones. Jordan, without limits or a saved layout, leaves the screen unchanged and the form explains that controls are off and cannot submit; selecting Riley again does not refresh it. The station's tile, remembered or highlighted, hides the password field and Log In and starts no session, and keeps focus after Escape; an ordinary account shows its empty focused password field again. The tile's icon is read or its absence from the accessibility tree is reported. Enter, and Space with GNOME chosen, open only the station's Wayland kiosk with Riley's layout and no refresh. With Xfce chosen the station is refused before any session opens and the account list stays usable; each Cancel returns to that list. The menu offers no Oh No! Parent Control session. Jamie can sign in to Plasma."}
+          {"id": "visible-result", "step_id": "step-8", "description": "Selecting Riley changes the station's screen once, from another resolution and scale to Riley's saved ones. Jordan, without limits or a saved layout, leaves the screen unchanged and the form explains that controls are off and cannot submit; selecting Riley again does not refresh it. The station's tile, remembered or highlighted, hides the password field and Log In and starts no session, and keeps focus after Escape; an ordinary account shows its empty focused password field again. The tile's icon is read or its absence from the accessibility tree is reported. Enter, and Space with GNOME chosen, open only the station's Wayland kiosk with Riley's layout and no refresh. With Xfce chosen the station is refused before any session opens and the account list stays usable; each Cancel returns to that list. The menu offers no Oh No! Parent Control session. Jamie can sign in to Plasma. On Fedora the typed station name opens the same form without a password or wallet question. The cancelled approval leaves Riley without time; the completed one closes the station to the account list, and Jamie's password returns to the same desktop, where the Parent App shows Riley's twenty minutes less the time since approval."}
         ],
         "backend": [], "other_user": []
       },
       "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
       "duration_seconds": 3600,
-      "matrix": {"dimensions": {"entry": ["click-enter-space"]}, "full_combinations": [], "rationale": "One continuous Kubuntu history opens the fresh station by click, Enter and Space with Plasma, GNOME and Xfce chosen, keeping Riley's applied layout across visits."},
+      "matrix": {"dimensions": {"entry": ["click-enter-space"]}, "full_combinations": [], "rationale": "One continuous history per Plasma greeter opens the fresh station by click, Enter and Space with Plasma, GNOME and Xfce chosen, keeping Riley's applied layout across visits. Fedora's Plasma Login Manager adds its typed station name and the first real approval there; SDDM's approvals belong to other cases."},
       "variants": [
         {"coverage_id": 286, "id": "kubuntu-station-entry-and-layout", "owner": "child-access", "parameters": {"entry": "click-enter-space"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "kubuntu-station-entry-and-layout"}}
       ]

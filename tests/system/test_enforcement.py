@@ -217,11 +217,15 @@ def _kiosk_execution_confinement(record_testsuite_property):
     # Stable ID 267 now observes the selected session composition. Reachable
     # escape attempts remain separate pending engineering obligations.
     from system_kiosk_confinement import verify_session_composition
-    from system_kiosk_admission import verify as verify_admission
+    from system_kiosk_admission import (PLASMA_SERVICES, display_service,
+                                        verify as verify_admission, verify_plasma_admission)
     from system_kiosk_scope import verify as verify_scope
+    plasma = ((('plasma-admission', verify_plasma_admission),)
+              if display_service() in PLASMA_SERVICES else ())
     run_checks(record_testsuite_property, (
         ('session-composition', verify_session_composition),
         ('login-admission', verify_admission),
+        *plasma,
         ('integration-scope', verify_scope),
     ))
 
@@ -275,6 +279,7 @@ def _kiosk_expiry_installed_runtime(record_testsuite_property):
     import json
     import re
     import system_guest as guest
+    from system_kiosk_admission import PLASMA_SERVICES, display_service
     from system_session_expiry import verify_offline_recovery, verify_pam_scopes
 
     guest.guard()
@@ -317,9 +322,11 @@ def _kiosk_expiry_installed_runtime(record_testsuite_property):
         except Exception:
             pass
 
-    record_backend('before-offline-recovery')
-    try:
-        verify_offline_recovery(record_testsuite_property)
-    finally:
-        record_backend('after-offline-recovery')
+    # A signed-out child needs the GNOME extension on the GDM route only.
+    if display_service() not in PLASMA_SERVICES:
+        record_backend('before-offline-recovery')
+        try:
+            verify_offline_recovery(record_testsuite_property)
+        finally:
+            record_backend('after-offline-recovery')
     verify_pam_scopes(record_testsuite_property)

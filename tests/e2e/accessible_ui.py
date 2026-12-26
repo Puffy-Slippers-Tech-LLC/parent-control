@@ -1083,24 +1083,36 @@ SDDM_ENTRY_RESULTS = {
 # chosen press the tile once; no station or other desktop session opens.
 SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned', 'sddm-station-current',
                                      'sddm-station-away', 'sddm-station-neighbor', 'sddm-station-x11-refused'})
-SDDM_STATION_REFUSALS = SDDM_REFUSAL_MESSAGES
 SDDM_GREETER_OPERATIONS = frozenset({
     'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', *SDDM_GREETER_ACCOUNTS,
     *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS, *SDDM_STATION_OPERATIONS,
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
 OPERATIONS |= SDDM_GREETER_OPERATIONS | {'plasma-parent-command-launch'}
-# Plasma Login Manager's typed entry (Other…) for each fixture account.
+# Plasma Login Manager's typed entry (Other…) for each fixture account. The
+# station's own name has no password to give.
 PLASMALOGIN_GREETER_ACCOUNTS = {
-    f'plasmalogin-{role}-{step}': account
-    for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
-    for step in ('manual-username', 'username-set', 'recipient', 'recipient-rechecked')
+    **{f'plasmalogin-{role}-{step}': account
+       for role, account in (('parent', 'parent'), ('child', 'child'), ('other-child', 'standard'))
+       for step in ('manual-username', 'username-set', 'recipient', 'recipient-rechecked')},
+    **{f'plasmalogin-station-{step}': 'station' for step in ('manual-username', 'username-set')},
 }
+# Its desktop chooser takes only keys: `session-focus` focuses it, `menu` reads
+# the open list and the desktop's place there, and `session` reads the chosen
+# desktop and returns focus to the station's tile or the typed name.
+PLASMALOGIN_SESSIONS = {'plasma': 'Plasma', 'gnome': 'GNOME', 'xfce': 'Xfce Session'}
+PLASMALOGIN_SESSION_OPERATIONS = {'plasmalogin-session-' + desktop: desktop for desktop in PLASMALOGIN_SESSIONS}
+PLASMALOGIN_SESSION_MENUS = {'plasmalogin-session-menu-' + desktop: desktop for desktop in PLASMALOGIN_SESSIONS}
+PLASMALOGIN_STATION_OPERATIONS = frozenset('plasmalogin-' + operation.removeprefix('sddm-')
+                                           for operation in SDDM_STATION_OPERATIONS)
 PLASMALOGIN_OPERATIONS = frozenset({
-    'plasmalogin-greeter-ready', *PLASMALOGIN_GREETER_ACCOUNTS,
+    'plasmalogin-greeter-ready', 'plasmalogin-session-focus', *PLASMALOGIN_GREETER_ACCOUNTS,
     'plasmalogin-installed-accounts', 'plasmalogin-product-free-account',
-    'plasmalogin-station-open', 'plasmalogin-station-returned',
+    *PLASMALOGIN_SESSION_OPERATIONS, *PLASMALOGIN_SESSION_MENUS, *PLASMALOGIN_STATION_OPERATIONS,
 })
+STATION_OPERATIONS = SDDM_STATION_OPERATIONS | PLASMALOGIN_STATION_OPERATIONS
+GREETER_SESSION_OPERATIONS = SDDM_SESSION_OPERATIONS | PLASMALOGIN_SESSION_OPERATIONS
+GREETER_SESSIONS = {'sddm': SDDM_SESSIONS, 'plasmalogin': PLASMALOGIN_SESSIONS}
 GREETER_OPERATIONS |= PLASMALOGIN_OPERATIONS
 OPERATIONS |= PLASMALOGIN_OPERATIONS | {'plasmalogin-parent-command-launch'}
 # Plasma's application launcher (Alt+F1): the administrator's ready desktop,
@@ -10633,13 +10645,14 @@ class AccessibleUI:
 
     @staticmethod
     def station_display_session():
-        """This station account's only desktop session: SDDM's confined Wayland kiosk, in front."""
+        """This station account's only desktop session: the greeter's confined Wayland kiosk, in front."""
         current = session_control.sessions(deadline=time.monotonic() + 10, desktop_metadata=True)
         owned = [props for props in current.values()
                  if props['User'] == str(os.getuid()) and props['Class'].startswith('user')]
         desktop, kind = session_control.STATION_ROUTING
         require(len(owned) == 1 and {key: owned[0][key] for key in ('Class', 'Type', 'Service', 'Desktop', 'Active')}
-                == {'Class': 'user', 'Type': kind, 'Service': 'sddm', 'Desktop': desktop, 'Active': 'yes'},
+                == {'Class': 'user', 'Type': kind, 'Service': session_control.plasma_provider(),
+                    'Desktop': desktop, 'Active': 'yes'},
                 'ui:station-display-session')
 
     @staticmethod
@@ -14862,11 +14875,21 @@ class AccessibleUI:
                                            for state in ('ENABLED', 'SENSITIVE', *states))
 
         act = self.provider_action
+        session_names = GREETER_SESSIONS[provider]
+        step = operation.removeprefix(provider + '-')
 
         def chooser(nodes):
-            # The theme's footer control names the selected session.
+            # The theme's session control names the selected session.
             return unique([node for node in nodes if node.get_name().startswith(SDDM_SESSION_LABEL)],
-                          'check box')
+                          'check box' if provider == 'sddm' else 'combo box')
+
+        def focus(node, code):
+            # Plasma Login Manager's focus action has a different name in each Qt release.
+            component = node.get_component_iface()
+            require(component is not None, code)
+            self.input_uncertain = True
+            require(component.grab_focus(), code)
+            self.input_uncertain = False
 
         def account_button(nodes, account):
             # The account list, without the manual form, offers the account and manual entry.
@@ -14896,8 +14919,7 @@ class AccessibleUI:
             self.wait(account_rows, operation)
             return None
 
-        if operation in SDDM_STATION_OPERATIONS or operation in (
-                'plasmalogin-station-open', 'plasmalogin-station-returned'):
+        if operation in STATION_OPERATIONS:
             # The product's tile keeps Breeze's accessible button and press action.
             station = pwd.getpwnam(KIOSK_USERNAME)
             admin = (pwd.getpwnam(APPROVER_ACCOUNTS[PARENT])
@@ -14916,8 +14938,8 @@ class AccessibleUI:
                 nodes = result[2]
                 if operation == 'plasmalogin-station-open':
                     box = chooser(nodes)
-                    if (box is not None or not plasma_only) and (not usable(box) or box.get_name() not in (
-                            SDDM_SESSION_LABEL + 'Plasma', SDDM_SESSION_LABEL + SDDM_SESSIONS['plasma'])):
+                    if (box is not None or not plasma_only) and (
+                            not usable(box) or box.get_name() != SDDM_SESSION_LABEL + session_names['plasma']):
                         return None
                 if admin is not None and not account_list(nodes, admin):
                     return None
@@ -14956,7 +14978,7 @@ class AccessibleUI:
                 require(self.api.Text.get_character_count(secret) == 0, 'ui:sddm-password-not-empty')
                 return True
 
-            if operation == 'sddm-station-current':
+            if step == 'station-current':
                 tile = self.wait(current, operation)
                 no_station_session()
                 # Escape's refocus is asynchronous: the same state must hold.
@@ -14967,8 +14989,8 @@ class AccessibleUI:
                 icon = any(node.get_role_name() in ('image', 'icon')
                            for node in self.nodes(tile, strict=True, protect_text=True))
                 return {'icon_exposed': icon}
-            if operation in ('sddm-station-away', 'sddm-station-neighbor'):
-                if operation == 'sddm-station-neighbor':
+            if step in ('station-away', 'station-neighbor'):
+                if step == 'station-neighbor':
                     neighbor = pwd.getpwnam(session_control.ACCOUNTS['standard'])
 
                     def neighbor_tile():
@@ -14979,8 +15001,8 @@ class AccessibleUI:
                 self.wait(away, operation)
                 no_station_session()
                 return None
-            if operation == 'sddm-station-x11-refused':
-                chosen = SDDM_SESSION_LABEL + SDDM_SESSIONS['xfce']
+            if step == 'station-x11-refused':
+                chosen = SDDM_SESSION_LABEL + session_names['xfce']
 
                 def x11_tile():
                     result = surface()
@@ -14994,7 +15016,8 @@ class AccessibleUI:
                 deadline = time.monotonic() + 120
                 while True:
                     current_sessions = no_station_session(before)
-                    greeter = None if current_sessions is None else session_control.sddm_greeter(current_sessions)
+                    greeter = (None if current_sessions is None else
+                               session_control.plasma_greeter(current_sessions, provider))
                     require(greeter is None or greeter == self.plasma_binding,
                             'ui:sddm-station-refusal-replaced-greeter')
                     if greeter == self.plasma_binding:
@@ -15011,12 +15034,12 @@ class AccessibleUI:
                     time.sleep(.2)
 
             tile = self.wait(station_tile, operation)
-            if operation == provider + '-station-open':
+            if step == 'station-open':
                 # Opens the passwordless station once; its form is read separately.
                 act(tile, 'Press', 'ui:' + operation)
             return None
 
-        if operation == 'sddm-session-focus':
+        if step == 'session-focus':
             def current_chooser(focused):
                 result = surface()
                 box = None if result is None else chooser(result[2])
@@ -15024,9 +15047,54 @@ class AccessibleUI:
                     return None
                 return box if self.has_state(box, self.api.StateType.FOCUSED) == focused else None
 
-            act(self.wait(lambda: current_chooser(False), operation), 'SetFocus', 'ui:sddm-session-focus')
+            box = self.wait(lambda: current_chooser(False), operation)
+            if provider == 'sddm':
+                act(box, 'SetFocus', 'ui:sddm-session-focus')
+            else:
+                focus(box, 'ui:greeter-session-focus')
             self.wait(lambda: current_chooser(True), operation)
             return None
+
+        def session_list(nodes):
+            """Plasma Login Manager's open desktop list, from top to bottom."""
+            items = [node for node in nodes if node.get_role_name() == 'list item'
+                     and node.get_parent().get_role_name() == 'dialog']
+            # The tree lists the selected desktop first; keys follow the screen.
+            return [node.get_name() for node in sorted(items, key=lambda node: node.get_component_iface(
+                ).get_extents(self.api.CoordType.WINDOW).y)]
+
+        if operation in PLASMALOGIN_SESSION_MENUS:
+            name = session_names[PLASMALOGIN_SESSION_MENUS[operation]]
+
+            def offered_sessions():
+                result = surface()
+                names = [] if result is None else session_list(result[2])
+                require(KIOSK not in names, 'ui:greeter-station-in-session-menu')
+                require(names.count(name) <= 1, 'ui:greeter-ambiguous-session')
+                return names if name in names else None
+
+            return self.wait(offered_sessions, operation).index(name)
+
+        if operation in PLASMALOGIN_SESSION_OPERATIONS:
+            name = session_names[PLASMALOGIN_SESSION_OPERATIONS[operation]]
+            station = pwd.getpwnam(KIOSK_USERNAME)
+
+            def chosen():
+                """The closed list's choice, and the typed name or the station's tile to focus again."""
+                result = surface()
+                box = None if result is None or session_list(result[2]) else chooser(result[2])
+                if box is None or box.get_name() != SDDM_SESSION_LABEL + name:
+                    return None
+                return unique(result[2], 'text') or account_button(result[2], station)
+
+            focus(self.wait(chosen, operation), 'ui:greeter-session-return')
+
+            def returned():
+                node = chosen()
+                return node is not None and self.has_state(node, self.api.StateType.FOCUSED)
+
+            self.wait(returned, operation)
+            return name
 
         if operation in SDDM_SESSION_OPERATIONS:
             name = SDDM_SESSIONS[SDDM_SESSION_OPERATIONS[operation]]
@@ -15139,6 +15207,7 @@ class AccessibleUI:
         recipient = not manual and not operation.endswith('-username-set')
         account = (PLASMALOGIN_GREETER_ACCOUNTS[operation] if provider == 'plasmalogin' else
                    None if manual else SDDM_GREETER_ACCOUNTS[operation])
+        account_name = KIOSK_USERNAME if account == 'station' else session_control.ACCOUNTS.get(account)
         remembered = None
 
         def verified_fields():
@@ -15159,8 +15228,8 @@ class AccessibleUI:
             # and focuses the password directly. Never append or submit a
             # name on that form. Verify it just as strictly as a typed one.
             preset = provider == 'plasmalogin' and self.has_state(password, self.api.StateType.FOCUSED)
-            focus = password if recipient or preset else username
-            if not self.has_state(focus, self.api.StateType.FOCUSED):
+            focused = password if recipient or preset else username
+            if not self.has_state(focused, self.api.StateType.FOCUSED):
                 return None
             if provider == 'plasmalogin':
                 # Qt can also mark the enclosing StackView focused. Accept
@@ -15171,7 +15240,7 @@ class AccessibleUI:
                         'ui:greeter-manual-form')
                 action = pane.get_action_iface()
                 require(action is None or action.get_n_actions() == 0, 'ui:greeter-manual-form')
-                require(not any(node not in (focus, pane) and self.has_state(node, self.api.StateType.FOCUSED)
+                require(not any(node not in (focused, pane) and self.has_state(node, self.api.StateType.FOCUSED)
                                 for node in nodes), 'ui:greeter-ambiguous-focus')
             else:
                 require(not self.has_state(username if recipient else password, self.api.StateType.FOCUSED),
@@ -15184,14 +15253,14 @@ class AccessibleUI:
             require(session_control.plasma_greeter(session_control.sessions(
                     deadline=time.monotonic() + 10, desktop_metadata=True), provider) == self.plasma_binding,
                     'ui:greeter-session-changed')
-            if manual and preset and name != session_control.ACCOUNTS[account]:
+            if manual and preset and name != account_name:
                 # Another account's name: hand its field back once for the
                 # focus move below, then wait for that focus.
                 if remembered is not None:
                     return None
                 remembered = name
                 return username
-            expected = (remembered or '') if manual and not preset else session_control.ACCOUNTS[account]
+            expected = (remembered or '') if manual and not preset else account_name
             require(name == expected, 'ui:sddm-wrong-recipient')
             if not recipient:
                 return 'password' if preset else 'username'
@@ -15203,14 +15272,9 @@ class AccessibleUI:
 
         proof = self.wait(verified_fields, operation)
         if remembered is not None:
-            # The controller's Ctrl+A and typed name replace the remembered
-            # one. Qt's focus action name differs between its releases.
-            component = proof.get_component_iface()
-            require(component is not None, 'ui:greeter-name-focus-unavailable')
-            self.input_uncertain = True
-            require(component.grab_focus(), 'ui:greeter-name-focus-refused')
+            # The controller's Ctrl+A and typed name replace the remembered one.
+            focus(proof, 'ui:greeter-name-focus-refused')
             proof = self.wait(verified_fields, operation)
-            self.input_uncertain = False
         return proof if recipient or provider == 'plasmalogin' else None
 
     def provider_action(self, node, name, code):
@@ -17516,11 +17580,13 @@ class AccessibleUI:
                 result[provider + '_provider'] = value
             elif provider == 'plasmalogin' and operation.endswith(('-manual-username', '-username-set')):
                 result['entry_focus'] = value
-            elif operation in SDDM_SESSION_OPERATIONS:
+            elif operation in GREETER_SESSION_OPERATIONS:
                 result['sddm_session'] = value
+            elif operation in PLASMALOGIN_SESSION_MENUS:
+                result['menu_position'] = value
             elif operation in SDDM_ENTRY_RESULTS:
                 result['sddm_entry'] = value
-            elif operation in SDDM_STATION_OPERATIONS:
+            elif operation in STATION_OPERATIONS:
                 if value is not None:
                     result['sddm_station'] = value
             elif value is not None:

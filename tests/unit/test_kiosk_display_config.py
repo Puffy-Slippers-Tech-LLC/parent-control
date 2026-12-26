@@ -1,5 +1,6 @@
 import json
 import os
+import struct
 from types import SimpleNamespace
 
 import pytest
@@ -109,6 +110,40 @@ def test_plasma_layout_maps_mode_scale_position_priority_and_disabled_output():
     assert plan(KWIN, plasma_state('2560x1440@59.951', 1.25, matches=True), resources()) == ('unchanged', None)
 
 
+# KWin 6.8 saves the kernel's timings, here 2560x1440 with reduced blanking.
+TIMINGS = {'clock': 241500, 'hdisplay': 2560, 'hsyncStart': 2608, 'hsyncEnd': 2640, 'htotal': 2720, 'hskew': 0,
+           'vdisplay': 1440, 'vsyncStart': 1443, 'vsyncEnd': 1448, 'vtotal': 1481, 'vscan': 0, 'flags': 9}
+
+
+def kwin_with_mode(**mode):
+    output_section, setup_section = json.loads(KWIN)
+    output_section['data'][0]['mode'] = {'flags': 1, **mode}
+    return json.dumps([output_section, setup_section])
+
+
+def test_plasma_layout_reads_timings_and_basic_modes_like_the_flat_form():
+    current = plasma_state('1920x1080@60', 1.0, matches=False)
+    _, flat = plan(KWIN, current, resources())
+    for mode in ({'cvt': TIMINGS}, {'basic': {'width': 2560, 'height': 1440, 'refreshRate': 59951}}):
+        outcome, arguments = plan(kwin_with_mode(**mode), current, resources())
+        assert outcome == 'applied' and arguments.unpack() == flat.unpack()
+
+
+def test_plasma_timings_select_the_mode_with_the_rate_mutter_calculates():
+    current = plasma_state('1920x1080@60', 1.0, matches=False)
+    for clock, htotal, vtotal, vscan, label in ((148352, 2200, 1125, 0, '59.940'), (217140, 2592, 1117, 0, '74.998'),
+                                                (148352, 2200, 1125, 2, '29.970')):
+        # Mutter divides in double precision and reports the result as float32.
+        rate, = struct.unpack('f', struct.pack('f', clock * 1000 / (htotal * vtotal * max(vscan, 1))))
+        assert f'{rate:.3f}' == label
+        current[1][0][1].append((f'1920x1080@{label}', 1920, 1080, rate, 1.0, [1.0, 1.25], {}))
+        timings = {**TIMINGS, 'hdisplay': 1920, 'vdisplay': 1080, 'clock': clock, 'htotal': htotal,
+                   'vtotal': vtotal, 'vscan': vscan}
+        outcome, arguments = plan(kwin_with_mode(cvt=timings), current, resources())
+        assert outcome == 'applied'
+        assert arguments.unpack()[2][1][5] == [('DP-1', f'1920x1080@{label}', {})]
+
+
 def test_plasma_layout_rejects_wrong_edid_changed_outputs_and_invalid_setup():
     current = plasma_state('1920x1080@60', 1.0, matches=False)
     assert plan(KWIN, current, resources(edid=b'other monitor')) == ('unmatched', None)
@@ -117,6 +152,10 @@ def test_plasma_layout_rejects_wrong_edid_changed_outputs_and_invalid_setup():
     assert plan(KWIN.replace('"scale": 1.25', '"scale": 1.5'), current, resources()) == ('unmatched', None)
     assert plan(KWIN.replace('"outputIndex": 1', '"outputIndex": -1'), current, resources()) == ('unmatched', None)
     assert plan('[invalid JSON]', current, resources()) == ('unmatched', None)
+    # A zero total has no rate. Mutter's releases disagree on interlaced and double-scan rates.
+    for change in ({'vtotal': 0}, {'flags': 9 | 0x10}, {'flags': 9 | 0x20}):
+        unusable = kwin_with_mode(cvt={**TIMINGS, **change})
+        assert plan(unusable, current, resources()) == ('unmatched', None)
 
 
 def test_plasma_closed_lid_layout_cannot_override_matching_open_lid_mirror():

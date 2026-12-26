@@ -179,6 +179,7 @@ contract references; the registry owns executable status, not these aliases.
 | --- | --- |
 | 267, `verify_session_composition` | Current account/routing, finite PAM and shipped GNOME Kiosk definitions; no execution fence. |
 | 268, account admission (combined in 267; ID retired) | Identity admission, saved-routing tolerance, `su-l` refusal, restoration and ordinary-account positives; no authentication, graphical entry or remote-route proof. |
+| 267, `verify_plasma_admission` | On either Plasma login manager, the installed station check's answer to each launch request, a missing lease, a local entry and its restoration. On Fedora KDE, which processes load the tile's Breeze import. Launch requests are supplied, so this proves no real sign-in. |
 | 271, ordinary integration (combined in 267; ID retired) | Current vendor execution, distro readiness and invocation-owned manager cleanup; no private namespace/generation/mask assertions. |
 | 269 | Pending reachable startup/audio input protection with ordinary-use controls. |
 | 289 | Pending real dependency update, retained use, normal exit and fresh-entry history. |

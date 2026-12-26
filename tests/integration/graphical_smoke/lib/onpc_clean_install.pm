@@ -45,7 +45,7 @@ sub run {
     $journey->seen($_) for qw(apps-page app-rows);
     if ($plasma) {
         $journey->seen($_) for qw(switch-lock switch-return);
-        onpc_sddm::enter_station($journey->scope('cancel'), undef, 'plasmalogin');
+        onpc_sddm::enter_station($journey->scope('cancel'));
         $journey->seen('cancel-request-form');
     } else {
         $journey->seen($_) for qw(switch-user gdm-switched);

@@ -61,7 +61,7 @@ class KioskApprovalJourney(RequestFlowJourney):
         value = observed['ui']['time_explanation']
         require(value['child'] == 'fixture-child', 'kiosk-approval:wrong-child')
         estimate = self.grant_estimate
-        expected = self.daily_seconds + 75
+        expected = self.daily_seconds + estimate['request']['duration_seconds']
         require(estimate['estimate']['kind'] == 'fixed' and estimate['estimate']['seconds'] == expected,
                 'kiosk-approval:expected-estimate')
         daily, grant, total = (value[key]['seconds'] for key in ('daily', 'one_time', 'total'))

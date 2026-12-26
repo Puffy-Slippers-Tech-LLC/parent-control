@@ -111,9 +111,10 @@ same kiosk-caller and eligible-target authorization.
 saved layout as text (at most 64 KiB), or an empty string when absent. The
 [broker](../../broker/oh_no_parent_control/core.py) selects the child's
 `~/.config/monitors.xml` for GDM and `~/.config/kwinoutputconfig.json` for
-SDDM. Where the SDDM hooks are installed, the station's local Wayland session
-identifies the [pairing](Plasma.md#login-manager-and-desktop-pairing) even if
-the child is signed out. An ambiguous pairing leaves the display alone. The
+SDDM and Plasma Login Manager. Where either manager's hooks are installed, the
+station's local Wayland session identifies the
+[pairing](Plasma.md#login-manager-and-desktop-pairing) even if the child is
+signed out. An ambiguous pairing leaves the display alone. The
 [root reader](../../broker/oh_no_parent_control/display_config.py) opens
 `.config` and the file without following links and requires child ownership.
 
@@ -123,6 +124,22 @@ disabled outputs, and compares [KWin's monitor identifier](https://github.com/KD
 with the digest of [Mutter's display data](https://github.com/GNOME/mutter/blob/50.2/src/backends/meta-monitor-manager.c#L1904-L1911).
 The display resources and current state must have the same serial. Conflicting
 setups for the same monitors leave the screen unchanged.
+
+KWin saves an output's `mode` in one of [three forms](https://github.com/KDE/kwin/blob/v6.8.4/src/outputconfigurationstore.cpp#L1005-L1154).
+The station reads them in KWin's order:
+
+| Form | Saved `mode` | Saved by |
+| --- | --- | --- |
+| Timings | `cvt` with the kernel's `clock` in kHz, `hdisplay`, `vdisplay`, `htotal`, `vtotal`, `vscan` and `flags` | KWin 6.8.4 on Fedora 44 and 45 |
+| Basic | `basic` with `width`, `height` and `refreshRate` in millihertz | KWin 6.8.4 for an output without timings |
+| Flat | `width`, `height` and `refreshRate` in millihertz | Earlier KWin, as on Kubuntu 26.04 |
+
+For timings the station calculates the rate as [Mutter does](https://github.com/GNOME/mutter/blob/50.2/src/backends/native/meta-kms-utils.c#L25-L40):
+`clock × 1000 / (htotal × vtotal)`, also divided by a `vscan` above 1. It
+therefore finds the mode Mutter offers for the same timings, including
+fractional rates such as 59.940 Hz. Interlaced and double-scan timings stay
+unmatched, because Mutter releases calculate their rates differently.
+Malformed values, such as a zero total, also stay unmatched.
 
 Both formats apply a matching layout (mode, scale, position, rotation,
 primary, layout mode) with Mutter's persistent method. GNOME Kiosk

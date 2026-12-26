@@ -16,28 +16,50 @@ use testapi ();
 my %usernames = (parent => 'onpc-parent-jamie', child => 'onpc-child-riley',
     'other-child' => 'onpc-child-jordan');
 
+# The observations that direct the next key: the form's focused field and a
+# desktop's place in the open list.
+my %readings = (entry_focus => qr/\A(?:username|password)\z/, menu_position => qr/\A[0-9]\z/);
+
 sub _consume_input_receipt {
-    my ($journey, $stage, $read_focus) = @_;
+    my ($journey, $stage, $reading) = @_;
     my $receipt = $journey->invoke($stage);
-    die 'sddm:input-receipt' unless $read_focus
-        ? keys(%$receipt) == 2 && ($receipt->{entry_focus} // '') =~ /\A(?:username|password)\z/
+    die 'sddm:input-receipt' unless defined($reading)
+        ? keys(%$receipt) == 2 && ($receipt->{$reading} // '') =~ $readings{$reading}
         : keys(%$receipt) == 1;
     $journey->consume_observation($stage, $receipt);
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
-    return $receipt->{entry_focus} // 'username';
+    return defined($reading) ? $receipt->{$reading} : undef;
+}
+
+sub _provider { return $_[0]->{provider} // 'sddm'; }
+
+# Matches journey_blocks.greeter_desktop_choice. SDDM's menu takes the
+# controller's choice; Plasma Login Manager's list takes only keys. Shift wakes
+# a greeter that hid its controls and types nothing.
+sub _choose_desktop {
+    my ($journey, $name) = @_;
+    _consume_input_receipt($journey, "$name-session-focus");
+    if (_provider($journey) eq 'sddm') {
+        testapi::send_key('spc'); # Opens the focused session menu.
+    } else {
+        testapi::send_key($_) for qw(shift spc);
+        my $position = _consume_input_receipt($journey, "$name-session-menu", 'menu_position');
+        testapi::send_key($_) for 'home', ('down') x $position, 'ret';
+    }
+    _key($journey, "$name-session", 'shift');
 }
 
 # Stock SDDM exposes a manual username field with focus and text readback.
 # The controller opens it and independently checks both input recipients.
 # Matches journey_blocks.sddm_sign_in: an optional named entry chooses a
-# desktop first and ends at its desktop, the account list after a wrong
+# desktop and ends at its desktop, the account list after a wrong
 # password, a refused desktop or the right password refused at zero time
 # (`time-denied`), or that list after cancelling the entry.
 # Consumes the final observation directly or gives it to the caller's next action.
 sub sign_in {
     onpc_progress::operation('Signing in through the declared Plasma greeter');
     my ($journey, $role, $name, $session, $result, $on_desktop) = @_;
-    my $provider = $journey->{provider} // 'sddm';
+    my $provider = _provider($journey);
     $name //= $role;
     $result //= 'desktop';
     die 'sddm:sign-in-binding' unless (@_ == 2 || @_ == 5
@@ -47,8 +69,8 @@ sub sign_in {
         && $result =~ /\A(?:desktop|cancel|wrong|refused|time-denied)\z/
         && ($result ne 'refused' || defined($session));
     my $id = "$name-login";
-    die 'plasma:sign-in-binding' unless $provider eq 'sddm' || ($provider eq 'plasmalogin'
-        && !defined($session) && $result eq 'desktop');
+    die 'plasma:sign-in-binding' unless $provider eq 'sddm'
+        || $provider eq 'plasmalogin' && $result eq 'desktop';
     if ($result ne 'cancel') {
         my $binding = $journey->{challenges}{$id};
         die 'sddm:sign-in-binding' unless ref($binding) eq 'ARRAY'
@@ -60,23 +82,8 @@ sub sign_in {
     _consume_input_receipt($journey, "$name-greeter");
     # Wake the greeter's auto-hidden controls with one nonprinting key.
     testapi::send_key('shift') if $provider eq 'sddm';
-    if (defined($session)) {
-        _consume_input_receipt($journey, "$name-session-focus");
-        testapi::send_key('spc'); # Opens the focused session menu.
-        _consume_input_receipt($journey, "$name-session");
-        testapi::send_key('shift');
-    }
-    my $read_focus = $provider eq 'plasmalogin';
-    my $focus = _consume_input_receipt($journey, "$name-username", $read_focus);
-    if ($focus eq 'username') {
-        # Plasma Login Manager's field can hold another account's remembered
-        # name: select it so that the typed name replaces it.
-        testapi::send_key('ctrl-a') if $provider eq 'plasmalogin';
-        # The Qt field exposes no editable text interface.
-        testapi::type_string($usernames{$role});
-    }
-    die 'plasma:entry-focus-changed'
-        unless _consume_input_receipt($journey, "$name-username-set", $read_focus) eq $focus;
+    _choose_desktop($journey, $name) if defined($session) && $provider eq 'sddm';
+    my $focus = _type_username($journey, $name, $usernames{$role}, defined($session));
     if ($result eq 'cancel') {
         return $journey->consume_observation("$name-cancel", $journey->invoke("$name-cancel"));
     }
@@ -91,29 +98,72 @@ sub sign_in {
     return $journey->consume_observation("$name-refused", $journey->invoke("$name-refused"));
 }
 
+# Types an account's name in the manual form and returns the focused field.
+# Plasma Login Manager's form can already hold that name with the password
+# focused, or another account's name, which the typed one replaces. Its desktop,
+# when `$choose`, is chosen after the name.
+sub _type_username {
+    my ($journey, $name, $username, $choose) = @_;
+    if (_provider($journey) eq 'sddm') {
+        _consume_input_receipt($journey, "$name-username");
+        # The Qt field exposes no editable text interface.
+        testapi::type_string($username);
+        _consume_input_receipt($journey, "$name-username-set");
+        return 'username';
+    }
+    my $focus = _consume_input_receipt($journey, "$name-username", 'entry_focus');
+    if ($focus eq 'username') {
+        testapi::send_key('ctrl-a');
+        testapi::type_string($username);
+    }
+    if ($choose) {
+        _choose_desktop($journey, $name);
+        $focus = 'username'; # The controller returns focus to the name.
+    }
+    die 'plasma:entry-focus-changed'
+        unless _consume_input_receipt($journey, "$name-username-set", 'entry_focus') eq $focus;
+    # Enter acts only while the greeter shows its controls.
+    testapi::send_key('shift');
+    return $focus;
+}
+
 # Matches journey_blocks.sddm_station_entry. The controller presses the
 # station's tile once, then reads the station's request form.
 sub enter_station {
     onpc_progress::operation('Opening the request station from the Plasma greeter');
-    my ($journey, $entry, $provider) = @_;
-    $provider //= 'sddm';
-    die 'sddm:station-binding' unless $provider eq 'sddm' &&
-        (@_ == 1 || (@_ == 2 && ($entry // '') eq 'initial-request-window'))
-        || @_ == 3 && $provider eq 'plasmalogin' && !defined($entry);
-    die 'sddm:station-binding' unless
-        ref($journey) eq 'onpc_journey' && !$journey->{review};
+    my ($journey, $entry) = @_;
+    die 'sddm:station-binding' unless (@_ == 1 || @_ == 2 && ($entry // '') eq 'initial-request-window')
+        && ref($journey) eq 'onpc_journey' && !$journey->{review};
     die 'sddm:console' unless (testapi::current_console() // '') eq 'sut';
     _consume_input_receipt($journey, 'station-greeter');
-    testapi::send_key('shift') if $provider eq 'sddm';
+    testapi::send_key('shift') if _provider($journey) eq 'sddm';
     _consume_input_receipt($journey, 'station-open');
     return _station_branch($journey, 'station-branch', $entry);
 }
 
+# Matches journey_blocks.station_tile_choice up to its last stage, whose
+# receipt takes the caller's key. Jordan's tile is right of the station's at
+# SDDM and left of it at Plasma Login Manager.
+sub _station_tile {
+    my ($journey, $name, $session, $key) = @_;
+    my $sddm = _provider($journey) eq 'sddm';
+    _key($journey, "$name-greeter", 'shift');
+    _choose_desktop($journey, $name) if defined($session) && $sddm;
+    _key($journey, "$name-neighbor", $sddm ? 'left' : 'right');
+    _consume_input_receipt($journey, "$name-current");
+    _choose_desktop($journey, $name) if defined($session) && !$sddm;
+    testapi::send_key($key) if defined($key);
+}
+
+# Matches journey_blocks.sddm_station_x11_refusal.
 sub _refuse_station_x11 {
     my ($journey) = @_;
-    _key($journey, 'x11-greeter', 'shift');
-    _key($journey, 'x11-session-focus', 'spc');
-    _key($journey, 'x11-session', 'shift');
+    if (_provider($journey) eq 'sddm') {
+        _key($journey, 'x11-greeter', 'shift');
+        _choose_desktop($journey, 'x11');
+    } else {
+        _station_tile($journey, 'x11', 'xfce');
+    }
     _consume_input_receipt($journey, 'x11-refused');
     $journey->seen('x11-returned');
 }
@@ -133,18 +183,10 @@ sub _station_branch {
     return $journey->consume_observation($stage, $branch);
 }
 
-# Matches greeter_entry_cases.keyed_station: optionally choose `$session`,
-# press Jordan's tile, Left to the station and open it with `$key`; the
-# controller reads Riley's layout and cancels back to the account list.
-sub _keyed_station {
-    my ($journey, $name, $session, $key) = @_;
-    _key($journey, "$name-greeter", 'shift');
-    if (defined($session)) {
-        _key($journey, "$name-session-focus", 'spc'); # Opens the focused session menu.
-        _key($journey, "$name-session", 'shift');
-    }
-    _key($journey, "$name-neighbor", 'left');
-    _key($journey, "$name-current", $key);
+# Matches greeter_entry_cases.cancelled_station: the controller reads Riley's
+# layout and cancels back to the account list.
+sub _cancelled_station {
+    my ($journey, $name) = @_;
     _station_branch($journey, "$name-branch");
     $journey->seen($_) for map { "$name-$_" } qw(display cancel returned);
 }
@@ -217,6 +259,24 @@ sub station_grant {
     onpc_request_flow::approve($journey, @choices, 'automatic');
 }
 
+# Matches kubuntu_sddm_sign_in.cancelled_then_approved for `$child` at the
+# station's open form: a cancelled approval, then a real one.
+sub cancelled_then_approved {
+    onpc_progress::operation('Cancelling one approval at the station and completing the next');
+    my ($journey, $child, $seconds, $soft) = @_;
+    die 'sddm:station-cancel-binding' unless @_ == 4 && ref($journey) eq 'onpc_journey';
+    my @choices = ($child, 'fixture-parent', $seconds, $soft);
+    my $cancel = $journey->scope('cancelled');
+    $cancel->{kiosk_request} = $journey->{kiosk_request};
+    $cancel->seen('request-tab');
+    onpc_request_flow::prepare($cancel, 'new', 'open', 'observed', @choices, 'kiosk');
+    $cancel->consume_observation('prompt', $cancel->seen('prompt'));
+    $cancel->seen($_) for qw(tab read);
+    $journey->seen('request-tab');
+    onpc_request_flow::prepare($journey, 'new', 'open', 'observed', @choices, 'kiosk');
+    onpc_request_flow::approve($journey, @choices, 'automatic');
+}
+
 # The 20-minute grant without soft apps of the lock-screen histories.
 sub _station_grant {
     my ($journey) = @_;
@@ -241,11 +301,7 @@ sub _retained_work {
 sub _report {
     my ($journey, $session) = @_;
     sign_in($journey, 'parent', 'report', $session, 'desktop');
-    my $report = $journey->scope('report');
-    $report->seen($_) for qw(parent-command parent-window);
-    my $selected = onpc_parent::select_child($report, 'child', $report->seen('child-picker-opened'),
-        'child-picker-opened', 'child-choice-highlighted', 'parent-selected');
-    $report->consume_observation('parent-selected', $selected);
+    _select_child($journey->scope('report'));
     $journey->consume_observation($_, $journey->seen($_)) for qw(export-feedback export-collection);
     onpc_text::replace_text($journey, $_, "export-text-$_") for ('body-first', 'reply-first');
     $journey->consume_observation('export-capture', $journey->seen('export-capture'));
@@ -365,16 +421,16 @@ sub run_retained_return {
     $journey->finish();
 }
 
-# E2E kubuntu-station-entry-and-layout. Riley saves another screen layout and
-# Jamie turns Riley's limit on. The clicked station shows Riley's layout once;
-# the controller selects Jordan and Riley again and cancels. Escape, Right and
-# Left move around the station's tile. After Jamie's visit Enter and, with
-# GNOME chosen, Space open the station; with Xfce chosen it is refused.
-# The desktop menu excludes the station. Jamie chooses Plasma and signs in.
-sub run_station_entry_layout {
-    onpc_progress::operation('Checking the station tile, its keys and Riley’s screen layout');
-    die 'sddm:plan' unless @_ == 3;
-    my $journey = _journey('kubuntu-station-entry-and-layout', @_, 4);
+# Matches greeter_entry_cases.station_steps. Riley saves another screen layout
+# and Jamie turns Riley's limit on. The clicked station shows Riley's layout
+# once; the controller selects Jordan and Riley again and cancels. Escape and
+# the arrows move around the station's tile. After Jamie's visit and `$typed`,
+# Enter and, with GNOME chosen, Space open the station; with Xfce chosen it is
+# refused. The desktop menu excludes the station. Jamie chooses Plasma and
+# signs in.
+sub _station_steps {
+    my ($journey, $typed) = @_;
+    my @arrows = _provider($journey) eq 'sddm' ? qw(right left) : qw(left right);
     sign_in($journey, 'child');
     $journey->seen($_) for qw(layout-saved child-logout);
     sign_in($journey, 'parent');
@@ -384,16 +440,58 @@ sub run_station_entry_layout {
     $journey->seen($_) for qw(riley-display jordan-display reselect-display station-cancel station-returned);
     _key($journey, 'tile-greeter', 'shift');
     _key($journey, 'tile-remembered', 'esc');
-    _key($journey, 'tile-escaped', 'right');
-    _key($journey, 'tile-away', 'left');
+    _key($journey, 'tile-escaped', $arrows[0]);
+    _key($journey, 'tile-away', $arrows[1]);
     _consume_input_receipt($journey, 'tile-highlighted');
     sign_in($journey, 'parent', 'ordinary', undef, 'desktop');
     $journey->seen('ordinary-logout');
-    _keyed_station($journey, 'enter', undef, 'ret');
-    _keyed_station($journey, 'space', 'gnome', 'spc');
+    $typed->() if $typed;
+    _station_tile($journey, 'enter', undef, 'ret');
+    _cancelled_station($journey, 'enter');
+    _station_tile($journey, 'space', 'gnome', 'spc');
+    _cancelled_station($journey, 'space');
     _refuse_station_x11($journey);
     sign_in($journey, 'parent', 'plasma-choice', 'plasma', 'desktop');
+}
+
+# E2E kubuntu-station-entry-and-layout at Kubuntu's SDDM.
+sub run_station_entry_layout {
+    onpc_progress::operation('Checking the station tile, its keys and Riley’s screen layout');
+    die 'sddm:plan' unless @_ == 3;
+    my $journey = _journey('kubuntu-station-entry-and-layout', @_, 4);
+    _station_steps($journey);
     $journey->seen('plasma-choice-logout');
+    $journey->finish();
+}
+
+# The same case at Fedora KDE's Plasma Login Manager
+# (greeter_entry_cases.FEDORA_STATION_PLAN): the station's name typed through
+# Other… with an empty password opens it too. With Jamie's desktop locked, one
+# approval is cancelled and one completes; Jamie resumes that desktop.
+sub run_fedora_station_entry {
+    onpc_progress::operation('Checking the station and a real approval at Plasma Login Manager');
+    my $journey = _locker_journey('fedora-station-entry', @_, 5);
+    $journey->{provider} = 'plasmalogin';
+    _station_steps($journey, sub {
+        _consume_input_receipt($journey, 'typed-greeter');
+        die 'plasma:station-name-focus'
+            unless _consume_input_receipt($journey, 'typed-username', 'entry_focus') eq 'username';
+        testapi::send_key('ctrl-a');
+        testapi::type_string('oh-no-parent-control');
+        _consume_input_receipt($journey, 'typed-session');
+        die 'plasma:entry-focus-changed'
+            unless _consume_input_receipt($journey, 'typed-username-set', 'entry_focus') eq 'username';
+        # Wake the greeter, move to the empty password and submit it.
+        testapi::send_key($_) for qw(shift ret ret);
+        _cancelled_station($journey, 'typed');
+    });
+    _select_child($journey->scope('plasma-choice'));
+    $journey->seen("plasma-choice-$_") for qw(balance lock switch);
+    enter_station($journey->scope('approve'));
+    $journey->seen('approve-child');
+    cancelled_then_approved($journey, 'fixture-child', 1200, 0);
+    sign_in($journey, 'parent', 'return', undef, 'desktop');
+    $journey->seen($_) for qw(approved-balance return-parent-selected);
     $journey->finish();
 }
 
@@ -540,13 +638,19 @@ sub fixture_plasma {
     $journey->finish();
 }
 
-# Parent gives the child 30 daily minutes on Plasma.
-sub _limits {
+# Parent opens on Plasma and selects the child.
+sub _select_child {
     my ($journey) = @_;
     $journey->seen($_) for qw(parent-command parent-window);
     my $selected = onpc_parent::select_child($journey, 'child', $journey->seen('child-picker-opened'),
         'child-picker-opened', 'child-choice-highlighted', 'parent-selected');
     $journey->consume_observation('parent-selected', $selected);
+}
+
+# Parent gives the child the declared daily minutes on Plasma.
+sub _limits {
+    my ($journey) = @_;
+    _select_child($journey);
     $journey->seen($_) for qw(allowance-configured saved-settings);
 }
 

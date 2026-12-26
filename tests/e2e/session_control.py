@@ -839,7 +839,7 @@ def plasma_lock(uid, *, provider='sddm', expected=None):
     before = sessions(deadline=deadline, **fields)
     source, metadata = plasma_metadata(before, uid, provider=provider)
     require(before[source]['LockedHint'] == 'no' and before[source]['Active'] == 'yes', 'plasma-session')
-    require(metadata.get('session_sha256') == expected, 'plasma-source-changed')
+    require(expected in (None, metadata.get('session_sha256')), 'plasma-source-changed')
     # A fresh desktop publishes its locker after logind admits the session.
     # Wait for that locker, then make the shortcut's single session-bus request.
     require(not screen_saver_active(uid, plasma=True), 'plasma-session')
@@ -919,11 +919,12 @@ def plasma_return_greeter(uid, *, provider='sddm', expected=None):
             if expected is not None:
                 require(plasmalogin_session_digest(source, current[source]) == expected, 'plasma-source-changed')
             if plasma_greeter(current, provider) and current[source]['State'] == 'online':
-                if provider == 'sddm':
-                    Path(RETAINED_PLASMA.format(uid=uid)).write_text(source)
-                else:
+                identity = source
+                if provider == 'plasmalogin':
                     retained, _target = locked_entry_source(current, uid, deadline=deadline)
                     require(retained == source, 'plasma-source-changed')
+                    identity = plasmalogin_session_digest(source, current[source])
+                Path(RETAINED_PLASMA.format(uid=uid)).write_text(identity)
                 return {'source_retained': True, 'destination': 'greeter'}
         time.sleep(.2)
     raise SessionError('session:plasma-greeter-timeout')
@@ -1129,7 +1130,9 @@ def plasma_display_layout(uid):
     smallest, with the refresh rate nearest 60 Hz, then the fewest pixels.
     """
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
-    source, _metadata = plasma_metadata(sessions(deadline=deadline, desktop_metadata=True), uid)
+    provider = plasma_provider()
+    source, _metadata = plasma_metadata(sessions(deadline=deadline, **plasma_session_fields(provider)), uid,
+                                        provider=provider)
     require(not session_locked(source, uid, deadline=deadline), 'plasma-session')
     account = pwd.getpwuid(uid)
     env = environment(account)
@@ -1162,14 +1165,20 @@ def plasma_display_layout(uid):
          deadline=deadline, **identity)
     path = Path(account.pw_dir) / '.config/kwinoutputconfig.json'
 
+    def saved_size(mode):
+        # KWin 6.8 nests a mode under its timing; earlier versions keep it flat.
+        if 'cvt' in mode:
+            return mode['cvt'].get('hdisplay'), mode['cvt'].get('vdisplay')
+        mode = mode.get('basic', mode)
+        return mode.get('width'), mode.get('height')
+
     def saved():
         try:
             sections = {section['name']: section['data'] for section in json.loads(path.read_text())}
         except (FileNotFoundError, KeyError, TypeError, ValueError):
             return False  # Absent, or KWin is still writing it.
         return any(item.get('connectorName') == name and item.get('scale') == 2
-                   and {key: item.get('mode', {}).get(key) for key in ('width', 'height')}
-                   == {'width': width, 'height': height} for item in sections.get('outputs', ()))
+                   and saved_size(item.get('mode', {})) == (width, height) for item in sections.get('outputs', ()))
 
     while output()[1:] != ((width, height), 2) or not saved():
         require(time.monotonic() < deadline, 'plasma-display-readback')
@@ -1781,7 +1790,7 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
                 **plasma_return_greeter(account.pw_uid, provider=plasma_provider())}
     if action == 'plasma-lock':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
-                **plasma_lock(account.pw_uid)}
+                **plasma_lock(account.pw_uid, provider=plasma_provider())}
     if action == 'plasma-expiry-lock':
         return {'operation': binding, 'outcome': 'passed', 'interface': 'system session',
                 **plasma_expiry_lock(account.pw_uid)}
@@ -1802,7 +1811,7 @@ def execute(binding, *, diagnostic=False, station_receipt=None):
         marker = Path(RETAINED_PLASMA.format(uid=account.pw_uid))
         require(marker.is_file(), 'plasma-retained-order')
         retained = marker.read_text()
-        metadata = plasma_entry(account, retained=retained)
+        metadata = plasma_entry(account, retained=retained, provider=plasma_provider())
         require(sum(local_graphical(props) and props['User'] == str(account.pw_uid)
                     for props in sessions(desktop_metadata=True).values()) == 1, 'plasma-second-desktop')
         marker.unlink()
@@ -1989,7 +1998,8 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
     if action in ('plasma-desktop', 'plasma-logout', 'plasma-logout-locked', 'plasma-logout-retained',
                   'plasma-retained-desktop', 'plasma-lock', 'plasma-panels-remove', 'plasma-panels-absent'):
         desktop = PLASMA_DESKTOP
-        if action == 'plasma-desktop' and type(result) is dict and result.get('Service') == 'plasmalogin':
+        if action in ('plasma-desktop', 'plasma-retained-desktop') and type(result) is dict and result.get(
+                'Service') == 'plasmalogin':
             # Plasma Login Manager's desktop also carries its session's origin digest.
             identity = result.get('session_sha256')
             require(type(identity) is str and re.fullmatch('[0-9a-f]{64}', identity), 'plasma-response')
@@ -1998,7 +2008,7 @@ def observe(transport, binding, *, diagnostic=False, station_receipt=None):
                            **({'locked': True} if action == 'plasma-lock' else
                               {'panels': 0} if action.startswith('plasma-panels-') else
                               desktop if action == 'plasma-desktop' else
-                              {**PLASMA_DESKTOP, 'retained': True} if action == 'plasma-retained-desktop'
+                              {**desktop, 'retained': True} if action == 'plasma-retained-desktop'
                               else {'destination': 'locked'}
                               if action == 'plasma-logout-locked'
                               else {'destination': 'greeter'})},

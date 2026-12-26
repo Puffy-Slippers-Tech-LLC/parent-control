@@ -2225,21 +2225,23 @@
     "expected": "Only the selected parent's password grants time; the requester gains no management rights and other accounts stay unchanged."
   },
   "267": {
-    "execution_revision": 3,
+    "execution_revision": 4,
     "summary": "Validate installed kiosk integration, native application policy, probe recovery and offline expiry enforcement in one prepared live guest, with final owned restoration and cleanup.",
     "steps": [
       "Prepare the enforcement fixtures; inspect the request-station account and selected session, exercise real PAM login admission and refusal, and check ordinary users' shared desktop integration.",
+      "On a Plasma login manager, ask the installed station check about a correct choice, another account ID, an absent or stale choice, the retired station command and an unwrapped choice; repeat with the policy service stopped, open a session without the station's lease, replace the managed Plasma entry with a local one and let the product restore it. On Fedora KDE, also find which processes load the station tile's Breeze import.",
       "Apply and clear hard and soft command policies for one child, repeat independently for executable paths containing whitespace, then switch the selected child's application catalogue and check scoped launchers.",
       "Refuse native probe admission and retry a fresh generation; exercise broker storage lifetime and sandbox restrictions, permanently lose a sender, then complete another fresh generation.",
       "Apply a versioned application pattern, add and trust a new matching version, clear the block and restore policy; independently remove another application's menu launcher while retaining its executable, save the unchanged block, test launches, clear it and restore policy.",
-      "Recover extension controls while the child is logged out, exercise failed activation and rollback, check graphical PAM time-limit scopes and terminal sign-in refusal for a child with limits, then collect results and finish owned VM restoration and cleanup."
+      "With GDM, recover extension controls while the child is logged out, exercise failed activation and rollback and check the graphical PAM time-limit scope. With every login manager, check automatic, text-console and SSH sign-in refusal for a child with limits, then collect results and finish owned VM restoration and cleanup."
     ],
     "expected": [
       "The dedicated session and graphical admission gates are correctly configured, alternate-login admission is refused, saved routing is preserved and kiosk integration leaves ordinary users' services and applications unaffected.",
+      "Only the correct, managed choice for the station's own account opens it, with or without the policy service. Every other choice and a session without the lease is refused, a local entry is kept but cannot open the station, and the restored entry works again. The Breeze import reaches the greeter only, not the locker or desktop, and the stock components are unchanged.",
       "Command and whitespace-path policies block only the selected child in every declared hard/soft and screen-time state; clearing blocks restores access, other accounts' policies remain unchanged and each child's catalogue resolves its own launchers and overrides.",
       "Refused and disconnected probes settle safely; fresh generations succeed independently after refusal and sender loss, probe storage survives the declared service lifecycle and execution respects the installed broker sandbox.",
       "Initial and newly trusted matching versions remain blocked only for the selected child without changing active pattern rules. A missing launcher disappears from the catalogue but its saved block still denies executable launches after an unchanged save. Clearing either block restores access and each independent history restores its exact original policy.",
-      "Offline recovery preserves extension choices and other accounts; failed activation and rollback do not grant access, graphical sign-ins keep their time enforcement, text-console and SSH sign-ins refuse a child with limits, and the attempt completes owned restoration and cleanup before completion is published."
+      "With GDM, offline recovery preserves extension choices and other accounts; failed activation and rollback do not grant access and graphical sign-ins keep their time enforcement. Automatic, text-console and SSH sign-ins refuse a child with limits, and the attempt completes owned restoration and cleanup before completion is published."
     ]
   },
   "268": {

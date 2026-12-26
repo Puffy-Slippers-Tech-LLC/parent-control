@@ -3602,10 +3602,15 @@ Retain `check_e2e_restart_notice` and `check_e2e_customer_reboot` regressions.
 ### E2E-075
 
 Case 286 uses the [station entry and layout history](E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
-on Kubuntu with [GNOME and Xfce installed](../../tests/integration/Environment.md#tagged-third-party-apps).
+on Kubuntu and Fedora KDE with [GNOME and Xfce installed](../../tests/integration/Environment.md#tagged-third-party-apps).
 After checking Riley's layout, keyboard entry and the Xfce refusal, check
 that the desktop menu excludes **Oh No! Parent Control**. Jamie chooses
-Plasma on the same greeter, signs in and signs out.
+Plasma on the same greeter and signs in. On Kubuntu Jamie then signs out.
+
+On Fedora also open the station by typing its account name through
+**Other…**. Finish with Jamie's desktop locked. At the station cancel one
+approval, approve 20 minutes for Riley, return to the same desktop with
+Jamie's password and read Riley's balance in the Parent App.
 
 ## Coverage ownership and remaining limits
 

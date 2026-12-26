@@ -14,14 +14,15 @@ from contextlib import ExitStack
 from attachment_composition import DiagnosticExportJourney
 from desktop_choice_case import DesktopAttemptJourney, desktop_attempt, visit_login
 from installed_journey import JourneyPlan, record_installed_journey
-from journey_blocks import (limit_visit, plasma_locker_unlock, sddm_challenges, sddm_sign_in,
-                            sddm_station_entry, sddm_station_x11_refusal)
+from journey_blocks import (limit_visit, parent_management, plasma_locker_unlock, prefixed_stages,
+                            sddm_challenges, sddm_sign_in, sddm_station_entry, sddm_station_x11_refusal,
+                            station_tile_choice)
 from journey_checks import AllowanceJourney
-from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, EXPORT_SIGN_IN_RESULTS, LOCKER_REQUEST,
-                                  REPORT_ACTIONS, ZERO_LIMIT_CHECKS, PlasmaLockerJourney, SddmExportJourney,
-                                  first_limits, invoked, limits, locked_resume, report, retained_work,
-                                  sddm_actions,
-                                  station_grant, visit, zero_limit)
+from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, EXPORT_SIGN_IN_RESULTS, LOCKER_CHOICES,
+                                  LOCKER_REQUEST, PARENT_COMMANDS, REPORT_ACTIONS, ZERO_LIMIT_CHECKS,
+                                  PlasmaLockerJourney, SddmExportJourney, StationApprovalJourney,
+                                  cancelled_then_approved, first_limits, invoked, limits, locked_resume, report,
+                                  retained_work, sddm_actions, station_grant, visit, zero_limit)
 from private_artifacts import require
 from ui_observations import SettingsObservation
 
@@ -242,66 +243,95 @@ UBUNTU_GREETER_PLAN = history('ubuntu-greeter-sign-in', 'ubuntu_greeter_sign_in'
    stage_actions={'zero-desktop': 'keep-ssh-session', 'report-logout': 'end-ssh-session', **REPORT_ACTIONS})
 
 
-def keyed_station(name, session=None):
-    """Press Jordan's tile, Left to the station, then its key opens the station; cancel back to SDDM.
-
-    `session` is chosen in SDDM's menu first. The station opens with Riley
-    remembered and Riley's layout, without a refresh. `onpc_sddm` sends Enter
-    or Space after `{name}-current`.
-    """
-    stages = {f'{name}-greeter': 'ui:sddm-greeter-ready'}
-    if session is not None:
-        stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
-                       f'{name}-session': f'ui:sddm-session-{session}'})
-    return {**stages,
-            f'{name}-neighbor': 'ui:sddm-station-neighbor',
-            f'{name}-current': 'ui:sddm-station-current',
-            f'{name}-branch': 'ui:station-default-entry',
+def cancelled_station(name, provider):
+    """The opened station shows only its form, with Riley remembered and Riley's layout; cancel back to the list."""
+    return {f'{name}-branch': 'ui:station-default-entry',
             f'{name}-display': 'ui:station-display-entry',
             f'{name}-cancel': 'ui:kiosk-request-cancel',
-            f'{name}-returned': 'ui:sddm-station-returned'}
+            f'{name}-returned': f'ui:{provider}-station-returned'}
 
 
-# Kubuntu, fresh station: Riley saves a Plasma layout with another resolution
-# and scale; Jamie turns Riley's limit on. Opened by a click, the station shows
-# Riley's layout once on selection. Jordan, without limits or a saved layout,
-# and Riley again leave the screen as it is. The remembered or highlighted
-# tile hides the password row, starts nothing and keeps focus through Escape;
-# Jordan's tile shows the password box. After Jamie's Plasma visit, Enter and,
-# with GNOME chosen, Space open only the kiosk, still with Riley's layout. With
-# Xfce chosen the station is refused before any session opens. The session
-# menu excludes the station and Jamie can still choose Plasma and sign in.
-LAYOUT_PLAN = history('kubuntu-station-entry-and-layout', 'kubuntu_station_entry_layout', (
-    {**sddm_sign_in('child'),
-     'child-desktop': 'system:child-plasma-desktop',
-     'layout-saved': 'system:child-plasma-display-layout',
-     'child-logout': 'system:child-plasma-logout',
-     **limits(sddm_sign_in('parent')),
-     'parent-logout': 'system:parent-plasma-logout'},
-    {**sddm_station_entry(),
-     'riley-display': 'ui:station-display-select-riley',
-     'jordan-display': 'ui:station-display-select-jordan',
-     'reselect-display': 'ui:station-display-reselect-riley',
-     'station-cancel': 'ui:kiosk-request-cancel',
-     'station-returned': 'ui:sddm-station-returned'},
-    # Keys follow: Shift, Escape, Right, Left.
-    {'tile-greeter': 'ui:sddm-greeter-ready',
-     'tile-remembered': 'ui:sddm-station-current',
-     'tile-escaped': 'ui:sddm-station-current',
-     'tile-away': 'ui:sddm-station-away',
-     'tile-highlighted': 'ui:sddm-station-current'},
-    {**sddm_sign_in('parent', 'ordinary'),
-     'ordinary-desktop': 'system:parent-plasma-desktop',
-     'ordinary-logout': 'system:parent-plasma-logout'},
-    keyed_station('enter'),
-    keyed_station('space', 'gnome'),
-    sddm_station_x11_refusal(),
-    {**sddm_sign_in('parent', 'plasma-choice', session='plasma'),
-     'plasma-choice-desktop': 'system:parent-plasma-desktop',
-     'plasma-choice-logout': 'system:parent-plasma-logout'},
-), entries=(('child', 'child'), ('parent', 'parent'), ('parent', 'ordinary'),
-            ('parent', 'plasma-choice')), minutes=30,
-   greeter_provider='sddm', stage_actions={'child-desktop': 'keep-ssh-session'})
+def station_steps(provider, *, minutes, typed, final):
+    """The station's tile, keys and Riley's screen layout at one Plasma greeter; `onpc_sddm::_station_steps`.
+
+    Riley saves a Plasma layout with another resolution and scale; Jamie turns
+    Riley's limit on. Opened by a click, the station shows Riley's layout once
+    on selection. Jordan, without limits or a saved layout, and Riley again
+    leave the screen as it is. The remembered or highlighted tile hides the
+    password row, starts nothing and keeps focus through Escape; Jordan's tile
+    shows the password box. After Jamie's Plasma visit, Enter and, with GNOME
+    chosen, Space open only the kiosk, still with Riley's layout. With Xfce
+    chosen the station is refused before any session opens. The desktop menu
+    excludes the station and Jamie can still choose Plasma and sign in.
+    `typed` follows Jamie's visit and `final` Jamie's last sign-in.
+    """
+    entry = dict(provider=provider)
+    return (
+        {**sddm_sign_in('child', **entry),
+         'child-desktop': 'system:child-plasma-desktop',
+         'layout-saved': 'system:child-plasma-display-layout',
+         'child-logout': 'system:child-plasma-logout',
+         **limits(sddm_sign_in('parent', **entry), minutes, provider),
+         'parent-logout': 'system:parent-plasma-logout'},
+        {**sddm_station_entry(**entry),
+         'riley-display': 'ui:station-display-select-riley',
+         'jordan-display': 'ui:station-display-select-jordan',
+         'reselect-display': 'ui:station-display-reselect-riley',
+         'station-cancel': 'ui:kiosk-request-cancel',
+         'station-returned': f'ui:{provider}-station-returned'},
+        # Keys follow: Shift, Escape, then away from the station and back.
+        {'tile-greeter': f'ui:{provider}-greeter-ready',
+         'tile-remembered': f'ui:{provider}-station-current',
+         'tile-escaped': f'ui:{provider}-station-current',
+         'tile-away': f'ui:{provider}-station-away',
+         'tile-highlighted': f'ui:{provider}-station-current'},
+        {**sddm_sign_in('parent', 'ordinary', **entry),
+         'ordinary-desktop': 'system:parent-plasma-desktop',
+         'ordinary-logout': 'system:parent-plasma-logout',
+         **typed},
+        {**station_tile_choice('enter', **entry), **cancelled_station('enter', provider)},
+        {**station_tile_choice('space', 'gnome', **entry), **cancelled_station('space', provider)},
+        sddm_station_x11_refusal(provider),
+        {**sddm_sign_in('parent', 'plasma-choice', session='plasma', **entry),
+         'plasma-choice-desktop': 'system:parent-plasma-desktop',
+         **final})
+
+
+LAYOUT_ENTRIES = (('child', 'child'), ('parent', 'parent'), ('parent', 'ordinary'), ('parent', 'plasma-choice'))
+LAYOUT_PLAN = history('kubuntu-station-entry-and-layout', 'kubuntu_station_entry_layout', station_steps(
+    'sddm', minutes=30, typed={}, final={'plasma-choice-logout': 'system:parent-plasma-logout'}),
+    entries=LAYOUT_ENTRIES, minutes=30, greeter_provider='sddm',
+    stage_actions={'child-desktop': 'keep-ssh-session'})
+
+# Fedora KDE's Plasma Login Manager: after the ordinary visit the station's
+# account name typed through Other…, with Plasma read on that form and no
+# password, opens the same form. Riley has no daily time. Last, with Jamie's
+# desktop locked behind the station, a cancelled approval adds nothing and a
+# real 20-minute grant returns to the account list, from which Jamie resumes
+# that desktop and reads Riley's balance.
+FEDORA_STATION_PLAN = history('fedora-station-entry', 'fedora_station_entry', station_steps(
+    'plasmalogin', minutes=0,
+    typed={'typed-greeter': 'ui:plasmalogin-greeter-ready',
+           'typed-username': 'ui:plasmalogin-station-manual-username',
+           'typed-session': 'ui:plasmalogin-session-plasma',
+           'typed-username-set': 'ui:plasmalogin-station-username-set',
+           **cancelled_station('typed', 'plasmalogin')},
+    final={**prefixed_stages('plasma-choice', {**parent_management(),
+                                               'parent-command': PARENT_COMMANDS['plasmalogin']}),
+           'plasma-choice-balance': 'ui:time-explanation-refresh-read',
+           'plasma-choice-lock': 'system:parent-plasma-lock',
+           'plasma-choice-switch': 'system:parent-plasma-return-greeter',
+           **prefixed_stages('approve', sddm_station_entry(provider='plasmalogin')),
+           'approve-child': 'ui:kiosk-request-child',
+           **cancelled_then_approved(LOCKER_CHOICES, 'plasmalogin'),
+           **sddm_sign_in('parent', 'return', provider='plasmalogin'),
+           'return-desktop': 'system:parent-plasma-retained-desktop',
+           'approved-balance': 'ui:time-explanation-refresh-read',
+           'return-parent-selected': 'ui:parent-selected'}),
+    entries=(*LAYOUT_ENTRIES, ('parent', 'return')), minutes=0, greeter_provider='plasmalogin',
+    settings_checks={'plasma-choice-parent-selected': 'saved-settings', 'return-parent-selected': 'saved-settings'},
+    balance_checks={'plasma-choice-balance': 0}, kiosk_request=LOCKER_REQUEST,
+    stage_actions={'child-desktop': 'keep-ssh-session'})
 
 
 class DirectUnlockJourney(PlasmaLockerJourney, DiagnosticExportJourney):
@@ -329,7 +359,7 @@ class UbuntuGreeterJourney(DesktopAttemptJourney, SddmExportJourney):
     sign_in_results = EXPORT_SIGN_IN_RESULTS
 
 
-class StationLayoutJourney(AllowanceJourney):
+class StationLayoutJourney(StationApprovalJourney):
     """The station first shows another resolution and scale, then Riley's saved layout throughout.
 
     Jordan's and Riley's later selections start from the previous reading,
@@ -393,6 +423,11 @@ def greeter_sign_in(recorder, context):
         run(recorder, context, UBUNTU_GREETER_PLAN, UbuntuGreeterJourney, 5400)
 
 
+def station_entry(recorder, context):
+    fedora = context.verified.environment == 'fedora-kde'
+    run(recorder, context, FEDORA_STATION_PLAN if fedora else LAYOUT_PLAN, StationLayoutJourney, 3600)
+
+
 E2E_CASES = {
     'kubuntu-fresh-child-sign-in': kubuntu_case('E2E-071/kubuntu-fresh-child-sign-in', FRESH_PLAN,
                                                 PlasmaLockerJourney, 3600),
@@ -401,6 +436,5 @@ E2E_CASES = {
                                                 DirectUnlockJourney, 5400),
     'kubuntu-retained-greeter-return': kubuntu_case('E2E-074/kubuntu-retained-greeter-return', RETAINED_PLAN,
                                                     RetainedReturnJourney, 3600),
-    'kubuntu-station-entry-and-layout': lambda recorder, context: run(
-        recorder, context, LAYOUT_PLAN, StationLayoutJourney, 3600),
+    'kubuntu-station-entry-and-layout': station_entry,
 }

@@ -535,35 +535,47 @@ def observed_text(entry, binding):
     }
 
 
+def greeter_desktop_choice(name, session, provider='sddm'):
+    """Choose a desktop on a Plasma greeter; `onpc_sddm::_choose_desktop` sends the keys.
+
+    Plasma Login Manager's open list is read before the keys that choose in it."""
+    from accessible_ui import GREETER_SESSIONS
+    require(session in GREETER_SESSIONS[provider], 'journey:greeter-desktop')
+    return {f'{name}-session-focus': f'ui:{provider}-session-focus',
+            **({f'{name}-session-menu': f'ui:plasmalogin-session-menu-{session}'}
+               if provider == 'plasmalogin' else {}),
+            f'{name}-session': f'ui:{provider}-session-{session}'}
+
+
 def sddm_sign_in(role, name=None, *, session=None, result='desktop', provider='sddm'):
     """Manual-username entry with both recipient proofs on a Plasma greeter.
 
-    `name` prefixes a repeated entry; `session` first chooses that desktop in
-    SDDM's session menu. `cancel` returns from the typed account name to the
+    `name` prefixes a repeated entry; `session` chooses that desktop, at SDDM
+    first and at Plasma Login Manager once the name is typed, because its
+    typed-name form can restore an account's previous desktop.
+    `cancel` returns from the typed account name to the
     account list; `wrong` submits a wrong password and `refused` the right one
     to a desktop the product refuses; `time-denied` submits the right password
     at zero time. Each then reads the usable account list.
     The caller declares the `{name}-desktop` result of an admitted entry.
     `onpc_sddm::sign_in` performs the same entry.
     """
-    from accessible_ui import SDDM_SESSIONS
     name = role if name is None else name
-    require(provider == 'sddm' or provider == 'plasmalogin' and session is None and result == 'desktop',
+    require(provider == 'sddm' or provider == 'plasmalogin' and result == 'desktop',
             'journey:plasma-provider')
     require(role in ('parent', 'child', 'other-child') and type(name) is str
-            and re.fullmatch(r'[a-z][a-z0-9-]*', name) and session in (None, *SDDM_SESSIONS)
+            and re.fullmatch(r'[a-z][a-z0-9-]*', name)
             and result in ('desktop', 'cancel', 'wrong', 'refused', 'time-denied')
             and (result != 'refused' or session is not None), 'journey:sddm-entry')
     routes = 'standard' if role == 'other-child' else role
     stages = ({f'{name}-prepare': f'system:desktop-{routes}-{session}-sddm-prepare'}
               if result == 'refused' else {})
     stages[f'{name}-greeter'] = f'ui:{provider}-greeter-ready'
-    if session is not None:
-        stages.update({f'{name}-session-focus': 'ui:sddm-session-focus',
-                       f'{name}-session': f'ui:sddm-session-{session}'})
+    choice = {} if session is None else greeter_desktop_choice(name, session, provider)
     manual = f'plasmalogin-{role}' if provider == 'plasmalogin' else provider
-    stages.update({f'{name}-username': f'ui:{manual}-manual-username',
-                   f'{name}-username-set': f'ui:{provider}-{role}-username-set'})
+    username = {f'{name}-username': f'ui:{manual}-manual-username'}
+    stages.update({**choice, **username} if provider == 'sddm' else {**username, **choice})
+    stages[f'{name}-username-set'] = f'ui:{provider}-{role}-username-set'
     if result == 'cancel':
         return {**stages, f'{name}-cancel': f'ui:sddm-{role}-cancel'}
     stages.update({f'{name}-recipient': f'ui:{provider}-{role}-recipient',
@@ -586,13 +598,25 @@ def sddm_station_entry(*, provider='sddm'):
             'station-branch': 'ui:station-default-entry'}
 
 
-def sddm_station_x11_refusal():
+def station_tile_choice(name, session=None, provider='sddm'):
+    """Press Jordan's tile and move back to the station's, with `session` chosen for the station.
+
+    Plasma Login Manager can restore an account's previous desktop on every
+    move between tiles, so the choice follows the last one there.
+    `onpc_sddm::_station_tile` performs the same input.
+    """
+    choice = {} if session is None else greeter_desktop_choice(name, session, provider)
+    moves = {f'{name}-neighbor': f'ui:{provider}-station-neighbor', f'{name}-current': f'ui:{provider}-station-current'}
+    return {f'{name}-greeter': f'ui:{provider}-greeter-ready',
+            **({**choice, **moves} if provider == 'sddm' else {**moves, **choice})}
+
+
+def sddm_station_x11_refusal(provider='sddm'):
     """Choose Xfce and require the station tile to be refused on the same greeter."""
-    return {'x11-greeter': 'ui:sddm-greeter-ready',
-            'x11-session-focus': 'ui:sddm-session-focus',
-            'x11-session': 'ui:sddm-session-xfce',
-            'x11-refused': 'ui:sddm-station-x11-refused',
-            'x11-returned': 'ui:sddm-station-returned'}
+    return {**({'x11-greeter': 'ui:sddm-greeter-ready', **greeter_desktop_choice('x11', 'xfce')}
+               if provider == 'sddm' else station_tile_choice('x11', 'xfce', provider)),
+            'x11-refused': f'ui:{provider}-station-x11-refused',
+            'x11-returned': f'ui:{provider}-station-returned'}
 
 
 def plasma_locker_unlock(name, result):

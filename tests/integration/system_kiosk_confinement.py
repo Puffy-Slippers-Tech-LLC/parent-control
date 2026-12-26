@@ -84,9 +84,11 @@ def manager_pid(unit):
 
 
 def caller_identity(service):
-    guest.require(service in ('gdm-password', 'systemd-user'),
+    # Fedora runs every login manager as xdm. The login service stands in for
+    # one where its own account step needs a real launch request.
+    guest.require(service in ('gdm-password', 'sddm', 'plasmalogin', 'login', 'systemd-user'),
                   'kiosk-confinement:unsupported-pam-caller')
-    role = 'xdm' if service == 'gdm-password' else 'init'
+    role = 'init' if service == 'systemd-user' else 'xdm'
     return f'system_u:system_r:{role}_t:s0', role + '_exec_t'
 
 
@@ -276,9 +278,9 @@ def verify_session_composition(record):
     suffix = guest.package_path().suffix
     guest.require(suffix in ('.deb', '.rpm'), 'kiosk-session:unsupported-package')
     distribution, backend = ('fedora', 'selinux') if suffix == '.rpm' else ('ubuntu', 'apparmor')
-    guest.require(account.pw_uid > 0 and account.pw_shell == '/usr/sbin/nologin',
+    from system_kiosk_admission import DEDICATED, routing, station_shell
+    guest.require(account.pw_uid > 0 and account.pw_shell == station_shell(),
                   'kiosk-session:account')
-    from system_kiosk_admission import DEDICATED, routing
     guest.require(routing(account.pw_uid) == DEDICATED, 'kiosk-session:dedicated-routing')
     guest.run(['/usr/libexec/oh-no-parent-control-distro-pam',
                '--distribution', distribution, 'verify'], timeout=45)

@@ -17,11 +17,9 @@ from greeter_entry_cases import history, run
 from journey_blocks import (native_activity_entry, native_activity_resume, parent_management, plasma_leave,
                             plasma_locker_unlock, prefixed_stages, sddm_desktop, sddm_entries, sddm_sign_in,
                             sddm_station_entry)
-from kiosk_approved_flow import approved_request
-from kubuntu_sddm_sign_in import StationApprovalJourney, limits, station_grant
+from kubuntu_sddm_sign_in import StationApprovalJourney, cancelled_then_approved, limits, station_grant
 from private_artifacts import require
 from real_interval import wait_until
-from request_flow import prepared_request
 from saved_time_kiosk_pause_reuse import SavedTimeKioskPauseReuseJourney
 
 
@@ -73,16 +71,7 @@ RECOVERY = {
     'zero-child': 'ui:kiosk-request-child',
     'zero-tab': 'ui:kiosk-saved-tab-approved',
     'zero-read': 'ui:kiosk-saved-read',
-    'cancelled-request-tab': 'ui:kiosk-saved-tab-request',
-    **prefixed_stages('cancelled', prepared_request(prefix='new', entry='open', initial='observed',
-                                                    **SECOND_CHOICES)),
-    'cancelled-prompt': 'ui:kiosk-mate-bound-cancel',
-    'cancelled-tab': 'ui:kiosk-saved-tab-approved',
-    'cancelled-read': 'ui:kiosk-saved-read',
-    'request-tab': 'ui:kiosk-saved-tab-request',
-    **prepared_request(prefix='new', entry='open', initial='observed', **SECOND_CHOICES),
-    **approved_request(exit='automatic', explicit=True, **SECOND_CHOICES),
-    'new-returned': 'ui:sddm-station-returned',
+    **cancelled_then_approved(SECOND_CHOICES),
 }
 # Jamie reads the running grant and gives 30 daily minutes. Riley returns to the
 # same desktop, panels still gone, and types into the same work.
@@ -236,12 +225,8 @@ class PlasmaExpiryStationJourney(StationApprovalJourney):
         elif stage == 'zero-balance':
             current = self.reading(stage, observed, 0)
             require(now > self.deadline[1][1] and current['total'] == 0, 'plasma-expiry-station:zero')
-        elif stage in ('zero-read', 'cancelled-read'):
+        elif stage == 'zero-read':
             SavedTimeKioskPauseReuseJourney.check_balance(observed['ui']['saved_time'], 'none', 0)
-        elif stage == 'cancelled-prompt':
-            mate = observed['ui']['mate']
-            require(mate['cancelled'] is True and mate['duration_seconds'] == SECOND_SECONDS,
-                    'plasma-expiry-station:cancelled-approval')
         elif stage == 'running-balance':
             self.issued(self.reading(stage, observed, 0), '', SECOND_SECONDS)
         elif stage == 'daily-balance':

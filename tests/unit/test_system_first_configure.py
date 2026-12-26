@@ -321,6 +321,7 @@ def test_quarantine_reads_installed_expiry_after_ordinary_controls_before_kiosk_
     reader = Mock(return_value={'current_expiry': current_expiry})
     monkeypatch.setattr(configure.runpy, 'run_path', reader)
     monkeypatch.setattr(configure, 'passwordless', lambda: True)
+    monkeypatch.setattr(configure, 'display_service', lambda: 'gdm-password')
     for name in ('probe', 'durable_probe', 'empty_authentication_probe'):
         monkeypatch.setattr(configure, name, lambda *args, _name=name:
                             events.append((_name, args)))

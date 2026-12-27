@@ -30,6 +30,7 @@
 - **Parent App:** Background refreshes interrupted by a broker restart show a brief notification and keep the window usable.
 - **Parent App:** The Parent App and Kiosk Station notifications use less memory on computers without graphics acceleration.
 - **Broker:** Fixed a false "unexpected time increase" incident in the diagnostic logs after the broker restarts.
+- **Broker:** Approving time or pausing the timer now retries instead of failing if someone signs out at the same moment.
 - **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
 - **Installation:** Updates no longer fail if the computer went to sleep right after someone left Kiosk Station.
 

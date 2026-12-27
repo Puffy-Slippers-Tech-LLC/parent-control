@@ -122,6 +122,9 @@ def test_fedora_installs_only_the_transferred_rpm_after_guard(tmp_path, monkeypa
     guest.install()
     assert ordered.mock_calls == [
         call.guard(),
+        call.run(['timeout', '180', 'sh', '-c',
+                  'until getent ahosts mirrors.fedoraproject.org; do sleep 2; done'], timeout=190),
+        call.guard(),
         call.run(['dnf', 'clean', 'metadata']),
         call.guard(),
         call.run(expected_install(tmp_path / 'package.rpm'), timeout=2400),

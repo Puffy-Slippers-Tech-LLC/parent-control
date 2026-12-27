@@ -238,6 +238,8 @@ def pause(provider):
 
 # Long enough for a ticking timer to show, and a stopped one not to.
 HOLD_SECONDS = 30
+# A saved grant may lose this much between the accepted sign-in and the desktop.
+SIGN_IN_SECONDS = 10
 STAGE_ACTIONS = {'first-new-estimate': 'reminders-on', 'first-countdown': 'warning-on',
                  'second-new-estimate': 'reminders-off', 'second-countdown': 'warning-off',
                  'pause-kept': 'real-interval', 'saved-read': 'real-interval'}
@@ -404,8 +406,8 @@ class PlasmaPanelJourney(AllowanceJourney):
     def check_approved_time(self, stage, ui, *, redeemed=False):
         """Daily time ticks first while the approved minutes wait whole; once paused nothing ticks.
 
-        A `redeemed` saved grant runs to an end on the broker's whole-second
-        clock, so its first read may show one second less.
+        A `redeemed` saved grant starts when the sign-in is accepted, so its
+        first read may lack the seconds until daily time starts counting.
         """
         value = ui['saved_time']['time'] if stage == 'pause-kept' else ui['saved_time']
         timer = 'saved' if stage.startswith('saved-') else 'fixed'
@@ -418,7 +420,7 @@ class PlasmaPanelJourney(AllowanceJourney):
         result = {'daily_seconds': total - grant, 'grant_seconds': grant, 'game_seconds': game}
         if stage != 'pause-read':
             before, before_grant, before_game, bounds, _guest = self.running
-            require(before_grant - (1 if redeemed else 0) <= grant <= before_grant and game == before_game,
+            require(before_grant - (SIGN_IN_SECONDS if redeemed else 0) <= grant <= before_grant and game == before_game,
                     'plasma-panel:approved-time-grant')
             if stage == 'pause-reread':
                 # Cancelling the warning kept the timer running.

@@ -1481,6 +1481,18 @@ closing login, or inside the selected login's scope beside any second
 login. This was not exercised. Binding the device to the selected login is
 open.
 
+**Widget checks.** On 27 December 2026 E2E cases 289, 333 and 334 and
+installed check 332 had passed on both guests. The countdown followed
+Parent's changes, and repeated clicks kept one request form. With the widget
+files hidden, live app blocks, a real approval, the lock at the end of game
+time, pause and saved time still worked. With the child's Plasma shell
+stopped, the desktop locked at the original deadline and refused the right
+password at zero. A new approval returned the child to the same work, and the
+restarted shell showed one countdown that agreed with Parent. In two runs of
+case 333 the saved grant read two seconds less after the next sign-in. The
+[accepted loss](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
+is up to 10 seconds.
+
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.

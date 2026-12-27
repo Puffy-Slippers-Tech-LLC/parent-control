@@ -199,6 +199,8 @@ G18 observed the grant in force when the desktop appeared.
 It starts exactly as **Use saved time** starts it: the one-time grant ends at
 that moment + daily allowance left + the amount of the one-time grant saved.
 Daily allowance and the one-time grant then count as one unbroken period.
+Daily allowance starts counting only when the desktop opens, so the seconds in
+between come off the one-time grant. A loss of up to 10 seconds is acceptable.
 
 - A key press on the lock screen does not start it. The child is not in the
   desktop.

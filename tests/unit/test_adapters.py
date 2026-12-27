@@ -171,10 +171,16 @@ class LogindSessionsTests(unittest.TestCase):
         started = iter(())
         state = "active"
         states = iter(())
-        foreign_login = False
+        foreign_login = None  # Another login's logind state, or the error from reading it.
 
         def call(name, path, _interface, method, parameters, *_args):
             if method == "GetAll":
+                if path == self.OTHER_SESSION:
+                    self.assertEqual(name, ":1.5")
+                    if isinstance(foreign_login, GLib.Error):
+                        raise foreign_login
+                    return self._snapshot(Id=GLib.Variant("s", "c8"), Active=GLib.Variant("b", False),
+                                          State=GLib.Variant("s", foreign_login))
                 self.assertEqual(path, self.SESSION)
                 observed_state = next(states, state)
                 return self._snapshot(
@@ -204,7 +210,7 @@ class LogindSessionsTests(unittest.TestCase):
                 return GLib.Variant("(v)", (GLib.Variant("(so)", ("c7", self.SESSION)),))
             if method == "ListSessions":
                 entries = [("c7", 1001, "child", "seat0", self.SESSION)]
-                if foreign_login:
+                if foreign_login is not None:
                     entries.append(("c8", 1001, "child", "seat0", self.OTHER_SESSION))
                 return GLib.Variant("(a(susso))", (entries,))
             self.fail(method)
@@ -232,10 +238,14 @@ class LogindSessionsTests(unittest.TestCase):
         compositor_path = self.OTHER_SESSION
         self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
         compositor_path = None  # The stock compositor can run in the user manager.
-        foreign_login = True
-        self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
-        foreign_login = False
-        self.assertTrue(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
+        gone = self._remote_error("org.freedesktop.DBus.Error.UnknownObject")
+        refused = self._remote_error("org.freedesktop.DBus.Error.AccessDenied")
+        # Another open login makes the desktop ambiguous. One the child signed
+        # out of stays listed as closing until its last process exits.
+        for foreign_login, locked in (("online", False), ("closing", True), (gone, True),
+                                      (refused, False), (None, True)):
+            with self.subTest(foreign_login=foreign_login):
+                self.assertIs(self.sessions.get(self.SESSION, timeout_seconds=1).locked, locked)
         started = iter((9876, 9877))  # The session ID was reused during observation.
         self.assertFalse(self.sessions.get(self.SESSION, timeout_seconds=1).locked)
         device.return_value = False  # A nested compositor's open file is not logind's.
@@ -251,6 +261,20 @@ class LogindSessionsTests(unittest.TestCase):
 
         self.assertEqual(self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1),
                          replace(foreground, locked=True))
+
+        # The reload is verified against the same logins as the lock.
+        for foreign_login in ("closing", gone):
+            with self.subTest(foreign_login=foreign_login):
+                self.assertEqual(self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1),
+                                 replace(foreground, locked=True))
+        foreign_login = "online"
+        with self.assertRaises(plasma_lock.PlasmaSessionMismatch):
+            self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+        foreign_login = refused
+        with self.assertRaises(GLib.Error) as raised:
+            self.sessions.verify_plasma_compositor(foreground, 101, timeout_seconds=1)
+        self.assertIs(raised.exception, refused)
+        foreign_login = None
 
         state = "online"
         background = replace(foreground, active=False, state="online", locked=True)

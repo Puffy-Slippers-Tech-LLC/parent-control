@@ -1,32 +1,14 @@
 package onpc_plasma_widget_absence;
-# E2E-078 and E2E-079 on Kubuntu: matches plasma_widget_absence's plans stage
-# for stage. The controller owns every observation, widget fault, wait and the
-# natural lock.
+# E2E-078 and E2E-079: matches plasma_widget_absence's plans stage for stage at
+# Kubuntu's SDDM and Fedora KDE's Plasma Login Manager. The controller owns
+# every observation, widget fault, wait and the natural lock.
 use strict;
 use warnings;
-use onpc_gdm ();
-use onpc_journey ();
-use onpc_parent ();
 use onpc_plasma_lifecycle ();
+use onpc_plasma_panel ();
 use onpc_progress ();
 use onpc_request_flow ();
 use onpc_sddm ();
-
-# Parent selects Riley in a new Parent window.
-sub _select {
-    my ($journey) = @_;
-    $journey->seen($_) for qw(parent-command parent-window);
-    $journey->consume_observation('parent-selected', onpc_parent::select_child($journey, 'child',
-        $journey->seen('child-picker-opened'), 'child-picker-opened', 'child-choice-highlighted',
-        'parent-selected'));
-}
-
-# Matches plasma_widget_absence.parent_visit.
-sub _visit {
-    my ($journey, $name) = @_;
-    onpc_plasma_lifecycle::enter($journey, 'parent', $name);
-    _select($journey->scope($name));
-}
 
 # Matches plasma_widget_absence.refused.
 sub _refused {
@@ -34,24 +16,10 @@ sub _refused {
     $journey->seen("$name-$_") for qw(hard-refused soft-refused);
 }
 
-sub run {
-    my ($variant, $exchange, $invocations, $challenges, $request) = @_;
-    die 'widget-absence:plan' unless @_ == 5 && ref($exchange) eq 'CODE' && ref($invocations) eq 'ARRAY'
-        && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY'
-        && ($variant eq 'uninstalled' && join(',', @$request) eq 'child,parent,600,1'
-            || $variant eq 'crashed' && join(',', @$request) eq 'child,parent,1200,0');
-    my $journey = onpc_journey->new(exchange => $exchange, review => 0,
-        prefix => $variant eq 'crashed' ? 'kubuntu-limits-after-widget-crash' : 'kubuntu-limits-without-widget');
-    $journey->declare_invocations($invocations);
-    $journey->declare_challenges($challenges);
-    onpc_gdm::reattach_functional();
-    return $variant eq 'crashed' ? _crashed($journey, $request) : _uninstalled($journey, $request);
-}
-
-sub _uninstalled {
-    my ($journey, $request) = @_;
+sub run_uninstalled {
     onpc_progress::operation('Using Riley’s limits on Plasma with the countdown widget uninstalled');
-    $journey->{overlay_request} = $request;
+    my $journey = onpc_plasma_lifecycle::journey('limits-without-widget', 'child,parent,600,1', @_);
+    $journey->{overlay_request} = $journey->{kiosk_request};
 
     # Accessibility for the next sign-in; the applet's files are hidden while
     # everyone is signed out.
@@ -60,9 +28,10 @@ sub _uninstalled {
 
     # Limits off, S opens. Jamie turns them on with an hour, H Hard and S Soft.
     onpc_plasma_lifecycle::enter($journey, 'child', 'off');
-    $journey->seen($_) for qw(off-absent soft-app-command soft-app-opened soft-app-submit soft-app-submitted);
+    $journey->seen($_) for qw(off-absent off-accessibility
+        soft-app-command soft-app-opened soft-app-submit soft-app-submitted);
     onpc_plasma_lifecycle::leave($journey, 'off-leave');
-    _visit($journey, 'enable');
+    onpc_plasma_panel::visit($journey, 'enable');
     $journey->seen($_) for qw(enable-toggle enable-saved enable-allowance enable-allowance-read enable-settings
         enable-time apps-page hard hard-row soft soft-row);
     onpc_plasma_lifecycle::leave($journey, 'enable-leave', 1);
@@ -76,7 +45,7 @@ sub _uninstalled {
     onpc_plasma_lifecycle::leave($journey, 'peer-leave', 1);
 
     # The request window by command; Jamie approves in KDE's prompt. Game time
-    # ends with the desktop locked; Riley returns from SDDM.
+    # ends with the desktop locked; Riley returns from the greeter.
     onpc_plasma_lifecycle::enter($journey, 'child', 'request');
     $journey->seen($_) for qw(request-absent request-launch request-form new-choices new-estimate);
     onpc_request_flow::shell_approve($journey);
@@ -99,10 +68,9 @@ sub _uninstalled {
     $journey->finish();
 }
 
-sub _crashed {
-    my ($journey, $request) = @_;
+sub run_crashed {
     onpc_progress::operation('Keeping Riley’s limits on Plasma after the countdown’s shell crashes');
-    $journey->{kiosk_request} = $request;
+    my $journey = onpc_plasma_lifecycle::journey('limits-after-widget-crash', 'child,parent,1200,0', @_);
     my @choices = ('fixture-child', 1200, 0);
 
     # Accessibility for the next sign-in; Jordan's work; Jamie gives no daily time.
@@ -111,14 +79,13 @@ sub _crashed {
     onpc_plasma_lifecycle::enter($journey, 'other-child', 'peer');
     $journey->seen("peer-work-$_") for qw(command opened submit submitted capture);
     onpc_plasma_lifecycle::leave($journey, 'peer-leave');
-    onpc_sddm::sign_in($journey, 'parent');
-    _select($journey);
+    onpc_plasma_lifecycle::parent_window($journey, 'child');
     $journey->seen($_) for qw(allowance-configured saved-settings apps-page hard hard-row soft soft-row);
     onpc_plasma_lifecycle::leave($journey, 'setup-leave');
 
     # A station grant; Jamie reads its end. Riley's fresh desktop has the countdown.
     my $limit = $journey->scope('limit');
-    $limit->{kiosk_request} = $request;
+    $limit->{kiosk_request} = $journey->{kiosk_request};
     onpc_sddm::station_grant($limit, @choices);
     onpc_plasma_lifecycle::enter($journey, 'parent', 'deadline');
     $journey->seen('granted-balance');
@@ -139,7 +106,7 @@ sub _crashed {
     onpc_plasma_lifecycle::enter($journey, 'other-child', 'peer-return');
     $journey->seen("peer-resume-$_") for qw(opened submit submitted);
     onpc_plasma_lifecycle::leave($journey, 'peer-final', 1);
-    _visit($journey, 'ended');
+    onpc_plasma_panel::visit($journey, 'ended');
     $journey->seen('ended-balance');
     onpc_plasma_lifecycle::leave($journey, 'ended-leave');
     onpc_sddm::station_grant($journey, @choices);

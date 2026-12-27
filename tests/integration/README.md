@@ -1782,7 +1782,7 @@ replay nothing. Write interleavings stay in the broker's host tests.
 ### Plasma widget after a failed first activation
 
 System **332** (`session::test_plasma_panel_activation_recovery`) runs in the
-session phase on Kubuntu. The child signs in to Plasma with limits off. Plasma's
+session phase on Kubuntu and Fedora KDE. The child signs in to Plasma with limits off. Plasma's
 scripting interface records the default panel's widgets and removes every
 panel, and the test reads that none returns. Parent's live enable must succeed
 and daily time must start counting while the
@@ -1792,8 +1792,8 @@ with its original widgets. Without another save or grant, the worker's next
 retry must add one loaded widget just before the clock, publish a positive
 countdown through the child's own endpoint and record `core.panel-recovered`.
 After the worker's 60-second check the same widget and layout remain. Limits are
-then turned off and the child signs out. Customer panel journeys stay in the
-Kubuntu E2E histories.
+then turned off and the child signs out. Customer panel journeys stay in E2E
+cases 289, 333 and 334.
 
 ### Firefox at desktop entry
 

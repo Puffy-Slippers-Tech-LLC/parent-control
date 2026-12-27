@@ -230,9 +230,14 @@ sub run {
             $ready->{kiosk_request});
         return;
     }
-    # E2E-022 lifecycle histories on Plasma, and E2E-076 (plasma_expiry_station.py, plasma_station_saved_time.py).
+    # E2E-022 lifecycle histories on Plasma, E2E-076 (plasma_expiry_station.py, plasma_station_saved_time.py),
+    # E2E-077 (plasma_panel_toggle.py), E2E-078 and E2E-079 (plasma_widget_absence.py).
     my %plasma = (plasma_expiry_station => \&onpc_plasma_expiry_station::run,
         plasma_station_saved_time => \&onpc_plasma_station_saved_time::run,
+        plasma_panel => \&onpc_plasma_panel::run_panel,
+        plasma_panel_toggle => \&onpc_plasma_panel::run_toggle,
+        limits_without_widget => \&onpc_plasma_widget_absence::run_uninstalled,
+        limits_after_widget_crash => \&onpc_plasma_widget_absence::run_crashed,
         map { $_ => onpc_plasma_lifecycle->can("run_$_") }
             qw(reboot_active idle_active_expired suspend_wake_active suspend_wake_expired));
     for my $history (sort keys %plasma) {
@@ -241,22 +246,6 @@ sub run {
         exchange('setup-detached', undef);
         $plasma{$history}->(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
             $ready->{kiosk_request}, $provider);
-        return;
-    }
-    # E2E-077 on Kubuntu (plasma_panel_toggle.py).
-    if ($ready->{kubuntu_plasma_panel} || $ready->{kubuntu_plasma_panel_toggle}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_plasma_panel::run($ready->{kubuntu_plasma_panel_toggle} ? 1 : 0, \&exchange, $ready->{invocations},
-            $ready->{challenge_bindings}, $ready->{kiosk_request});
-        return;
-    }
-    # E2E-078 and E2E-079 on Kubuntu (plasma_widget_absence.py).
-    if ($ready->{kubuntu_limits_without_widget} || $ready->{kubuntu_limits_after_widget_crash}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_plasma_widget_absence::run($ready->{kubuntu_limits_after_widget_crash} ? 'crashed' : 'uninstalled',
-            \&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $ready->{kiosk_request});
         return;
     }
     if ($ready->{ubuntu_greeter_sign_in}) {

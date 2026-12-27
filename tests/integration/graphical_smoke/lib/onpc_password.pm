@@ -185,7 +185,7 @@ sub lunar_access_request {
 sub plasma_panel_request {
     my ($journey) = @_;
     return 0 unless @_ == 1 && ref($journey) eq 'onpc_journey' && ($journey->{prefix} // '') =~
-        /\A(?:(?:kubuntu-plasma-panel|plasma-panel-toggle-and-request)-(first|second)|kubuntu-limits-without-widget)\z/;
+        /\A(?:kubuntu|fedora)-(?:plasma-panel(?:-toggle)?-(first|second)|limits-without-widget)\z/;
     return ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '') && ref($journey->{overlay_request}) eq 'ARRAY'
         && join(',', @{$journey->{overlay_request}}) eq 'child,parent,600,1';
 }
@@ -308,8 +308,8 @@ sub enter_kiosk_mate_password {
             # E2E-076 (onpc_plasma_expiry_station): the first grant under `grant-`, the recovery unscoped.
             $expired_restart ||= ($journey->{prefix} // '') =~ /\A(?:kubuntu|fedora)-plasma-expiry-station(?:-(grant))?\z/
                 && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
-            # E2E-079 on Kubuntu (onpc_plasma_widget_absence): the first grant under `limit-`, the recovery unscoped.
-            $expired_restart ||= ($journey->{prefix} // '') =~ /\Akubuntu-limits-after-widget-crash(?:-(limit))?\z/
+            # E2E-079 (onpc_plasma_widget_absence): the first grant under `limit-`, the recovery unscoped.
+            $expired_restart ||= ($journey->{prefix} // '') =~ /\A(?:kubuntu|fedora)-limits-after-widget-crash(?:-(limit))?\z/
                 && ($journey->{stage_prefix} // '') eq (defined($1) ? "$1-" : '');
             my $expired_daily = ($journey->{prefix} // '') eq 'expired-daily-replacement'
                 && ($journey->{stage_prefix} // '') eq ''
@@ -396,7 +396,7 @@ sub enter_kiosk_mate_password {
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
-                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker|fresh-sign-in|direct-unlock|plasma-panel)|plasma-panel-toggle-and-request|fedora-(?:station-entry|fresh-sign-in|direct-unlock))\z/
+                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker)|fedora-station-entry|(?:kubuntu|fedora)-(?:fresh-sign-in|direct-unlock|plasma-panel(?:-toggle)?))\z/
                     &&($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/

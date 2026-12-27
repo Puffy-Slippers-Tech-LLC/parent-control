@@ -12,7 +12,6 @@ that one instance. These Plasma scripting reads stay in this engineering check.
 
 from datetime import datetime, timezone
 import json
-from pathlib import Path
 import pwd
 import time
 
@@ -129,8 +128,7 @@ def verify(record, enter):
     accounts = identities()
     child, parent = accounts['child'], accounts['parent']
     account = pwd.getpwuid(child)
-    manager = Path('/etc/systemd/system/display-manager.service').resolve(strict=True).name
-    require(manager == 'sddm.service', 'requires-sddm')
+    guest.plasma_login_service()
     settings = json.loads(accepted(call(parent, 'GetPreferences', '(u)', (child,)))[0])
     require(not settings['parent_control_enabled'] and desktop_session(child, plasma=True) is None
             and account_property(child, LIMITS, 'ActiveExtension') == [0, 0], 'requires-clean-fixture')

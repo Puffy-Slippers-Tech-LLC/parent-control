@@ -1,10 +1,9 @@
 package onpc_plasma_panel;
-# E2E-077 on Kubuntu: matches plasma_panel_toggle's plans stage for stage. The
-# controller owns every observation, panel reading, wait and station action.
+# E2E-077: matches plasma_panel_toggle's plans stage for stage at Kubuntu's SDDM
+# and Fedora KDE's Plasma Login Manager. The controller owns every observation,
+# panel reading, wait and station action.
 use strict;
 use warnings;
-use onpc_gdm ();
-use onpc_journey ();
 use onpc_parent ();
 use onpc_plasma_lifecycle ();
 use onpc_progress ();
@@ -12,7 +11,7 @@ use onpc_request_flow ();
 use onpc_sddm ();
 
 # Matches plasma_panel_toggle.parent_visit.
-sub _visit {
+sub visit {
     my ($journey, $name) = @_;
     onpc_plasma_lifecycle::enter($journey, 'parent', $name);
     $journey->seen("$name-$_") for qw(parent-command parent-window);
@@ -29,25 +28,19 @@ sub _return {
     $journey->seen("$name-$_") for qw(panel countdown);
 }
 
-# plasma_panel_toggle.PANEL_PLAN, without fixture apps or their rules, or with
-# `$full` the case's PLAN: app rules, the game, both warning intervals and Pause timer.
-sub run {
-    my ($full, @rest) = @_;
-    onpc_progress::operation('Turning Riley’s limit on, off and on again beside Riley’s running Plasma desktop');
-    die 'plasma-panel:plan' unless @rest == 4;
-    _run($full ? 'plasma-panel-toggle-and-request' : 'kubuntu-plasma-panel', $full, @rest);
-}
+# plasma_panel_toggle.PANEL_PLAN, without fixture apps or their rules.
+sub run_panel { return _run(0, 'plasma-panel', @_); }
+
+# plasma_panel_toggle.toggle_plan, the case: app rules, the game, both warning
+# intervals and Pause timer.
+sub run_toggle { return _run(1, 'plasma-panel-toggle', @_); }
 
 sub _run {
-    my ($prefix, $full, $exchange, $invocations, $challenges, $request) = @_;
+    my ($full, $history, @rest) = @_;
+    onpc_progress::operation('Turning Riley’s limit on, off and on again beside Riley’s running Plasma desktop');
     my $apps = $full;
-    die 'plasma-panel:plan' unless ref($exchange) eq 'CODE' && ref($invocations) eq 'ARRAY'
-        && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,600,1';
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => $prefix, review => 0);
-    $journey->declare_invocations($invocations);
-    $journey->declare_challenges($challenges);
-    $journey->{overlay_request} = $request;
-    onpc_gdm::reattach_functional();
+    my $journey = onpc_plasma_lifecycle::journey($history, 'child,parent,600,1', @rest);
+    my $request = $journey->{overlay_request} = $journey->{kiosk_request};
 
     # Riley's desktop before any limit; Qt accessibility from the next sign-in.
     onpc_plasma_lifecycle::enter($journey, 'child', 'child');
@@ -55,7 +48,7 @@ sub _run {
     onpc_plasma_lifecycle::leave($journey, 'child-leave');
 
     # On: one hour, the notice and H Hard, S Soft; Riley's panel gains the countdown.
-    _visit($journey, 'enable');
+    visit($journey, 'enable');
     $journey->seen($_) for qw(enable-toggle enable-saved enable-allowance enable-allowance-read enable-settings
         enable-time notice);
     $journey->seen($_) for $apps ? qw(apps-page hard hard-row soft soft-row) : ();
@@ -69,24 +62,24 @@ sub _run {
         local $journey->{kiosk_request} = ['child', 'parent', 1200, 0];
         onpc_sddm::station_grant($journey, 'fixture-child', 1200, 0);
     }
-    _visit($journey, 'off');
+    visit($journey, 'off');
     $journey->seen($_) for qw(off-time off-toggle off-saved off-settings);
     $journey->seen($_) for $apps ? qw(off-apps-page off-hard-row) : ();
     onpc_plasma_lifecycle::leave($journey, 'off-leave', 1);
     _return($journey, 'cleared');
     $journey->seen('cleared-logout');
     onpc_plasma_lifecycle::enter($journey, 'child', 'fresh-off');
-    $journey->seen($_) for qw(fresh-off-panel fresh-off-countdown);
+    $journey->seen($_) for qw(fresh-off-panel fresh-off-countdown fresh-off-accessibility);
     onpc_plasma_lifecycle::leave($journey, 'fresh-off-leave');
 
     # On again, then Riley's panel choices.
-    _visit($journey, 'again');
+    visit($journey, 'again');
     $journey->seen($_) for qw(again-toggle again-saved again-settings again-time);
     onpc_plasma_lifecycle::leave($journey, 'again-leave', 1);
     _return($journey, 'back');
     $journey->seen($_) for qw(move moved-countdown menu animation-set animation-read);
 
-    # The countdown hides on lock and behind SDDM, and returns with Riley.
+    # The countdown hides on lock and behind the greeter, and returns with Riley.
     $journey->seen($_) for qw(panel-bound hide-lock locked-countdown hide-return greeter-countdown);
     onpc_plasma_lifecycle::enter($journey, 'child', 'shown');
     $journey->seen('panel-restored');
@@ -117,7 +110,7 @@ sub _run {
     onpc_plasma_lifecycle::enter($journey, 'child', 'resumed');
     $journey->seen($_) for qw(resumed-countdown resumed-animation);
     onpc_plasma_lifecycle::leave($journey, 'resumed-leave');
-    _visit($journey, 'rules');
+    visit($journey, 'rules');
     $journey->seen($_) for qw(rules-apps-page rules-hard-row);
     onpc_plasma_lifecycle::leave($journey, 'rules-leave', 1);
     $journey->finish();

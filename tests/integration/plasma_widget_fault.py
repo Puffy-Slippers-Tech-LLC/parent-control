@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Engineering-only Plasma widget faults for Kubuntu E2E-078 and E2E-079.
+"""Engineering-only Plasma widget faults for E2E-078 and E2E-079.
 
 The countdown widget is optional (ONPC-CORE-TIME-003). These actions remove it
 without touching the package, Plasma or the request app, and read its actual
@@ -239,8 +239,10 @@ def shell_layout(account):
 
 
 def package_intact():
-    status = guest.run(['dpkg-query', '--show', '--showformat=${Status}', PACKAGE], timeout=30)
-    require(status == 'install ok installed', 'package-not-installed')
+    rpm = guest.package_path().suffix == '.rpm'
+    status = guest.run(['rpm', '-q', '--queryformat', '%{NAME}', PACKAGE] if rpm else
+                       ['dpkg-query', '--show', '--showformat=${Status}', PACKAGE], timeout=30)
+    require(status == (PACKAGE if rpm else 'install ok installed'), 'package-not-installed')
     require(REQUEST_APP.is_file() and REQUEST_ENTRY.is_file() and SHELL_BINARY.is_file(), 'request-app-missing')
 
 

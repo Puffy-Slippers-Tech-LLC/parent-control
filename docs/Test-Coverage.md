@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 128 | 118 | 113 | 113 | 119 | 116 | 119 | 116 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 12 | 155 | 12 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **128** | **274** | **128** |  |
+| Installed system | — | 128 | 118 | 113 | 113 | 119 | 117 | 119 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 154 | 14 | 14 | 154 | 155 | 15 | 155 | 15 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **132** | **274** | **132** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -2568,7 +2568,7 @@ Variant: panel: live toggle
 - Riley reads the countdown and its tooltip, locks and switches away and returns, moves the widget, opens its menu, dismisses it from another control and saves the final-minute animation choice.
 - Riley opens the request window from the panel, clicks the panel again while it is open and cancels. Riley opens it again and Jamie approves ten minutes with soft apps in KDE's password prompt; the countdown follows the game time and then usable time.
 - Riley saves a five-minute warning and crosses it in two ten-minute game-time intervals with the same full-screen activity, with the full-screen preference on and then off.
-- With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again.
+- With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At the greeter the station reads the saved time twice; Riley signs in again.
 
 ### Scenario 333
 
@@ -2582,8 +2582,8 @@ Variant: widget: uninstalled
 
 - Riley signs in once to turn on accessibility for the next sign-in and signs out. With everyone signed out, only the countdown widget's installed files are hidden; the product package and request app stay installed.
 - Riley signs in to a panel without the widget and opens S with limits off. Jamie turns on Riley's limit with an hour and saves H Hard and S Soft. Riley returns: S has closed, H and S are refused and the work opens. Jordan opens S.
-- Riley opens the request window by command and Jamie approves ten minutes with soft apps in KDE's password prompt. H is refused and S opens. When game time ends the desktop locks; Riley returns from SDDM, S is closed and both are refused.
-- With daily time ticking Riley opens Approved time by command, reads it twice and confirms Pause timer. At SDDM the station reads the saved time twice. Riley signs in again, reads Approved time and finds H and S refused, still without the widget.
+- Riley opens the request window by command and Jamie approves ten minutes with soft apps in KDE's password prompt. H is refused and S opens. When game time ends the desktop locks; Riley returns from the greeter, S is closed and both are refused.
+- With daily time ticking Riley opens Approved time by command, reads it twice and confirms Pause timer. At the greeter the station reads the saved time twice. Riley signs in again, reads Approved time and finds H and S refused, still without the widget.
 
 ### Scenario 334
 

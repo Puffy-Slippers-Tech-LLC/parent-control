@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **014 — [Recover unfinished work after time runs out](Fedora-KDE-Tasks/014.md)**.
+Next task: **015 — [Check that limits work with and without the widget](Fedora-KDE-Tasks/015.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).

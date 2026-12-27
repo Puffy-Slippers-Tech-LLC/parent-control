@@ -1443,12 +1443,14 @@ command a new greeter returned the child to the same work. The exported
 sign-in records named `plasmalogin` and `kde` as the actual services.
 
 **Recovery checks.** On 26 December 2026 E2E cases 120, 122, 124, 125, 287
-and 288 and installed check 331 passed on both guests. With the panels
+and 288 and installed checks 330 and 331 passed on both guests. With the panels
 removed, the desktop locked itself when a real approval ran out and
 refused the right password at zero. After a new approval the child
 returned to the same session, and the next key landed at the same place in
 the unsaved draft. Saved time, daily time while the child was away, reboot,
-idle, sleep and wake kept the expected balances and work.
+idle, sleep and wake kept the expected balances and work. A changed station
+route was refused and then recovered. Pausing daily time from the station
+ended only the child's desktop, and the child could sign in again at once.
 
 Two native behaviors appeared during these checks:
 

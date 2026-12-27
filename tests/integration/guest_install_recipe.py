@@ -15,6 +15,11 @@ def install(run, guard, package, *, recommends=False):
     os.environ['DEBIAN_FRONTEND'] = 'noninteractive'
     guard()
     if package.suffix == '.rpm':
+        # The VM network can leave lookups unanswered for a minute after boot,
+        # which is longer than DNF retries. Wait before dropping its metadata.
+        run(['timeout', '180', 'sh', '-c',
+             'until getent ahosts mirrors.fedoraproject.org; do sleep 2; done'], timeout=190)
+        guard()
         # Restored snapshots can contain zchunk metadata that DNF cannot reuse.
         run(['dnf', 'clean', 'metadata'])
         guard()

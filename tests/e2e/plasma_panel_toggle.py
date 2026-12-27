@@ -1,19 +1,19 @@
-"""E2E-077 on Kubuntu: Riley's Plasma countdown follows Parent's live saves.
+"""E2E-077: Riley's Plasma countdown follows Parent's live saves.
 
 Riley (`child`) is the limited child and Jamie (`parent`) the parent. Riley's
-desktop keeps running: each leave locks it and shows SDDM's account list,
-Jamie signs in beside it, saves once and signs out, and Riley returns to the
+desktop keeps running: each leave locks it and shows the greeter's account list
+(SDDM's on Kubuntu, Plasma Login Manager's on Fedora KDE), Jamie signs in beside it, saves once and signs out, and Riley returns to the
 same session. The panel holding the clock is read through Plasma's scripting
 interface (`session_control.plasma_panel_layout`): Jamie's first save adds one
 countdown just before the clock, turning the limit off removes it and turning
 it on again adds one countdown while the other widgets keep their place and
 identity. A station grant before the Off save shows that the save clears it.
-The case (`PLAN`) then follows the countdown and its menu, the request window,
-two approvals whose game time ends with Riley's own warning over a full-screen
-game, and Pause timer from the overlay; `PANEL_PLAN` qualifies its first
-three journeys without fixture apps. The failed first activation is system
-case 332; journeys without a working widget are E2E-078 and E2E-079.
-`onpc_plasma_panel::run` performs the same stages.
+The case (`toggle_plan`) then follows the countdown and its menu, the request
+window, two approvals whose game time ends with Riley's own warning over a
+full-screen game, and Pause timer from the overlay; `PANEL_PLAN` qualifies its
+first three journeys without fixture apps on Kubuntu. The failed first activation
+is system case 332; journeys without a working widget are E2E-078 and E2E-079.
+`onpc_plasma_panel::run_*` perform the same stages.
 """
 
 import time
@@ -21,12 +21,12 @@ from copy import deepcopy
 
 from accessible_ui import KIOSK_BOUND_OPERATIONS, PRESET_LABELS, countdown_seconds
 from countdown import CountdownObservation, check_countdown_balance
-from greeter_entry_cases import history, run
+from greeter_entry_cases import PLASMA_NOTICES, history, plasma_plan, plasma_plans, run
 from journey_blocks import (game_usable_app, parent_management, plasma_leave, prefixed_stages, sddm_desktop,
                             sddm_entries, sddm_station_entry)
 from journey_checks import AllowanceJourney
-from kubuntu_sddm_sign_in import (APP_ACCESS, APP_RULES, LOCKER_CHOICES, LOCKER_REQUEST, SddmSignInQualification,
-                                  station_grant)
+from kubuntu_sddm_sign_in import (APP_ACCESS, APP_RULES, LOCKER_CHOICES, LOCKER_REQUEST, PARENT_COMMANDS,
+                                  SddmSignInQualification, station_grant)
 from private_artifacts import require
 from real_interval import interval_action
 from request_flow import overlay_authentication, prepared_request
@@ -41,86 +41,84 @@ GRANT_SECONDS = LOCKER_CHOICES['duration_seconds']
 GAME_TOOLTIP, TOTAL_TOOLTIP = '• Game time remaining: ', '• Time remaining: '
 
 
-def parent_visit(name):
-    """Jamie signs in beside Riley's locked desktop and selects Riley in a new Parent window."""
-    return {**sddm_desktop('parent', name, 'fresh'),
-            **prefixed_stages(name, {**parent_management(), 'parent-command': 'ui:plasma-parent-command-launch'})}
+def parent_visit(name, provider):
+    """Jamie signs in beside the locked desktops and selects Riley in a new Parent window."""
+    return {**sddm_desktop('parent', name, 'fresh', provider=provider),
+            **prefixed_stages(name, {**parent_management(), 'parent-command': PARENT_COMMANDS[provider]})}
 
 
-def child_return(name, panel):
+def child_return(name, panel, provider):
     """Riley returns to the same desktop, whose panel reaches the declared state.
 
-    `name` differs from every `parent_visit` name: both name SDDM entry stages.
+    `name` differs from every `parent_visit` name: both name greeter entry stages.
     """
-    return {**sddm_desktop('child', name, 'retained'),
+    return {**sddm_desktop('child', name, 'retained', provider=provider),
             f'{name}-panel': f'system:child-plasma-panel-{panel}',
             f'{name}-countdown': 'ui:child-countdown-' + ('present' if panel == 'countdown' else 'absent')}
 
 
-# Riley signs in before any limit: the stock panel holds no countdown.
-START = {
-    **sddm_desktop('child', 'child', 'fresh'),
-    'stock-panel': 'system:child-plasma-panel-plain',
-    # Qt reads this choice when Plasma starts: the countdown's controls are
-    # public from Riley's next fresh sign-in (`fresh-off`).
-    'accessibility': 'system:child-plasma-accessibility',
-    **plasma_leave('child', 'child-leave'),
-}
-# Jamie turns on Riley's limit with one hour, reads the KDE Plasma notice and,
-# with `apps`, saves H Hard and S Soft. Riley's panel gains one countdown
-# before the clock.
-def enable(apps):
-    return {
-        **parent_visit('enable'),
+def switches(provider, apps):
+    """Jamie turns Riley's limit on, off and on again; `apps` adds the app rules."""
+    # Riley signs in before any limit: the stock panel holds no countdown.
+    start = {
+        **sddm_desktop('child', 'child', 'fresh', provider=provider),
+        'stock-panel': 'system:child-plasma-panel-plain',
+        # The countdown's controls are public in Riley's fresh sign-in
+        # (`fresh-off`): Kubuntu's Plasma reads this choice when it starts.
+        'accessibility': 'system:child-plasma-accessibility',
+        **plasma_leave('child', 'child-leave'),
+    }
+    # Jamie turns on Riley's limit with one hour, reads the KDE Plasma notice and,
+    # with `apps`, saves H Hard and S Soft. Riley's panel gains one countdown
+    # before the clock.
+    enable = {
+        **parent_visit('enable', provider),
         'enable-toggle': 'ui:parent-toggle-enabled',
         'enable-saved': 'ui:parent-save-enabled',
         'enable-allowance': 'ui:allowance-60-select',
         'enable-allowance-read': 'ui:allowance-60-read',
         'enable-settings': 'ui:parent-selected',
         'enable-time': 'ui:time-explanation-reach-read',
-        'notice': 'ui:parent-plasma-only-notice',
+        'notice': PLASMA_NOTICES[provider],
         **(APP_RULES if apps else {}),
         **plasma_leave('parent', 'enable-leave', logout=True),
-        **child_return('on', 'countdown'),
+        **child_return('on', 'countdown', provider),
         **plasma_leave('child', 'on-leave'),
     }
-
-
-# A real 20-minute station grant, which the Off save clears. Off removes the
-# countdown from Riley's running desktop and from a fresh sign-in; the hour
-# and, with `apps`, H's rule stay saved.
-def disable(apps):
-    return {
-        **station_grant(),
-        **parent_visit('off'),
+    # A real 20-minute station grant, which the Off save clears. Off removes the
+    # countdown from Riley's running desktop and from a fresh sign-in; the hour
+    # and, with `apps`, H's rule stay saved.
+    disable = {
+        **station_grant(provider=provider),
+        **parent_visit('off', provider),
         'off-time': 'ui:time-explanation-reach-read',
         'off-toggle': 'ui:parent-toggle-disabled',
         'off-saved': 'ui:parent-save-disabled',
         'off-settings': 'ui:parent-selected',
         **({'off-apps-page': 'ui:parent-apps-page', 'off-hard-row': 'ui:access-hard-row'} if apps else {}),
-        **OFF_RETURN,
+        **plasma_leave('parent', 'off-leave', logout=True),
+        **child_return('cleared', 'plain', provider),
+        'cleared-logout': 'system:child-plasma-logout',
+        **sddm_desktop('child', 'fresh-off', 'fresh', provider=provider),
+        'fresh-off-panel': 'system:child-plasma-panel-plain',
+        'fresh-off-countdown': 'ui:child-countdown-absent',
+        # Fedora forgets the choice at sign-out and applies it to a running Plasma.
+        'fresh-off-accessibility': 'system:child-plasma-accessibility',
+        **plasma_leave('child', 'fresh-off-leave'),
     }
+    # On again: one countdown, without the cleared grant, beside the same widgets.
+    reenable = {
+        **parent_visit('again', provider),
+        'again-toggle': 'ui:parent-toggle-enabled',
+        'again-saved': 'ui:parent-save-enabled',
+        'again-settings': 'ui:parent-selected',
+        'again-time': 'ui:time-explanation-reach-read',
+        **plasma_leave('parent', 'again-leave', logout=True),
+        **child_return('back', 'countdown', provider),
+    }
+    return {**start, **enable, **disable, **reenable}
 
 
-OFF_RETURN = {
-    **plasma_leave('parent', 'off-leave', logout=True),
-    **child_return('cleared', 'plain'),
-    'cleared-logout': 'system:child-plasma-logout',
-    **sddm_desktop('child', 'fresh-off', 'fresh'),
-    'fresh-off-panel': 'system:child-plasma-panel-plain',
-    'fresh-off-countdown': 'ui:child-countdown-absent',
-    **plasma_leave('child', 'fresh-off-leave'),
-}
-# On again: one countdown, without the cleared grant, beside the same widgets.
-REENABLE = {
-    **parent_visit('again'),
-    'again-toggle': 'ui:parent-toggle-enabled',
-    'again-saved': 'ui:parent-save-enabled',
-    'again-settings': 'ui:parent-selected',
-    'again-time': 'ui:time-explanation-reach-read',
-    **plasma_leave('parent', 'again-leave', logout=True),
-    **child_return('back', 'countdown'),
-}
 # Riley moves the countdown to the panel's start, where the product's next
 # panel check keeps it, opens its menu and closes it by pressing the clock,
 # and saves the final-minute animation choice.
@@ -131,18 +129,23 @@ PANEL = {
     'animation-set': 'ui:child-countdown-animation-off',
     'animation-read': 'ui:child-countdown-animation-read',
 }
-# The countdown hides and refuses input while Riley's desktop is locked and
-# while SDDM is shown in front of it, then returns with Riley on the same
-# desktop, with the same panel service and the saved animation choice.
-HIDE = {
-    'panel-bound': 'ui:child-countdown-session-pin',
-    'hide-lock': 'system:child-plasma-lock',
-    'locked-countdown': 'ui:child-countdown-session-locked',
-    'hide-return': 'system:child-plasma-return-greeter',
-    'greeter-countdown': 'ui:child-countdown-session-greeter',
-    **sddm_desktop('child', 'shown', 'retained'),
-    'panel-restored': 'ui:child-countdown-session-restored',
-}
+
+
+def hide(provider):
+    """The countdown hides and refuses input while Riley's desktop is locked and
+    while the greeter is shown in front of it, then returns with Riley on the same
+    desktop, with the same panel service and the saved animation choice."""
+    return {
+        'panel-bound': 'ui:child-countdown-session-pin',
+        'hide-lock': 'system:child-plasma-lock',
+        'locked-countdown': 'ui:child-countdown-session-locked',
+        'hide-return': 'system:child-plasma-return-greeter',
+        'greeter-countdown': 'ui:child-countdown-session-greeter',
+        **sddm_desktop('child', 'shown', 'retained', provider=provider),
+        'panel-restored': 'ui:child-countdown-session-restored',
+    }
+
+
 REQUEST = ('child', 'parent', 600, True)
 REQUEST_CHOICES = dict(child='fixture-child', approver='fixture-parent', duration_seconds=600, allow_soft=True)
 # The countdown opens the request window: KWin shows one focused fullscreen
@@ -179,9 +182,9 @@ GAME = {**prefixed_stages('game', game_usable_app(mode='fullscreen')),
         'game-resume': 'ui:game-resume', 'game-resumed': 'ui:game-resumed'}
 
 
-def interval(name):
+def interval(name, provider):
     """`approval(name)`, whose game time ends with the countdown hidden on the locked
-    desktop; Riley returns to it from SDDM with daily time left.
+    desktop; Riley returns to it from the greeter with daily time left.
 
     Before the approval Riley saves the warning preference in the open request
     (`reminders-on`, `reminders-off`); after it the guest observer follows the
@@ -190,43 +193,49 @@ def interval(name):
     return {**approval(name),
             f'{name}-locked-countdown': 'ui:child-countdown-session-locked',
             f'{name}-return': 'system:child-plasma-return-greeter',
-            **sddm_desktop('child', f'{name}-back', 'retained'),
+            **sddm_desktop('child', f'{name}-back', 'retained', provider=provider),
             f'{name}-back-countdown': 'ui:child-countdown-present'}
 
 
-# Riley opens Approved time from the panel while daily time ticks with the
-# approved minutes waiting behind it. Pause timer's sign-out warning is
-# cancelled: the desktop and its timer go on. A fresh Pause timer, confirmed,
-# signs Riley out to SDDM, where two station reads far apart show the time
-# stopped and saved. Riley signs in again: the time starts once, the moved
-# countdown keeps its animation choice and Jamie still reads H's rule.
-PAUSE = {
-    'pause-launch': 'ui:overlay-panel-launch-fresh',
-    'pause-window': 'system:child-plasma-request-window',
-    'pause-form': 'ui:request-overlay-riley-ready',
-    'pause-tab': 'ui:overlay-saved-tab-approved',
-    'pause-read': 'ui:overlay-saved-read',
-    'pause-warning': 'ui:overlay-allowance-pause',
-    'pause-kept': 'ui:overlay-allowance-logout-cancel',
-    'pause-reread': 'ui:overlay-saved-read',
-    'pause-again': 'ui:overlay-allowance-pause',
-    'pause-confirm': 'ui:overlay-allowance-logout-confirm',
-    **prefixed_stages('saved', sddm_station_entry()),
-    'saved-child': 'ui:kiosk-request-child',
-    'saved-tab': 'ui:kiosk-saved-tab-approved',
-    'saved-read': 'ui:kiosk-saved-read',
-    'saved-reread': 'ui:kiosk-saved-read',
-    'saved-cancel': 'ui:kiosk-request-cancel',
-    'saved-returned': 'ui:sddm-station-returned',
-    **sddm_desktop('child', 'resumed', 'fresh'),
-    'resumed-countdown': 'ui:child-countdown-present',
-    'resumed-animation': 'ui:child-countdown-animation-read',
-    **plasma_leave('child', 'resumed-leave'),
-    **parent_visit('rules'),
-    'rules-apps-page': 'ui:parent-apps-page',
-    'rules-hard-row': 'ui:access-hard-row',
-    **plasma_leave('parent', 'rules-leave', logout=True),
-}
+def pause(provider):
+    """Riley pauses the timer from the panel's request window, and it starts once at the next sign-in.
+
+    Approved time opens while daily time ticks with the approved minutes
+    waiting behind it. Pause timer's sign-out warning is cancelled: the desktop
+    and its timer go on. A fresh Pause timer, confirmed, signs Riley out to the
+    greeter, where two station reads far apart show the time stopped and saved.
+    After Riley's sign-in the moved countdown keeps its animation choice and
+    Jamie still reads H's rule.
+    """
+    return {
+        'pause-launch': 'ui:overlay-panel-launch-fresh',
+        'pause-window': 'system:child-plasma-request-window',
+        'pause-form': 'ui:request-overlay-riley-ready',
+        'pause-tab': 'ui:overlay-saved-tab-approved',
+        'pause-read': 'ui:overlay-saved-read',
+        'pause-warning': 'ui:overlay-allowance-pause',
+        'pause-kept': 'ui:overlay-allowance-logout-cancel',
+        'pause-reread': 'ui:overlay-saved-read',
+        'pause-again': 'ui:overlay-allowance-pause',
+        'pause-confirm': 'ui:overlay-allowance-logout-confirm',
+        **prefixed_stages('saved', sddm_station_entry(provider=provider)),
+        'saved-child': 'ui:kiosk-request-child',
+        'saved-tab': 'ui:kiosk-saved-tab-approved',
+        'saved-read': 'ui:kiosk-saved-read',
+        'saved-reread': 'ui:kiosk-saved-read',
+        'saved-cancel': 'ui:kiosk-request-cancel',
+        'saved-returned': f'ui:{provider}-station-returned',
+        **sddm_desktop('child', 'resumed', 'fresh', provider=provider),
+        'resumed-countdown': 'ui:child-countdown-present',
+        'resumed-animation': 'ui:child-countdown-animation-read',
+        **plasma_leave('child', 'resumed-leave'),
+        **parent_visit('rules', provider),
+        'rules-apps-page': 'ui:parent-apps-page',
+        'rules-hard-row': 'ui:access-hard-row',
+        **plasma_leave('parent', 'rules-leave', logout=True),
+    }
+
+
 # Long enough for a ticking timer to show, and a stopped one not to.
 HOLD_SECONDS = 30
 STAGE_ACTIONS = {'first-new-estimate': 'reminders-on', 'first-countdown': 'warning-on',
@@ -248,13 +257,13 @@ SETTINGS = {'enable-parent-selected': SettingsObservation('fixture-child', False
 ACCESS = {**APP_ACCESS, 'off-hard-row': APP_ACCESS['hard-row'], 'rules-hard-row': APP_ACCESS['hard-row']}
 
 
-def plan(prefix, worker_mode, steps, actions=None):
+def plan(prefix, worker_mode, provider, steps, actions=None):
     screens = {stage: tag for step in steps for stage, tag in step.items()}
     require(len(screens) == sum(len(step) for step in steps), prefix + ':stage-names')
     # Riley's requests bind the plan; the station grant binds its own stages.
-    station = {stage: LOCKER_REQUEST for stage, tag in station_grant().items()
+    station = {stage: LOCKER_REQUEST for stage, tag in station_grant(provider=provider).items()
                if stage in screens and tag.removeprefix('ui:') in KIOSK_BOUND_OPERATIONS}
-    return history(prefix, worker_mode, steps, entries=sddm_entries(screens), greeter_provider='sddm',
+    return history(prefix, worker_mode, steps, entries=sddm_entries(screens), greeter_provider=provider,
                    settings_checks={stage: check for stage, check in SETTINGS.items() if stage in screens},
                    balance_checks={'enable-time': DAILY_SECONDS},
                    # The game is Riley's.
@@ -266,12 +275,19 @@ def plan(prefix, worker_mode, steps, actions=None):
 # Live qualification of the panel, menu and request-window bindings (journeys
 # 1, 2's panel and 3's window). It prepares no fixture apps, so it saves and
 # reads no app rule.
-PANEL_PLAN = plan('kubuntu-plasma-panel', 'kubuntu_plasma_panel',
-                  (START, enable(False), disable(False), REENABLE, PANEL, HIDE, OPEN, approval('first')))
-# The case: each step is one journey of the scenario.
-PLAN = plan('plasma-panel-toggle-and-request', 'kubuntu_plasma_panel_toggle',
-            ({**START, **enable(True), **disable(True), **REENABLE}, {**PANEL, **HIDE}, OPEN,
-             {**GAME, **interval('first'), **interval('second')}, PAUSE), STAGE_ACTIONS)
+PANEL_PLAN = plan('kubuntu-plasma-panel', 'kubuntu_plasma_panel', 'sddm',
+                  (switches('sddm', False), PANEL, hide('sddm'), OPEN, approval('first')))
+
+
+def toggle_plan(family, provider):
+    """The case at one Plasma greeter: each step is one journey of the scenario."""
+    return plan(family + '-plasma-panel-toggle', family + '_plasma_panel_toggle', provider,
+                (switches(provider, True), {**PANEL, **hide(provider)}, OPEN,
+                 {**GAME, **interval('first', provider), **interval('second', provider)}, pause(provider)),
+                STAGE_ACTIONS)
+
+
+PLANS = plasma_plans(toggle_plan)
 
 
 class PlasmaPanelJourney(AllowanceJourney):
@@ -489,7 +505,7 @@ def execute(recorder, context):
     from e2e_fixture_preparation import REMINDER_SUBSETS
     context.fixture_subsets = REMINDER_SUBSETS
     context.fixture_caller = 'E2E-077/plasma-panel-toggle-and-request'
-    run(recorder, context, PLAN, PlasmaPanelJourney, 9000, {
+    run(recorder, context, plasma_plan(context, PLANS), PlasmaPanelJourney, 9000, {
         'reminders-on': PlasmaPanelJourney.reminders(True), 'reminders-off': PlasmaPanelJourney.reminders(False),
         'warning-on': PlasmaPanelJourney.warning_interval(True),
         'warning-off': PlasmaPanelJourney.warning_interval(False),

@@ -84,7 +84,7 @@
       "Riley reads the countdown and its tooltip, locks and switches away and returns, moves the widget, opens its menu, dismisses it from another control and saves the final-minute animation choice.",
       "Riley opens the request window from the panel, clicks the panel again while it is open and cancels. Riley opens it again and Jamie approves ten minutes with soft apps in KDE's password prompt; the countdown follows the game time and then usable time.",
       "Riley saves a five-minute warning and crosses it in two ten-minute game-time intervals with the same full-screen activity, with the full-screen preference on and then off.",
-      "With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At SDDM the station reads the saved time twice; Riley signs in again."
+      "With daily time ticking and a running grant, Riley opens Approved time, cancels Pause timer's warning, then confirms Pause timer. At the sign-in screen the station reads the saved time twice; Riley signs in again."
     ]
   },
   "E2E-078": {

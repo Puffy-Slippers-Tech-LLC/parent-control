@@ -397,7 +397,11 @@ shares with logind on the same seat. It uses `pidfd_getfd` and
 `F_DUPFD_QUERY` to verify that both processes hold the same open file
 description. This works on drivers that omit `drm-client-id` and rejects
 an independent open of the same card. A user service outside the login scope
-needs an unambiguous login on that seat and the matching logind display.
+needs the matching logind display and no other open login of that child on
+the seat. A login that logind reports as closing, or that ends during the
+check, is signed out and does not count. Any other failure to read a listed
+login leaves the desktop unverified. The device check cannot show
+[which login the card was granted through](#fedora-kde-observations).
 The private connection is the Wayland socket that
 [KWin](https://invent.kde.org/plasma/kwin/-/blob/v6.8.4/src/wayland_server.cpp#L615-L641)
 opens before it starts the greeter in the locked state and closes at unlock.
@@ -1458,6 +1462,24 @@ Two native behaviors appeared during these checks:
   first key although its password box had focus. The next key showed it.
 * When the login helper was killed on Fedora 44, the replacement greeter
   sometimes stayed black until the login manager was restarted.
+
+**Closing login.** On 27 December 2026 on VM 81 with systemd 262.2,
+`pam_oo7` started `oo7-daemon-login` in the child's login at sign-in. It
+exited 120 seconds later with no daemon connected. A child who signed out
+after 24 seconds left that login closing for another 97 seconds and signed
+in again beside it. A parent turned on limits 45 seconds after the
+sign-out. The [session check](#direct-plasma-unlock) passed with the first
+login still listed.
+
+That check shows that logind granted a card on the seat, not through which
+login. logind lets an account
+[take control](https://github.com/systemd/systemd/blob/v262/src/login/logind-session-dbus.c#L381-L409)
+of any of its own logins that has no controller, a closing one included,
+and take the seat's card through it. A second packaged KWin holding such a
+card would pass the check. It could run in the user manager beside a
+closing login, or inside the selected login's scope beside any second
+login. This was not exercised. Binding the device to the selected login is
+open.
 
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)

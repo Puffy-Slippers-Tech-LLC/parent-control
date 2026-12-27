@@ -120,7 +120,8 @@ LABELS['plasma-panel-plain'] = 'Reading the child’s Plasma panel without a cou
 LABELS['plasma-countdown-move'] = ('Moving the countdown to the start of the child’s Plasma panel '
                                    'and reading it after Plasma’s next check')
 # Native observations of the child's Plasma desktop, run as the child (see
-# PLASMA_WINDOWS_SCRIPT): turn on Qt accessibility for apps started later;
+# PLASMA_WINDOWS_SCRIPT): turn on Qt accessibility, which Kubuntu's Plasma
+# reads when it starts and Fedora's takes at once, for that session only;
 # read the one request window, focused and fullscreen on the panel's output
 # in the current activity and desktop; press the panel's countdown again
 # while it is open, observing the fresh activation token delivered to it;
@@ -132,7 +133,7 @@ for _action in PLASMA_WINDOW_ACTIONS:
     BINDINGS['child-' + _action] = ('child', _action)
 # The administrator's launcher is public from the parent's next sign-in.
 BINDINGS['parent-plasma-accessibility'] = ('parent', 'plasma-accessibility')
-LABELS['plasma-accessibility'] = 'Turning on Qt accessibility for the next Plasma sign-in'
+LABELS['plasma-accessibility'] = 'Turning on Qt accessibility for Plasma'
 LABELS['plasma-request-window'] = 'Reading the request window in KWin: one, focused and fullscreen'
 LABELS['plasma-request-again'] = 'Pressing the panel countdown again while the request window is open'
 LABELS['plasma-countdown-menu'] = 'Opening the countdown menu and closing it from the panel clock'

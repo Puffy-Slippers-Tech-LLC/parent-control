@@ -9315,7 +9315,7 @@ class AccessibleUI:
                 auto_closes = auto_closes or (threshold >= 60 and warning['visible']
                                               and warning['countdown'] is not None and warning['countdown'] <= 5)
             if native is not None and not locked:
-                native.sample(None if emission is None else emission['read_bounds'][0])
+                native.sample(None if emission is None else emission['read_bounds'][0], current=warning is not None)
             if not history and fullscreen is not None and emission is not None:
                 visibility = self._fullscreen_reminder_result(
                     session, emission, game_application, game_before, fullscreen, history=history)
@@ -18728,7 +18728,7 @@ class PlasmaReminderWindows:
     def __init__(self, game_pid, show):
         require(type(game_pid) is int and game_pid > 0 and type(show) is bool, 'ui:plasma-reminder-binding')
         self.game_pid, self.show = game_pid, show
-        self.before, self.popups, self.held = set(), {}, []
+        self.others, self.popups, self.held = set(), {}, []
         self.left = None
         self.samples = 0
 
@@ -18736,7 +18736,8 @@ class PlasmaReminderWindows:
         """Whether the warning may be on screen: at once when on, only after leaving fullscreen when off."""
         return self.show or self.left is not None
 
-    def sample(self, delivered_ns):
+    def sample(self, delivered_ns, *, current):
+        """`current`: whether the product, read just before, still holds the delivered warning."""
         state = plasma_kwin_state()
         now = time.monotonic_ns()
         windows = state['windows']
@@ -18749,18 +18750,21 @@ class PlasmaReminderWindows:
         require(game['fullscreen'] is (self.left is None), 'ui:plasma-reminder-game-state')
         notes = {window['id']: window for window in windows if window['notification'] and window['pid'] == shell}
         self.samples += 1
+        if not current:
+            # KWin does not say whose notification a popup is. One that appears
+            # while no warning is held is another, such as Plasma's own notice
+            # that the network's connection check failed.
+            self.others |= set(notes) - set(self.popups)
         if delivered_ns is None:
-            # Notifications already on screen before the delivery are not the reminder.
-            self.before |= set(notes)
             return
-        current = {key: window for key, window in notes.items() if key not in self.before}
-        for key, window in current.items():
+        shown = {key: window for key, window in notes.items() if key not in self.others}
+        for key, window in shown.items():
             require(not window['active'] and window['output'] == output
                     and window['stacking'] > game['stacking'], 'ui:plasma-reminder-popup')
             entry = self.popups.setdefault(key, {'first': now, 'gone': None})
             require(entry['gone'] is None, 'ui:plasma-reminder-reappeared')
         for key, entry in self.popups.items():
-            if key not in current and entry['gone'] is None:
+            if key not in shown and entry['gone'] is None:
                 entry['gone'] = now
         require(len(self.popups) <= 1, 'ui:plasma-reminder-repeated')
         if not self.show and self.left is None:

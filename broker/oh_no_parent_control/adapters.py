@@ -112,6 +112,13 @@ def _bounded_deadline(timeout_seconds: float) -> float:
     return time.monotonic() + min(timeout_seconds, CALL_TIMEOUT_MS / 1000)
 
 
+def _session_gone(error) -> bool:
+    """Whether logind reports that it no longer has the session."""
+    return Gio.dbus_error_get_remote_error(error) in {
+        "org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.login1.NoSuchSession",
+    }
+
+
 def _read_login_display(read, user_path):
     display, = read(
         LOGIN_NAME, user_path, PROPERTIES_INTERFACE, "Get",
@@ -210,11 +217,19 @@ class LogindSessions:
         try:
             return self._get(path, deadline)
         except GLib.Error as error:
-            if Gio.dbus_error_get_remote_error(error) in {
-                "org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.login1.NoSuchSession",
-            }:
+            if _session_gone(error):
                 return None
             raise
+
+    def _signed_out(self, path, deadline):
+        """Whether a listed login is closing or has ended since the listing."""
+        try:
+            session, _seat = self._read_session(path, deadline)
+        except GLib.Error as error:
+            if _session_gone(error):
+                return True
+            raise
+        return session.state == "closing"
 
     def locker_session(self, uid: int, pid: int, *, timeout_seconds: float) -> SessionState:
         """Bind the direct PAM peer to a currently locked Plasma desktop."""
@@ -269,11 +284,18 @@ class LogindSessions:
         if display is not None:
             # Plasma's systemd user service can run outside the login scope.
             # In that case require exactly one login of this UID on the seat
-            # before accepting the user manager's display association.
+            # before accepting the user manager's display association. A
+            # signed-out login can stay listed as closing while a leftover
+            # process exits. Ignore it, as counting and policy reload do.
             entries, = read(LOGIN_NAME, LOGIN_PATH, LOGIN_MANAGER_INTERFACE,
                             "ListSessions", None, "(a(susso))")
-            if [(sid, path) for sid, uid, _, listed_seat, path in entries
-                    if uid == session.uid and listed_seat == seat] != [(session.session_id, session.path)]:
+            logins = [(sid, listed_path) for sid, uid, _, listed_seat, listed_path in entries
+                      if uid == session.uid and listed_seat == seat]
+            selected = (session.session_id, session.path)
+            if selected not in logins:
+                return False
+            logins.remove(selected)
+            if not all(observed._signed_out(listed_path, deadline) for _sid, listed_path in logins):
                 return False
         logind_pid, = read(DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, "GetConnectionUnixProcessID",
                             GLib.Variant("(s)", (owner,)), "(u)")

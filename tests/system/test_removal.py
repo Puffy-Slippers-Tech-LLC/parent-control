@@ -36,17 +36,16 @@ def test_remove_reboot_reinstall(record_testsuite_property, capfd):
     phase = os.environ['ONPC_SYSTEM_PHASE']
 
     def enter(step):
-        # The controller performs guarded SDDM password entry for this step.
+        # The controller performs this guarded step at the Plasma greeter or desktop.
         from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
         with capfd.disabled():
             wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-PLASMA-SESSION ' + step, timeout=660)
 
-    if phase in ('removed-rebooted', 'reinstalled-rebooted', 'purged-rebooted'):
-        {'removed-rebooted': removed_rebooted, 'reinstalled-rebooted': reinstalled_rebooted,
-         'purged-rebooted': purged_rebooted}[phase](record_testsuite_property, enter)
+    if phase == 'purge-reinstalled-rebooted':
+        purge_reinstalled_rebooted(record_testsuite_property)
         return
-    {'removal': remove, 'purge-reinstalled-rebooted': purge_reinstalled_rebooted}[phase](
-        record_testsuite_property)
+    {'removal': remove, 'removed-rebooted': removed_rebooted, 'reinstalled-rebooted': reinstalled_rebooted,
+     'purged-rebooted': purged_rebooted}[phase](record_testsuite_property, enter)
 
 
 def test_aborted_cleanup_rollback_retry(record_testsuite_property):

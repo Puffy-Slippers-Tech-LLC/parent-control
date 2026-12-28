@@ -20,15 +20,31 @@ retried; machine APT configuration is unchanged.
 
 Before unpacking an upgrade, the shared DEB/RPM lifecycle stops the broker,
 validates the package-owned kiosk identity, and temporarily expires that account
-to block new entry. It asks logind to kill that user's session, then systemd to
-stop that user's slice, `user-UID.slice`. Killing the session first keeps another
-desktop in front on GDM and avoids SDDM's
-[black screen after logind Terminate](Broker.md#allowance-pause). Stopping the
+to block new entry. It then ends that user's session through logind, by the
+login manager that opened it, as the broker
+[ends a desktop](Broker.md#allowance-pause):
+
+- **SDDM and Plasma Login Manager:** SIGTERM to the session leader, the
+  manager's helper. The helper stops the station and closes the session
+  before its manager [switches to another terminal](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Seat.cpp).
+  After SIGKILL the manager switches while logind is still resetting the
+  station's terminal. The reset cancels the switch. The manager then waits for
+  that terminal and starts no sign-in screen, so the screen stays black
+  until someone changes terminal from the keyboard.
+- **GDM and any other session:** SIGKILL for the whole session, which keeps
+  another desktop in front on GDM. A session whose helper has already gone,
+  or whose login manager cannot be read, is killed the same way.
+
+Once logind no longer lists a session that a helper is closing, systemd stops
+that user's slice, `user-UID.slice`. An earlier stop would send SIGHUP to SDDM's
+helper, [another black screen](Broker.md#allowance-pause). Stopping the
 slice also ends a user manager that logind no longer tracks. logind leaves one
 behind when the computer suspends within seconds of leaving the station: it
 cannot stop the frozen manager and does not retry. If the
 station has not exited after three seconds, it requests SIGKILL for that same
 slice, then allows five more seconds for lease release and executor exit.
+A session that a helper is still closing by then gets only that SIGKILL,
+without the earlier stop.
 Each logind or systemd command has its own five-second timeout. An
 unreleased lease or failed native operation preserves quarantine and recovery
 state and fails with a retryable diagnostic. Parent and child desktop sessions

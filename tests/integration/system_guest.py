@@ -556,11 +556,15 @@ def sddm_active():
     return unit_properties(DISPLAY, 'Id')['Id'] == 'sddm.service'
 
 
+def plasma_active():
+    """Whether SDDM or Plasma Login Manager signs users in, and so into Plasma."""
+    return unit_properties(DISPLAY, 'Id')['Id'] in ('sddm.service', PLASMA_LOGIN)
+
+
 def plasma_login_service():
     """The live Plasma login manager's desktop PAM service: SDDM or Plasma Login Manager."""
-    manager = unit_properties(DISPLAY, 'Id')['Id']
-    require(manager in ('sddm.service', PLASMA_LOGIN), 'plasma:display-manager')
-    return manager.removesuffix('.service')
+    require(plasma_active(), 'plasma:display-manager')
+    return unit_properties(DISPLAY, 'Id')['Id'].removesuffix('.service')
 
 
 def display_pam_services():
@@ -601,8 +605,11 @@ def pam_service_state():
     return services
 
 
-def fedora_kde_packages(phase):
-    """Save the transaction's two RPM inventories alongside normal diagnostics."""
+def fedora_kde_packages(phase, *, clean):
+    """Save the transaction's two RPM inventories alongside normal diagnostics.
+
+    `gnome` names the installed GNOME packages; a clean computer has none.
+    """
     enable_diagnostics()
     release = os_release()
     require((release.get('ID'), release.get('VARIANT_ID')) == ('fedora', 'kde'),
@@ -610,14 +617,14 @@ def fedora_kde_packages(phase):
     packages = sorted(run(['rpm', '-qa', '--queryformat',
                            '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n']).splitlines())
     manager = unit_properties(DISPLAY, 'Id', 'FragmentPath')
-    observation = {'packages': packages, 'manager': manager}
+    names = {row.split('\t')[0] for row in packages}
+    observation = {'packages': packages, 'manager': manager, 'gnome': sorted(names & {'gdm', 'gnome-shell'})}
     path = commands.directory / f'fedora-kde-packages-{phase}.txt'
     with path.open('x') as stream:
         os.fchmod(stream.fileno(), 0o600)
         json.dump(observation, stream, indent=2)
-    names = {row.split('\t')[0] for row in packages}
     require({'plasma-login-manager', 'plasma-workspace'} <= names
-            and names.isdisjoint({'gdm', 'gnome-shell'}), f'fedora-kde:package-set-{phase}')
+            and not (clean and observation['gnome']), f'fedora-kde:package-set-{phase}')
     require(manager['Id'] == PLASMA_LOGIN and Path(manager['FragmentPath']).name == PLASMA_LOGIN,
             f'fedora-kde:display-manager-{phase}')
     return observation
@@ -693,9 +700,9 @@ def verify_fedora_kde_install(before, *, reboot_required):
     require(not audit['denials'], 'fedora-kde:related-selinux-denial')
 
 
-def before_install(*, clean_fedora_kde=False):
+def before_install(*, fedora_kde=False, clean=False):
     marker = guard()
-    kde = fedora_kde_packages('before') if clean_fedora_kde else None
+    kde = fedora_kde_packages('before', clean=clean) if fedora_kde else None
     status = (kde['packages'] if kde is not None else
               run(['rpm', '-qa', '--queryformat', '%{NAME}\n'] if package_path().suffix == '.rpm'
                   else ['dpkg-query', '-W', '-f=${Package}\t${db:Status-Abbrev}\n']).splitlines())
@@ -714,13 +721,15 @@ def before_install(*, clean_fedora_kde=False):
         **({'fedora_kde': kde} if kde is not None else {}),
     }))
     print('onpc-system: stage=pre-install outcome=passed', flush=True)
+    return kde
 
 
-def install(*, kiosk_examples=False, clean_fedora_kde=False):
-    before_install(clean_fedora_kde=clean_fedora_kde)
+def install(*, kiosk_examples=False, fedora_kde=False, clean=False):
+    before = before_install(fedora_kde=fedora_kde, clean=clean)
     transaction = install_package(recommends=kiosk_examples)
-    if clean_fedora_kde:
-        after = fedora_kde_packages('after')
+    if fedora_kde:
+        after = fedora_kde_packages('after', clean=clean)
+        require(after['gnome'] == before['gnome'], 'fedora-kde:gnome-packages-changed')
         require('oh-no-parent-control' in {row.split('\t')[0] for row in after['packages']},
                 'fedora-kde:product-missing-after-install')
         stdout = transaction.read_text(errors='replace')
@@ -1239,11 +1248,13 @@ def prepare_activation_greeter():
     for line in sessions.splitlines():
         session = line.split()[0]
         properties = run(['loginctl', 'show-session', session, '--property=Class',
-                          '--property=Type'])
+                          '--property=Type', '--property=State'])
         values = dict(row.split('=', 1) for row in properties.splitlines())
-        require(set(values) == {'Class', 'Type'} and all(values.values()),
+        require(set(values) == {'Class', 'Type', 'State'} and all(values.values()),
                 'kiosk-activation:session-state-unavailable')
-        require(values.get('Class') == 'greeter' or
+        # A signed-out session stays listed until its last process exits;
+        # Fedora 45's keyring helper runs for two minutes after sign-in.
+        require(values.get('Class') == 'greeter' or values['State'] == 'closing' or
                 values.get('Type') not in ('wayland', 'x11'),
                 'kiosk-activation:personal-session-active')
     run(['systemctl', 'restart', DISPLAY], timeout=120)
@@ -1657,8 +1668,8 @@ def main(argv=None):
             install_setup(kiosk_examples=True)
         elif argv == ['install', '--kiosk-examples']:
             install(kiosk_examples=True)
-        elif argv == ['install', '--clean-fedora-kde']:
-            install(clean_fedora_kde=True)
+        elif argv in (['install', '--fedora-kde'], ['install', '--clean-fedora-kde']):
+            install(fedora_kde=True, clean=argv[1] == '--clean-fedora-kde')
         else:
             require(argv in (['guard'], ['before-install'], ['install'],
                              ['install-previous'], ['upgrade'], ['install-setup'],

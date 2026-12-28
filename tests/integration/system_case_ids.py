@@ -688,6 +688,8 @@ CASES = (
                  'Keep saved time and an outside timer after an interrupted Plasma sign-in, then replace it once'),
     CaseIdentity(332, 'session', 'test_plasma_panel_activation_recovery',
                  'Add the Plasma countdown widget once its missing panel returns'),
+    CaseIdentity(333, 'package', 'test_plasma_native_pam_refresh',
+                 'Keep child limits on Plasma sign-in and unlock through Fedora’s own system updates'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

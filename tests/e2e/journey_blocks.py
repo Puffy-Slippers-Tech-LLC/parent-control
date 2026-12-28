@@ -638,13 +638,14 @@ def plasma_locker_unlock(name, result):
     exit, the parent signs in through SDDM and signs out first. Once the lock screen
     holds its hidden box, a repeated key wakes it. Before an `unlocked` answer
     the same password box stays open for over five minutes and another key shows
-    it again. Two fresh recipient proofs precede one password and one Unlock.
+    it again; `unlocked-at-once` skips that wait. Two fresh recipient proofs
+    precede one password and one Unlock.
     `time-denied` reads the exhaustion explanation on a desktop that stays
-    locked; `unlocked` ends at the same session, unlocked.
+    locked; the unlocked results end at the same session, unlocked.
     `onpc_sddm::locker_unlock` performs the same entry; its challenge is
     `{name}-login`, declared through `sddm_challenges` with the child role.
     """
-    require(result in ('time-denied', 'unlocked') and re.fullmatch(r'[a-z][a-z0-9-]*', name),
+    require(result in ('time-denied', 'unlocked', 'unlocked-at-once') and re.fullmatch(r'[a-z][a-z0-9-]*', name),
             'journey:plasma-locker-entry')
     return {
         f'{name}-ready': 'ui:plasma-locker-child-ready',

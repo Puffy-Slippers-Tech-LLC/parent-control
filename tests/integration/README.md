@@ -1035,16 +1035,18 @@ The reboot endpoint checks selected session/PAM composition and both ordinary
 roles' real execution and scope controls with Fedora SELinux enforcement enabled.
 It supplies no removed private-policy or execution-fence proof. Deliberate reachable
 escape-route checks remain with their independently allocated histories.
-On Kubuntu the history probes SDDM's `sddm` service in place of `gdm-password`.
-Its second fault refuses the exact
+On Kubuntu and Fedora KDE the history probes the `sddm` or `plasmalogin`
+service in place of `gdm-password`. On Kubuntu its second fault refuses the exact
 `systemd-tmpfiles --create /usr/lib/tmpfiles.d/oh-no-parent-control-plasma.conf`
 that begins the owned SDDM/Plasma activation after distro PAM activation. At
 that pause the gate wraps the Plasma entry, the SDDM drop-in is absent and
-installed readiness refuses. The station has a native empty password while
-account expiry denies admission. After retry, a standalone SDDM account check
-must fail with the shared route's journal record because it has no verified
-greeter request. After reboot, the controller opens
-the station from its SDDM tile and exits to the account list through the
+installed readiness refuses. On Fedora KDE it refuses the bus reload that ends
+the activation: the PAM files are written, while the station's shell link and
+the activation marker are absent. The station has a native empty password while
+account expiry denies admission. After retry, a standalone account check of the
+login manager must fail with the shared route's journal record because it has no
+verified greeter request. After reboot, the controller opens
+the station from its tile and exits to the account list through the
 guarded request-station route.
 
 `enforcement` → `test_kiosk_execution_confinement` includes checks of the installed
@@ -1110,23 +1112,32 @@ reconstructing a dependent history cannot pull in selected system-5 behavior.
 The family queue therefore schedules one installation history while retaining
 each dependent history's readiness. See the
 [installed-package reboot observation](#installed-package-reboot-observation).
-On Kubuntu the history captures and restores the SDDM and native KScreenLocker
-PAM services and checks GNOME extension state only where GNOME's schema exists.
+On Kubuntu and Fedora KDE the history captures and restores the login manager's
+and native KScreenLocker PAM services and checks GNOME extension state only where
+GNOME's schema exists.
 Before removal, the active Plasma integration must be ready even when GNOME is
 also installed. Clearing any recorded GNOME extension state remains a removal check.
-Like a computer in use, the child first signs in to Plasma once at SDDM. The
-package is then installed with its recommendations, so both GNOME Kiosk example
-sessions stay installed throughout.
-Removal must drop the owned SDDM drop-in, Plasma environment
+Like a computer in use, the child first signs in to Plasma once at the greeter.
+On Kubuntu the package is then installed with its recommendations, so both GNOME
+Kiosk example sessions stay installed throughout. Fedora KDE may also have GNOME
+installed; the package must add neither GDM nor GNOME Shell.
+Removal must drop the owned SDDM drop-in or Plasma Login Manager adapters and
+markers, the station's shell link, Plasma environment
 scripts, locker socket and policy, and session-gate overrides. An administrator's
-locker configuration and the distribution's Plasma files survive. An edited
+locker configuration and the distribution's Plasma files survive. Fedora also
+requires no `onpc-*` SELinux module, the original authselect selection and the
+restored policy's labels on the sign-in and Plasma files. An edited
 `/etc/pam.d/kde` is the representative Plasma-owned conflict. Synthetic station
 admission and the held lease use the shared `login` account gate, which takes
-the same lease; SDDM's own account step must refuse without SDDM's station
-authentication. After the removal and purge reboots, the controller signs the
-child in at SDDM with a password, with the session menu untouched. Plasma must
-open rather than a now visible example. Before the purge SDDM remembers the
-gated copy, which removal points back to the original entry. Desktop health then requires
+the same lease; the login manager's own account step must refuse without its
+station authentication. The greeter still running after removal or purge may
+show the station's tile, but pressing it must open nothing. After the reboot the
+tile must be gone. The controller then signs the
+child in with a password, with the session menu untouched. Plasma must
+open rather than a now visible example, and the same desktop must lock and
+unlock natively. Before the purge SDDM remembers the
+gated copy, which removal points back to the original entry. Plasma Login Manager
+remembers each account's desktop by file name. Desktop health then requires
 Plasma's screen saver service in place of GDM automatic sign-in, GNOME Shell
 and the separate password probe.
 After removal the parent turns on Qt accessibility and signs in again. The
@@ -1134,32 +1145,38 @@ package is reinstalled from that open desktop, which must stay in front. Its
 Plasma launcher then finds Parent as the top result and opens it once; Close
 dismisses the restart notice. Before the reinstall reboot the child opens the
 Child App: Close on the restart notice keeps the boot, and Reboot now from the
-reopened app restarts to a usable SDDM greeter.
+reopened app restarts to a usable greeter.
 On DEB targets removal also seeds Hard for the Firefox Snap, as in
 [system 323](#firefox-at-desktop-entry): the child's launch is denied and
 another child's allowed. Removal must retire the kernel pins and per-account
 markers and allow the child's launch again.
-After the reinstall reboot on Kubuntu the dpkg trigger must watch every
-KScreenLocker service that Kubuntu's packages ship. Each `/etc/pam.d/kde*`
-wrapper must name its native rules. The examples stay installed and hidden from
-SDDM's menu, and the station tile is selected for the Breeze-based theme.
+After the reinstall reboot each `/etc/pam.d/kde*`
+wrapper must name its native rules. On Kubuntu the dpkg trigger must watch every
+KScreenLocker service that Kubuntu's packages ship. The examples stay installed
+and hidden from SDDM's menu, and the station tile is selected for the
+Breeze-based theme.
 The controller signs the child and parent into Plasma, locks both and returns
-to the greeter. The child's live session has stock Kubuntu look and feel, as
+to the greeter. The child's live session has the distribution's look and feel, as
 does a fresh account, while an explicit personal choice is kept. The parent's
 sign-out brings the child's lock screen forward. Its password box stays open
 for over five minutes, then a real password unlocks the same session. Parent
-then names Kubuntu as experimental, or shows no platform notice once the
-installed support map marks Kubuntu as supported. SDDM still remembers the
-gated Plasma entry. Only then is the paused balance with soft-app time
+then names the system as experimental, or shows no platform notice once the
+installed support map marks it as supported. The greeter still remembers
+Plasma for each account. Only then is the paused balance with soft-app time
 seeded, because a child's sign-in would start it. The station is then opened
 from its tile, and its lease must be held. The same package is reinstalled.
-Configuration must close the station and release the lease. Both locked
-desktops must be retained, and the greeter must be reachable. SDDM may hand
+Parent is still open on its locked desktop, so its background refresh may record
+the broker's [pause for the package change](../../docs/SystemDesign/Frontends.md#main-flows).
+Configuration must close the station and release the lease. logind must not
+warn that the login manager changed terminal while the station's was being
+reset, the [race behind a black screen](../../docs/SystemDesign/Lifecycle.md#startup-sign-in-and-update-lifecycle).
+Both locked
+desktops must be retained, and the greeter must be reachable. The login manager may hand
 the seat to a retained desktop, whose lock screen returns to the greeter.
 Saved choices and the exact balance must be unchanged before a fresh station
 entry. Cancel must return directly to the account list. The station's user
 manager then stops before the purge.
-After the purge reinstall an administrator's `/etc/sddm.conf` theme must
+After the purge reinstall on Kubuntu an administrator's `/etc/sddm.conf` theme must
 survive a further reinstall and removal, with no station tile selected.
 
 `removal::test_aborted_cleanup_rollback_retry` is the focused aborted-cleanup
@@ -1794,6 +1811,36 @@ countdown through the child's own endpoint and record `core.panel-recovered`.
 After the worker's 60-second check the same widget and layout remain. Limits are
 then turned off and the child signs out. Customer panel journeys stay in E2E
 cases 289, 333 and 334.
+
+### Fedora's native Plasma updates
+
+System **333** (`package::test_plasma_native_pam_refresh`) runs on Fedora KDE
+from the installed app snapshot, in an attempt of its own. It repacks the
+installed `plasma-workspace` with only its locker PAM files changed, signs each
+package with a throwaway key and installs it through DNF with signature checks,
+so the product's [RPM file triggers](../../docs/SystemDesign/Plasma.md#native-pam-updates)
+run in real transactions. The lease restores the native package and key.
+
+A limited child signs in and unlocks. Replacing one rule file and dropping
+another must leave every wrapper on the current native rules, without the
+dropped file's copies. With the native `kde` rules in place of the wrapper, the
+common hook must refuse the child's right password at the lock-screen service
+and accept the parent's. The next refresh wraps them again.
+
+A wrapper edited by hand must be kept through the next update. An update whose
+refresh cannot reload the bus follows. DNF can report either as failed, so the
+check confirms that the new package is installed. After each, the greeter must refuse
+the child's right password and leave the locked desktop alone, until a completed
+refresh lets the child return to it. Each update runs with the child's desktop
+in front, because one behind an open greeter
+[needs a new greeter](../../docs/SystemDesign/Plasma.md#evidence-for-a-return-through-sddm)
+before the child can return. A reinstall stopped at the same reload
+withdraws the activation marker. Another native update must then refresh the
+wrappers and still leave entry closed. Only a completed reinstall admits
+the child again. The parent's lock-screen password works at every stage.
+Removal must then restore the updated native rules and accept both accounts.
+[Case 6](#running-the-current-installed-suite) covers the rest of removal, and
+E2E work owns product upgrades.
 
 ### Firefox at desktop entry
 

@@ -463,15 +463,18 @@ def test_fresh_kiosk_preparation_tolerates_a_process_exiting_during_the_scan(tmp
     assert machine.expires == 1
 
 
+@pytest.mark.parametrize('manager', ['gdm-password', 'sddm', 'plasmalogin'])
 @pytest.mark.parametrize('exit_at', ['logout', 'own-exit', 'orphan', 'kill', 'slow-kill', 'stuck'])
 def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
-        tmp_path, monkeypatch, exit_at):
+        tmp_path, monkeypatch, exit_at, manager):
     import fcntl
     import os
     from types import SimpleNamespace
 
     machine = prepared_lifecycle_machine(tmp_path, monkeypatch, installed=False)
     migration = machine.migration
+    # Both Plasma managers' helpers close the session on SIGTERM; GDM's worker is killed.
+    helper = manager != 'gdm-password'
     lock = migration.LOCKS[0]
     lock.touch(mode=0o600)
     inode = lock.stat().st_ino
@@ -494,10 +497,15 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
 
     def sleep(seconds):
         clock[0] += seconds
-        if exit_at in ('logout', 'own-exit') and clock[0] >= 0.2:
+        if clock[0] >= 0.2 and (exit_at == 'own-exit' or exit_at == 'logout' and not helper):
             release()
 
     kill_sessions = [['loginctl', 'kill-session', '--signal=KILL', session] for session in ('9', '8')]
+    end_sessions = kill_sessions
+    if helper:
+        # A helper that has already gone leaves only the rest of its session to kill.
+        close = ['loginctl', 'kill-session', '--kill-whom=leader', '--signal=TERM', '8']
+        end_sessions = [kill_sessions[0], close, *(kill_sessions[1:] if exit_at == 'own-exit' else ())]
     stop = ['systemctl', 'stop', '--no-block', 'user-1006.slice']
     kill = ['systemctl', 'kill', '--signal=KILL', 'user-1006.slice']
 
@@ -509,16 +517,29 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
         assert machine.expires == 1
         if arguments[-1] == 'list-sessions':
             # logind can forget a station whose user manager still holds the lease.
-            return SimpleNamespace(stdout='3 1001 parent seat0\n' + (
-                f'9 1006 {migration.USER} -\n8 1006 {migration.USER} seat0\n' if exit_at != 'orphan' else ''))
+            # It drops a helper's session once the helper has closed it.
+            rows = ['3 1001 parent seat0']
+            if exit_at != 'orphan':
+                rows.append(f'9 1006 {migration.USER} -')
+                if not (helper and exit_at == 'logout' and clock[0] >= 0.2):
+                    rows.append(f'8 1006 {migration.USER} seat0')
+            return SimpleNamespace(stdout='\n'.join(rows) + '\n')
+        if arguments[2] == 'show-session':
+            assert arguments[3:5] == ['--property=Service', '--value']
+            return SimpleNamespace(stdout={'9': 'systemd-user', '8': manager}[arguments[5]] + '\n')
         command = [arguments[0], *arguments[2:]]
         commands.append(command)
-        assert command in (*kill_sessions, stop, kill)
-        if (command == kill_sessions[0] or command in kill_sessions and exit_at == 'own-exit' or
+        assert command in (*end_sessions, stop, kill)
+        if (command == end_sessions[0] or command in end_sessions and exit_at == 'own-exit' or
                 command == kill and exit_at == 'stuck'):
             # The user manager's session has no processes, the station may already
             # be gone, and a holder outside the slice leaves nothing to kill.
             raise migration.subprocess.CalledProcessError(1, arguments)
+        if command == stop and helper and exit_at == 'logout':
+            # The user manager keeps the lease until its slice stops. The helper has
+            # gone by then: the stop's SIGHUP would leave SDDM on a black screen.
+            assert clock[0] >= 0.2
+            release()
         if command == stop and exit_at == 'orphan':
             release()
         if command == kill and exit_at in ('kill', 'slow-kill'):
@@ -540,9 +561,11 @@ def test_installation_closes_only_owned_station_and_waits_for_its_real_lease(
             assert not held
         assert lock.stat().st_ino == inode
         assert machine.expires == 1
-        # Stopping a live session sends SIGHUP, which leaves SDDM on a black screen, so kill it first.
-        assert commands == [*(kill_sessions if exit_at != 'orphan' else ()), stop,
-                            *([kill] if exit_at in ('kill', 'slow-kill', 'stuck') else ())]
+        # End the session first: stopping a live one sends SIGHUP. A helper that
+        # never closes its session gets no stop, only the final SIGKILL.
+        forced = exit_at in ('kill', 'slow-kill', 'stuck')
+        assert commands == [*(end_sessions if exit_at != 'orphan' else ()),
+                            *([] if helper and forced else [stop]), *([kill] if forced else ())]
     finally:
         release()
 

@@ -200,14 +200,14 @@ sub _cancelled_station {
 # Matches journey_blocks.plasma_locker_unlock, starting at the child's retained
 # lock screen. Once the lock screen holds its hidden box, Up Arrow wakes it.
 # Plasma can lose the first key after a desktop returns, so it is pressed twice.
-# Before an unlock the controller keeps the same box open for over five
-# minutes, and another Up Arrow shows it again. After two fresh recipient
+# Before an `unlocked` result the controller keeps the same box open for over
+# five minutes, and another Up Arrow shows it again. After two fresh recipient
 # proofs the password is typed once; the controller presses Unlock once.
 sub locker_unlock {
     onpc_progress::operation('Answering the child’s Plasma lock screen');
     my ($journey, $name, $result) = @_;
     die 'sddm:locker-binding' unless @_ == 3 && ref($journey) eq 'onpc_journey' && !$journey->{review}
-        && $name =~ /\A[a-z][a-z0-9-]*\z/ && $result =~ /\A(?:time-denied|unlocked)\z/;
+        && $name =~ /\A[a-z][a-z0-9-]*\z/ && $result =~ /\A(?:time-denied|unlocked|unlocked-at-once)\z/;
     my $binding = $journey->{challenges}{"$name-login"};
     die 'sddm:locker-binding' unless ref($binding) eq 'ARRAY'
         && join('/', @$binding) eq "child/$name-recipient/$name-recipient-rechecked";
@@ -665,24 +665,32 @@ sub fixture_station {
 }
 
 # Matches desktop_session.fixture_plasma_plan: one Plasma step for an installed
-# check. `locker` answers the child's lock screen; `launcher` opens Parent from
-# Plasma's launcher, whose modal the controller closes; `parent-notice` signs
-# Parent in before the controller opens Parent; `activation-modal` signs the
-# child in before the controller's Close and Reboot now.
+# check. `locker` answers the child's lock screen after the held password box
+# and `unlock` at once; `launcher` opens Parent from Plasma's launcher, whose
+# modal the controller closes; `parent-notice` signs Parent in before the
+# controller opens Parent; `activation-modal` signs the child in before the
+# controller's Close and Reboot now; after removal `station-removed` and
+# `station-gone` only wake the greeter for the controller.
 sub fixture_plasma {
     onpc_progress::operation('Using Plasma for an installed check');
-    my ($exchange, $invocations, $challenges, $step) = @_;
-    # The launcher step has no password entry and sends no challenge bindings.
+    my ($exchange, $invocations, $challenges, $step, $provider) = @_;
+    # Steps without password entry send no challenge bindings.
     $challenges //= {};
-    die 'sddm:fixture-plasma-plan' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH'
-        && defined($step) && $step =~ /\A(?:locker|launcher|parent-notice|activation-modal)\z/;
+    die 'sddm:fixture-plasma-plan' unless @_ == 5 && ref($exchange) eq 'CODE'
+        && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH' && $provider =~ /\A(?:sddm|plasmalogin)\z/
+        && defined($step)
+        && $step =~ /\A(?:locker|unlock|launcher|parent-notice|activation-modal|station-removed|station-gone)\z/;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'fixture-plasma', review => 0);
+    $journey->{provider} = $provider;
     $journey->declare_invocations($invocations);
     $journey->declare_challenges($challenges) if %$challenges;
     onpc_gdm::reattach_functional();
-    if ($step eq 'locker') {
-        locker_unlock($journey, 'child', 'unlocked');
+    if ($step eq 'locker' || $step eq 'unlock') {
+        locker_unlock($journey, 'child', $step eq 'locker' ? 'unlocked' : 'unlocked-at-once');
+    } elsif ($step =~ /\Astation-/) {
+        _consume_input_receipt($journey, 'station-greeter');
+        testapi::send_key('shift') if $provider eq 'sddm';
+        _consume_input_receipt($journey, 'station-tile');
     } elsif ($step eq 'launcher') {
         _key($journey, 'launcher-ready', 'alt-f1');
         _consume_input_receipt($journey, 'launcher-search');

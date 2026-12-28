@@ -2759,5 +2759,20 @@
       "Wait for the panel service to check the widget again, then turn limits off and sign out."
     ],
     "expected": "Turning limits on succeeds and daily time starts counting while the widget cannot be added, and the broker reports the missing panel with a layout warning. Once the panel returns, the next retry adds one working countdown just before the clock with the original widgets around it, records the recovery and keeps that same widget after its next check, with no further save or grant."
+  },
+  "333": {
+    "summary": "Keep a child's limits on Plasma sign-in and unlock while Fedora updates its own sign-in rules.",
+    "steps": [
+      "Sign a limited child in at Plasma Login Manager and unlock the desktop with the password.",
+      "Install signed Plasma updates that replace one lock-screen rule file and drop another, then unlock again.",
+      "Put the unprotected native rules in place and try both the child's and the parent's right password.",
+      "Edit the protected rules by hand, install another update, lock the desktop and try to return to it.",
+      "Undo the edit, finish the refresh and return.",
+      "Interrupt the next update's refresh, lock the desktop and try again, then finish the refresh and return.",
+      "Sign out, interrupt a reinstall, install another native update and try to sign in.",
+      "Reinstall and sign the child in.",
+      "Remove the product and try both right passwords."
+    ],
+    "expected": "Completed updates keep the latest native rules behind the child's protection. A missing protection, a local edit, an interrupted refresh or an interrupted setup refuses the child's right password, keeps the edit and the locked desktop, and never affects the parent. Each supported retry opens the child's entry again. Removal puts back the latest native rules, which accept both accounts."
   }
 }

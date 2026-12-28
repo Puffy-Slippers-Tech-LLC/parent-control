@@ -76,6 +76,18 @@
       "Check the desktop menu. Jamie chooses Plasma, signs in and signs out."
     ]
   },
+  "E2E-080": {
+    "summary": "Check that on Fedora with both GNOME and Plasma the sign-in screen in use decides a limited child's desktop.",
+    "expected": "At Plasma Login Manager only Plasma opens for the limited child, a refused desktop does not replace the remembered GNOME, and GNOME already open stays until sign-out. At GDM only GNOME opens and a refused Plasma returns to the account list with GNOME saved. Parent's guidance follows the sign-in screen, and the station opens only its form at both. Restoring Plasma Login Manager restores its rules.",
+    "steps": [
+      "Riley leaves GNOME open; Jamie turns on Riley's limit with thirty minutes, reads the guidance and installs Sway. Riley signs out of GNOME.",
+      "Riley tries GNOME, Sway and Xfce, each refused, then chooses Plasma and signs in.",
+      "Choose GNOME for the station, open it and cancel, then open it again with GNOME remembered.",
+      "Select GDM and restart. Riley's Plasma is refused; Riley signs in to GNOME without choosing a desktop.",
+      "Jamie reads the guidance. Check Jordan's desktop menu and Plasma sign-in, then open the station and cancel.",
+      "Restore Plasma Login Manager and restart. Jamie reads the guidance, the station's tile opens its form, and Riley is refused GNOME and signs in to Plasma."
+    ]
+  },
   "E2E-077": {
     "summary": "Check that Riley's Plasma countdown follows Jamie's live saves, shows the right time, warns Riley, opens one request window and saves the timer when Riley pauses it.",
     "expected": "Turning the limit on adds one working countdown just before the clock; turning it off removes it, the time limit and any approved time and keeps the hour and app rules; turning it on again adds one countdown and keeps the other widgets. The countdown matches usable time and keeps a moved place and the animation choice. One request window opens and stays the only one; an approval refreshes the countdown. Riley's saved warning appears once in each interval, over the full-screen activity or after leaving it. Pause timer signs Riley out with the time saved, and the next sign-in starts it once.",

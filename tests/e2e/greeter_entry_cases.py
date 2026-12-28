@@ -17,7 +17,7 @@ from desktop_choice_case import DesktopAttemptJourney, desktop_attempt, visit_lo
 from installed_journey import JourneyPlan, record_installed_journey
 from journey_blocks import (limit_visit, parent_management, plasma_locker_unlock, prefixed_stages,
                             sddm_challenges, sddm_sign_in, sddm_station_entry, sddm_station_x11_refusal,
-                            station_tile_choice)
+                            station_entry, station_tile_choice)
 from kubuntu_sddm_sign_in import (APP_RULES, CHILD_DESKTOP, CHILD_WORK, LOCKER_CHOICES, LOCKER_REQUEST,
                                   PARENT_COMMANDS, REPORT_ACTIONS, SAVE_REQUEST, ZERO_LIMIT_CHECKS,
                                   PlasmaLockerJourney, SavedTimeJourney, SddmExportJourney, StationApprovalJourney,
@@ -395,6 +395,97 @@ FEDORA_STATION_PLAN = history('fedora-station-entry', 'fedora_station_entry', st
     stage_actions={'child-desktop': 'keep-ssh-session'})
 
 
+def without_layout(name):
+    """`cancelled_station` for a history that saves no Plasma screen layout.
+
+    Selecting Riley and the request tab answers each child's first-use Preferences."""
+    return {f'{name}-branch': 'ui:station-default-entry', f'{name}-child': 'ui:kiosk-request-child',
+            f'{name}-request-tab': 'ui:kiosk-saved-tab-request', **station_left(name, FEDORA)}
+
+
+# Fedora KDE with GNOME, Xfce and GDM installed; `onpc_sddm::run_fedora_mixed_desktop_sign_in`.
+# Riley, still without limits, leaves GNOME open. Jamie gives Riley 30 minutes
+# and reads the Plasma Login Manager guidance; Riley's open GNOME stays until
+# Riley signs out of it. With time left the remembered GNOME, Sway, installed
+# later, and Xfce (X11) are refused, GNOME stays remembered and Plasma opens.
+# With GNOME chosen and then remembered, the station's tile opens only its form.
+# After GDM is selected GNOME is the admitted desktop, Plasma is refused with
+# GNOME saved, Parent says so, and the station is one desktop choice for an
+# ordinary account and a form for its own. With Plasma Login Manager restored
+# its guidance, station tile and choices hold again.
+FEDORA_MIXED_PLAN = history('fedora-mixed-desktop-sign-in', 'fedora_mixed_desktop_sign_in', (
+    {**sddm_sign_in('child', 'open', session='gnome', provider=FEDORA),
+     'open-desktop': 'system:desktop-child-gnome-plasmalogin-opened',
+     # The form keeps Riley's GNOME for an account with no remembered desktop.
+     **limits(sddm_sign_in('parent', session='plasma', provider=FEDORA), 30, FEDORA),
+     'notice': PLASMA_NOTICES[FEDORA],
+     'platform': 'ui:parent-platform-notice',
+     'open-left': 'system:desktop-child-gnome-plasmalogin-left',
+     'parent-logout': 'system:parent-plasma-logout'},
+    {**sddm_sign_in('child', 'child-gnome', session='gnome', result='refused', provider=FEDORA),
+     **sddm_sign_in('child', 'child-sway', session='sway', result='refused', provider=FEDORA),
+     **sddm_sign_in('child', 'child-xfce', session='xfce', result='refused', provider=FEDORA),
+     'child-remembered': 'system:desktop-child-gnome-plasmalogin-saved',
+     **sddm_sign_in('child', session='plasma', provider=FEDORA),
+     'child-desktop': 'system:child-plasma-desktop',
+     'child-logout': 'system:child-plasma-logout'},
+    {**station_tile_choice('chosen', 'gnome', FEDORA), **without_layout('chosen'),
+     **station_tile_choice('remembered', provider=FEDORA),
+     'remembered-session': 'ui:plasmalogin-session-gnome', **without_layout('remembered')},
+    {'select-gdm': 'system:display-manager-gdm',
+     'gdm-greeter': 'ui:gdm-list',
+     'gdm-exemptions': 'system:display-manager-gnome-exemptions',
+     'riley-plasma-refused': 'system:desktop-child-plasma-refused',
+     'riley-saved-default': 'system:desktop-child-saved-default',
+     'riley-gnome': 'system:desktop-child-default-runs'},
+    {**limit_visit('gdm', {'gdm-platform': 'ui:parent-platform-notice', 'gdm-notice': 'ui:parent-gnome-only-notice'},
+                   selected='ui:parent-selected', child='child'),
+     'jordan-list': 'ui:gdm-standard-list',
+     'jordan-focused': 'ui:gdm-standard-focused',
+     'jordan-chooser': 'ui:gdm-standard-session-open',
+     'jordan-offered': 'ui:gdm-standard-session-open',
+     'jordan-cancel': 'ui:gdm-standard-session-cancel',
+     'jordan-returned': 'ui:gdm-returned',
+     'jordan-plasma': 'system:desktop-standard-plasma-runs',
+     **station_entry(),
+     'station-cancel': 'ui:kiosk-request-cancel',
+     'station-returned': 'ui:gdm-station-returned'},
+    {'restore-plasmalogin': 'system:display-manager-restore',
+     **sddm_sign_in('parent', 'final', provider=FEDORA),
+     'final-desktop': 'system:parent-plasma-desktop',
+     **prefixed_stages('final', {**parent_management(), 'parent-command': PARENT_COMMANDS[FEDORA]}),
+     'final-notice': PLASMA_NOTICES[FEDORA],
+     'final-platform': 'ui:parent-platform-notice',
+     'final-logout': 'system:parent-plasma-logout',
+     **station_tile_choice('tile', provider=FEDORA), **without_layout('tile'),
+     **sddm_sign_in('child', 'final-gnome', session='gnome', result='refused', provider=FEDORA),
+     **sddm_sign_in('child', 'final-plasma', session='plasma', provider=FEDORA),
+     'final-plasma-desktop': 'system:child-plasma-desktop'},
+), entries=(('child', 'open'), ('parent', 'parent'), ('child', 'child-gnome'), ('child', 'child-sway'),
+            ('child', 'child-xfce'), ('child', 'child'), ('parent', 'final'), ('child', 'final-gnome'),
+            ('child', 'final-plasma')), greeter_provider=FEDORA, visits=('gdm',), kiosk_request=LOCKER_REQUEST,
+   child_bindings=dict.fromkeys(('notice', 'gdm-notice', 'final-notice'), 'child'),
+   # Riley's open GNOME already uses today's 30 minutes, so the daily balance
+   # is checked through its saved setting only.
+   settings_checks={**first_limits(30)[0],
+                    **dict.fromkeys(('gdm-parent-selected', 'final-parent-selected'), 'saved-settings')},
+   reboot_transition=('select-gdm', 'gdm-greeter'),
+   additional_reboot_transitions=(('restore-plasmalogin', 'final-greeter'),),
+   stage_actions={'open-desktop': 'keep-ssh-session', 'saved-settings': 'install-sway',
+                  'remembered-returned': 'end-ssh-session', 'final-desktop': 'keep-ssh-session'})
+
+
+class MixedDesktopJourney(DesktopAttemptJourney):
+    """GDM's own menu offers an ordinary account the station once; the reader refuses a repeated choice."""
+
+    def check_settings(self, stage, observed):
+        super().check_settings(stage, observed)
+        if stage == 'jordan-offered':
+            choice = observed['ui']['session_choice']
+            require(choice['disposition'] == 'chooser-opened' and 'station' in choice['offered'],
+                    'mixed-desktop:station-choice')
+
+
 class DirectUnlockJourney(PlasmaLockerJourney, DiagnosticExportJourney):
     """The export names the login manager for each greeter entry and Plasma for each unlock."""
 
@@ -512,8 +603,12 @@ def greeter_sign_in(recorder, context):
         run(recorder, context, UBUNTU_GREETER_PLAN, UbuntuGreeterJourney, 5400)
 
 
-def station_entry(recorder, context):
+def station_entry_layout(recorder, context):
     run(recorder, context, plasma_plan(context, (LAYOUT_PLAN, FEDORA_STATION_PLAN)), StationLayoutJourney, 3600)
+
+
+def mixed_desktops(recorder, context):
+    run(recorder, context, FEDORA_MIXED_PLAN, MixedDesktopJourney, 5400)
 
 
 E2E_CASES = {
@@ -524,5 +619,6 @@ E2E_CASES = {
                                                 plasma_plans(direct_plan), DirectUnlockJourney, 5400),
     'kubuntu-retained-greeter-return': fixture_case('E2E-074/kubuntu-retained-greeter-return',
                                                     plasma_plans(retained_plan), RetainedReturnJourney, 5400),
-    'kubuntu-station-entry-and-layout': station_entry,
+    'kubuntu-station-entry-and-layout': station_entry_layout,
+    'fedora-mixed-desktop-sign-in': mixed_desktops,
 }

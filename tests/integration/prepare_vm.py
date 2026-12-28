@@ -11,6 +11,7 @@ import os
 import pwd
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -899,15 +900,17 @@ def reconcile_accounts(
             suppress_plasma_welcome(identity.username)
         except ValueError as error:
             raise PreparationError('verify:first-login', str(error)) from error
-        if gnome_desktop:
+        # A Plasma guest can carry GNOME as a second desktop.
+        if gnome_desktop or shutil.which('gnome-shell'):
             with account_session(identity.username):
-                try:
-                    suppress_first_login(identity.username, os_id, version)
-                except ValueError as error:
-                    raise PreparationError('verify:first-login', str(error)) from error
                 disable_screensaver(identity.username, runner=runner)
-                disable_software_updates(identity.username, runner=runner)
-                configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
+                if gnome_desktop:
+                    try:
+                        suppress_first_login(identity.username, os_id, version)
+                    except ValueError as error:
+                        raise PreparationError('verify:first-login', str(error)) from error
+                    disable_software_updates(identity.username, runner=runner)
+                    configure_terminal_shortcut(identity.username, runner=runner, os_id=os_id)
         print(f"prepare-vm: {identity.label} first-login welcome suppression verified", file=sys.stderr)
         verified[identity.username] = {"uid": uid, "role": identity.role}
         print(f"prepare-vm: {identity.label} verified", file=sys.stderr)

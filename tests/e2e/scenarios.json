@@ -452,6 +452,46 @@
       ]
     },
     {
+      "id": "E2E-080",
+      "subcategory": "general",
+      "title": "Fedora with both desktops follows its sign-in screen: Plasma at Plasma Login Manager, GNOME at GDM",
+      "category": "customer-journey",
+      "owners": ["child-access"],
+      "requirements": ["ONPC-CORE-TIME-013", "ONPC-COMP-KIOSK-001"],
+      "requirement_gap": null,
+      "contract_refs": ["docs/Specification.md", "docs/SystemDesign/Plasma.md#login-manager-and-desktop-pairing", "docs/SystemDesign/Screen-Time.md#gdm-entry-binding", "docs/SystemDesign/Kiosk-Confinement.md#graphical-session-selection", "docs/TestAutomation/E2E-Building-Blocks.md"],
+      "components": ["parent", "child", "kiosk", "broker"],
+      "environment": ["fedora-kde"],
+      "preconditions": ["existing-guarded-vm-lease", "accepted-product-free-baseline", "digest-verified-assets", "isolated-cleanup-safety-prerequisites", "installed-digest-verified-product", "fixture-credentials-via-secret-api"],
+      "phases": {
+        "setup": [{"id": "setup", "operation": "provision", "description": "Restore the installed snapshot on a Fedora KDE VM with GNOME, Xfce and GDM installed and Sway downloaded."}],
+        "start": [{"id": "start", "operation": "begin", "description": "Begin an independent attempt at Plasma Login Manager with every fixture account signed out."}],
+        "steps": [
+          {"id": "step-1", "operation": "ui", "description": "Riley, without limits, chooses GNOME and leaves it open behind the sign-in screen. Jamie turns on Riley's limit with thirty minutes, reads the sign-in and platform notices and installs Sway. Riley's GNOME is still open; Riley signs out of it, then Jamie does."},
+          {"id": "step-2", "operation": "ui", "description": "With time left Riley tries the remembered GNOME, Sway and Xfce, then chooses Plasma, signs in and signs out."},
+          {"id": "step-3", "operation": "ui", "description": "GNOME is chosen for the station's tile, the station opens and is cancelled; with GNOME remembered it opens and is cancelled again."},
+          {"id": "step-4", "operation": "ui", "description": "GDM is selected and the computer restarts. Riley's Plasma sign-in is refused; Riley signs in to GNOME without choosing a desktop."},
+          {"id": "step-5", "operation": "ui", "description": "Jamie signs in at GDM and reads both notices. Jordan's desktop menu is read and cancelled, Jordan signs in to Plasma, and the station account opens and is cancelled."},
+          {"id": "step-6", "operation": "ui", "description": "Plasma Login Manager is restored and the computer restarts. Jamie reads both notices, the station's tile opens and is cancelled, and Riley tries GNOME and signs in to Plasma."}
+        ],
+        "end": [{"id": "end", "operation": "collect", "description": "Reconcile the public readings and owned worker shutdown."}],
+        "cleanup": [{"id": "cleanup", "operation": "outer-reset", "description": "Restore the powered-off baseline under the attempt's ownership."}]
+      },
+      "interventions": [],
+      "assertions": {
+        "visible": [
+          {"id": "visible-result", "step_id": "step-6", "description": "At Plasma Login Manager Parent names KDE Plasma, the desktop choice and Fedora KDE's experimental support. The GNOME desktop open before the limit keeps running until Riley signs out. GNOME, the later-installed Sway and Xfce are refused with time left on the same sign-in screen, GNOME stays Riley's remembered desktop and Plasma opens. The station's tile opens only its form with GNOME chosen or remembered. At GDM GNOME starts without the product's gate, Plasma is refused after the password, the account list returns with GNOME saved, and Riley enters GNOME without the menu. Parent names GNOME without a platform notice, the menu lists Oh No! Parent Control once, Jordan enters Plasma and the station account opens only its form. After the restore the same Plasma notices, station tile, GNOME refusal and Plasma entry return."}
+        ],
+        "backend": [], "other_user": []
+      },
+      "expected_evidence": ["action-trace", "cleanup", "continuity", "input-provenance", "outcomes", "screen"],
+      "duration_seconds": 5400,
+      "matrix": {"dimensions": {"route": ["login-manager-round-trip"]}, "full_combinations": [], "rationale": "One continuous round trip on a Fedora KDE computer with both desktops. Installed desktops alone never select the admitted family; the configured login manager does. Case 283 owns the same rule on Ubuntu with SDDM. Clean installation histories, missing hooks and an unsupported Fedora SDDM pairing have their own checks."},
+      "variants": [
+        {"coverage_id": 335, "id": "fedora-mixed-desktop-sign-in", "owner": "child-access", "parameters": {"route": "login-manager-round-trip"}, "status": "ready", "pending_reason": null, "executable": {"path": "tests/e2e/greeter_entry_cases.py", "test_id": "fedora-mixed-desktop-sign-in"}}
+      ]
+    },
+    {
       "id": "E2E-066",
       "subcategory": "general",
       "title": "Save a running grant at the kiosk and use it later",

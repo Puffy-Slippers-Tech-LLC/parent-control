@@ -254,6 +254,12 @@ sub run {
         onpc_sddm::run_ubuntu_greeter_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
+    if ($ready->{fedora_mixed_desktop_sign_in}) {
+        console('sut')->disable();
+        exchange('setup-detached', undef);
+        onpc_sddm::run_fedora_mixed_desktop_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        return;
+    }
     if ($ready->{parent_presentation}) {
         console('sut')->disable();
         exchange('setup-detached', undef);

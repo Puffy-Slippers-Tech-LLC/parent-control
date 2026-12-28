@@ -1509,6 +1509,24 @@ authselect selection and the SELinux labels. The station's tile opened nothing
 in the greeter still running and was gone after the reboot. The child then
 signed in to the remembered Plasma desktop and unlocked it.
 
+**Mixed desktop checks.** On 28 December 2026 E2E case 335 passed on both
+guests with GNOME, Xfce and GDM installed. Under Plasma Login Manager a GNOME
+desktop opened before limits stayed until the child signed out. GNOME, Sway
+installed later and Xfce were then refused without changing the remembered
+GNOME, and Plasma opened. The station opened only its form with GNOME chosen
+or remembered. After GDM was selected and the guest restarted, GNOME ran
+without the product's gate. Plasma returned the child to the account list with
+GNOME saved, and the next sign-in opened GNOME without the menu. GDM listed
+the station session once. With Plasma Login Manager restored, its guidance,
+refusals and station tile returned.
+
+Two native behaviors matter for later checks:
+
+* An account with no remembered desktop gets the previous account's choice on
+  Plasma Login Manager's password form.
+* After the child signed out of GNOME there, `ksecretd` from the login's PAM
+  step kept that login closing for minutes on both guests.
+
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.

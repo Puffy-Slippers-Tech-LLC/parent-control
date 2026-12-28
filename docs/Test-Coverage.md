@@ -8,7 +8,7 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 
 | Category | Host inventory | `u26` | `ku26` | `ku2610` | `u2610` | `f44` | `fk44` | `f45` | `fk45` | Description |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unit, property and contract | 6986 | — | — | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
+| Unit, property and contract | 6998 | — | — | — | — | — | — | — | — | Checks isolated logic, invariants, interfaces and test-harness behavior. |
 | Private D-Bus component | 323 | — | — | — | — | — | — | — | — | Checks broker behavior through a private D-Bus without changing the host system. |
 | UI | 380 | — | — | — | — | — | — | — | — | Checks GTK and GNOME Shell functional results and accessibility in isolated sessions. |
 | Fixture runtime | 1 | — | — | — | — | — | — | — | — | Checks that test fixtures prepare, validate and clean up their controlled environments. |
@@ -16,9 +16,9 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | Child GJS | 1 | — | — | — | — | — | — | — | — | Checks child extension behavior that depends on the GNOME JavaScript runtime. |
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
-| Installed system | — | 128 | 118 | 113 | 113 | 119 | 117 | 119 | 117 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 15 | 155 | 15 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7703** | **282** | **132** | **127** | **267** | **274** | **132** | **274** | **132** |  |
+| Installed system | — | 124 | 118 | 113 | 113 | 119 | 118 | 119 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
+| E2E | — | 154 | 14 | 14 | 154 | 155 | 16 | 155 | 16 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7715** | **278** | **132** | **127** | **267** | **274** | **134** | **274** | **134** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -28,11 +28,11 @@ The host inventory counts parametrized Python cases and executable script entrie
 
 | Subcategory | Count (Ready/Pending/Total) |
 | --- | ---: |
-| customer-journey | <span style="color: green">161</span>/<span style="color: gray">43</span>/204 |
+| customer-journey | <span style="color: green">162</span>/<span style="color: gray">43</span>/205 |
 | environment-boundary | <span style="color: green">1</span>/<span style="color: gray">0</span>/1 |
 | fault-recovery | <span style="color: green">1</span>/<span style="color: gray">0</span>/1 |
 | runner-smoke | <span style="color: green">0</span>/<span style="color: gray">1</span>/1 |
-| **Total** | **<span style="color: green">163</span>/<span style="color: gray">44</span>/207** |
+| **Total** | **<span style="color: green">164</span>/<span style="color: gray">44</span>/208** |
 
 Each number selects exactly one variant. IDs are stored in `tests/e2e/scenarios.json` and stay unchanged when entries are reordered or become ready. Assign new variants fresh IDs; never renumber or reuse an existing ID.
 
@@ -205,6 +205,7 @@ Titles and steps below come directly from the runtime inventory. Customer scope 
 | [289](#scenario-289) | The Plasma countdown follows Parent, warns the child and opens one request window | `E2E-077/plasma-panel-toggle-and-request` | ready |
 | [333](#scenario-333) | Plasma limits, requests and saved time work with the countdown widget uninstalled | `E2E-078/kubuntu-limits-without-widget` | ready |
 | [334](#scenario-334) | Plasma limits hold while the countdown's shell is crashed, and one countdown returns with it | `E2E-079/kubuntu-limits-after-widget-crash` | ready |
+| [335](#scenario-335) | Fedora with both desktops follows its sign-in screen: Plasma at Plasma Login Manager, GNOME at GDM | `E2E-080/fedora-mixed-desktop-sign-in` | ready |
 | <span style="color: gray">[1](#scenario-1)</span> | <span style="color: gray">Fresh boot and graphical/observation transport</span> | <span style="color: gray">`E2E-001/gdm-observation`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[6](#scenario-6)</span> | <span style="color: gray">Standard user cannot manage policy (launch: terminal)</span> | <span style="color: gray">`E2E-004/terminal`</span> | <span style="color: gray">pending</span> |
 | <span style="color: gray">[38](#scenario-38)</span> | <span style="color: gray">Shared duration boundaries and duplicate submission (choice: predefined; surface: child overlay)</span> | <span style="color: gray">`E2E-014/child-overlay-predefined`</span> | <span style="color: gray">pending</span> |
@@ -2599,6 +2600,23 @@ Variant: widget: crashed
 - Riley asks the station for twenty minutes without soft apps and Jamie approves; Jamie reads Riley's time and signs out. Riley signs in to one working countdown, opens the work and finds H refused.
 - Plasma's automatic restart is held and only Riley's shell is killed. The same work takes another submit and S is refused. Left alone, the desktop locks itself; its lock screen refuses Riley's password, and the shell stays gone.
 - Jordan submits the same work again and signs out. Jamie reads Riley's time at zero; the station's approval gives Riley twenty minutes and Jamie reads them. Riley returns to the same work without a shell and S is refused. Releasing the hold restarts the shell and Riley reads the countdown.
+
+### Scenario 335
+
+**Fedora with both desktops follows its sign-in screen: Plasma at Plasma Login Manager, GNOME at GDM**
+
+Case: `E2E-080/fedora-mixed-desktop-sign-in` · Category: customer-journey · Status: **ready**
+
+Variant: route: login manager round trip
+
+**Steps:**
+
+- Riley, without limits, chooses GNOME and leaves it open behind the sign-in screen. Jamie turns on Riley's limit with thirty minutes, reads the sign-in and platform notices and installs Sway. Riley's GNOME is still open; Riley signs out of it, then Jamie does.
+- With time left Riley tries the remembered GNOME, Sway and Xfce, then chooses Plasma, signs in and signs out.
+- GNOME is chosen for the station's tile, the station opens and is cancelled; with GNOME remembered it opens and is cancelled again.
+- GDM is selected and the computer restarts. Riley's Plasma sign-in is refused; Riley signs in to GNOME without choosing a desktop.
+- Jamie signs in at GDM and reads both notices. Jordan's desktop menu is read and cancelled, Jordan signs in to Plasma, and the station account opens and is cancelled.
+- Plasma Login Manager is restored and the computer restarts. Jamie reads both notices, the station's tile opens and is cancelled, and Riley tries GNOME and signs in to Plasma.
 
 <div style="color: gray">
 

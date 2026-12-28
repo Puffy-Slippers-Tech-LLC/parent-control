@@ -226,15 +226,6 @@ def interactive_choice(names, ids):
     return index
 
 
-def check_binding(run, name, *, stopping=False):
-    path = run / 'vm.json'
-    previous = json.loads(path.read_text())['vm'] if path.exists() else None
-    if stopping and name is None and isinstance(previous, dict):
-        return  # Cancellation of a configured queue does not reselect guests.
-    if previous != name:
-        raise ValueError('vm-config: launcher requires its original --vm NAME')
-
-
 def save_binding(run, name):
     from detached_launcher import atomic
     atomic(run / 'vm.json', {'vm': name})

@@ -32,8 +32,8 @@ them. Publishing is outside this plan.
 
 ## Execution
 
-Use `--vmhost 'local'` for the plan and direct VM tests. Select the
-full pool for the plan and the named families for each installed check.
+Use any VM on the `local` host. Pass `--vmhost 'local'` and the named
+families to each VM command.
 Run independent tests in parallel up to the local host's
 [configured capacity](../tests/integration/Environment.md#shared-vm-configuration).
 The runner shares that capacity with other VM work on the host.
@@ -44,8 +44,7 @@ at launch and verify the actual starting packages in 010.
 
 ```sh
 tools/execute-plan 'docs/Fedora-KDE-Plan.md' --check
-tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local' \
-  --vm 'fk44,fk45,ku26,u26,f44,f45'
+tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local'
 ```
 
 ### Optional manual testing

@@ -67,7 +67,8 @@ default uses every host whose `default_host` is the string `"true"` in
 `--vmhost` overrides the defaults. For new VM work, omitted, family and
 `all`/`all-enabled` VM selectors use the shared default. A selection consisting
 solely of exact VM names, IDs, ID ranges or aliases pins those targets. An
-execution plan selects a VM pool when requested through `--vm`. Bare test resume restores the
+[execution plan](../Execution-Plans.md#common-launcher-interface) reserves no VMs;
+its `--vmhost` replaces the shared default for its tasks' commands. Bare test resume restores the
 saved VM selection. Stop, reload
 and Watch controls use the active run's VM selection. Standalone VM artifact
 preparation uses its explicit VM target. Single-VM tools require `--vm` and

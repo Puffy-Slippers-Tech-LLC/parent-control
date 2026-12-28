@@ -49,7 +49,7 @@ class PlanWorkflow:
     model: str | None = None
     effort: str | None = None
     commit_prefix: str | None = 'TA'
-    vm: bool = False
+    vm: bool = False  # Unused; workers started before its removal still pass it.
     max_sessions: int = 5
 
 
@@ -177,11 +177,9 @@ def session_command(root, spec, run=None, *, selection=None, logical_tier=None):
     shell_environment = []
     if run is not None:
         shell_environment.append(('ONPC_WORKFLOW_DIRECTORY', str(run)))
-    # Preserve canonical queue bindings across fresh agent command environments.
-    from vm_selection import VARIABLE, BATCH
-    for name in (VARIABLE, BATCH):
-        if name in os.environ:
-            shell_environment.append((name, os.environ[name]))
+    from vm_selection import vm_config
+    if vm_config.VMHOST_VARIABLE in os.environ:
+        shell_environment.append((vm_config.VMHOST_VARIABLE, os.environ[vm_config.VMHOST_VARIABLE]))
     return launcher.agent_command(root, spec.model, spec.effort, run,
         schema=Path(__file__).with_name('plan_response.schema.json'), standard_speed=True,
         delegation=launcher.Delegation(roles=('backend_reviewer', 'monitor', 'worker'),
@@ -192,6 +190,9 @@ def session_command(root, spec, run=None, *, selection=None, logical_tier=None):
 def session_prompt(plan, spec, state, *, selection=None, repair_limit=MAX_REPAIR_SESSIONS):
     worker = resolve_profile('worker', selection=selection)
     monitor = resolve_profile('monitor', selection=selection)
+    from vm_selection import vm_config
+    host = os.environ.get(vm_config.VMHOST_VARIABLE)
+    host_default = (f'\nCommands selecting a VM pool without --vmhost use {host} for this run.' if host else '')
     return f"""Implement only task {state['task_id']}: {state['task']['title']}.
 Read AGENTS.md, docs/Execution-Plans.md, master {plan.path}, ordered queue
 {plan.queue}, and the selected brief
@@ -222,6 +223,9 @@ Preserve pre-existing work; do not stage, commit, push or run another workflow
 launcher. The controller owns Git close-out after validated task completion.
 Complete the task's checks ({state['task']['acceptance']}) on its targets
 {state['task']['targets']} and finish owned cleanup. You own that validation.
+The launcher reserves no VMs. Choose them with --vm on each VM command as the
+master plan and brief require; each command reserves its own capacity.{host_default}
+The master plan's and brief's VM and host instructions take precedence.
 Use maintained public routes and check the actual requested behavior.
 For live test progress use tools/run-tests --status, including for background work.
 When asked to probe a failure or validate a fix on that same VM, add --keep-failed-vm
@@ -1260,7 +1264,9 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
     parser.add_argument('plan', metavar='PATH', default=spec.plan,
                         nargs='?' if spec.plan is not None else None,
                         help='checkout-relative master Markdown plan')
-    parser.add_argument('--vm', help='registered selector; omitted: configured enabled queue for VM workflows')
+    from vm_selection import BATCH, VARIABLE, vm_config
+    parser.add_argument(vm_config.VMHOST_OPTION, metavar='NAME[,NAME...]',
+                        help="default VM host for the tasks' own VM commands; the plan chooses its VMs")
     parser.add_argument('--check', action='store_true', help='validate plan, queue and unfinished briefs without execution')
     parser.add_argument('--reconcile', metavar='RUN',
                         help='adopt a reviewed committed replan for an inactive retained run; no task execution')
@@ -1277,7 +1283,6 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
     add_options(parser)
     parser.add_argument('--resume', action='store_true',
                         help='resume the saved execution plan (the default behavior)')
-    parser.add_argument('--start-fresh', action='store_true', help=argparse.SUPPRESS)
     owner_args = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(owner_args)
     if (args.reload or args.cancel_stop or args.add_session is not None) and (args.check or args.reconcile):
@@ -1299,7 +1304,7 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
         path = str(master.relative_to(root.resolve()))
         spec = PlanWorkflow(**dict(asdict(spec), plan=path))
         if args.reconcile:
-            if args.stop or args.cancel_stop or args.tasks is not None or args.vm is not None:
+            if args.stop or args.cancel_stop or args.tasks is not None or args.vmhost is not None:
                 raise ValueError('--reconcile cannot be combined with execution, stop or VM options')
             print(json.dumps(reconcile_plan(root, spec, args.reconcile, check=args.check,
                                            merge_tasks=args.merge_task, base=args.reconcile_base,
@@ -1317,24 +1322,10 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                               'task_overrides': {record['task_id']: record['coordinator']
                                                  for record in records if 'coordinator' in record}}))
             return 0
-        from vm_selection import (execution_selection, execution_binding, check_binding, host_selector,
-                                  save_binding, vm_config, VARIABLE, BATCH)
-        binding = None
         initial = {}
         initial_info = {}
         initial_remaining = 0
         def attach(selected):
-            # Omitted selection reconnects to the existing owner, whose queue
-            # remains authoritative even when registry defaults have changed.
-            if args.vm is not None:
-                owner = json.loads((selected.parent / 'current.json').read_text())
-                _, host = vm_config.extract_vmhost(owner.get('argv', []))
-                selector = args.vm
-                if host is not None and vm_config.is_pool_selector(
-                        selector, vm_config.read_document(validate_agent=False)):
-                    selector = host_selector(selector, host)
-                execution_selection(selector)
-                check_binding(selected, execution_binding(), stopping=args.stop or args.cancel_stop)
             if args.tasks is not None:
                 budget = TaskBudget(selected)
                 limit = budget.set_limit(args.tasks)
@@ -1346,17 +1337,13 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
                     warn_remaining(limit, remaining + budget.read()['completed'], label=spec.name)
                 print(f"{spec.name}: limits now tasks={limit if limit is not None else 'all'}", flush=True)
         def command(selected, owner):
-            nonlocal initial_remaining, binding, spec
-            if spec.vm or args.vm:
-                host = vm_config.default_vmhost(selector=args.vm)
-                execution_selection(host_selector(args.vm, host))
-                if host is not None:
-                    # Retain the filter for controls. Watch also saves the caller's original arguments.
-                    owner_args[:0] = [vm_config.VMHOST_OPTION, host]
-            else:
-                os.environ.pop(VARIABLE, None)
-                os.environ.pop(BATCH, None)
-            binding = execution_binding()
+            nonlocal initial_remaining, spec
+            # Tasks choose and reserve their own VMs; the run only carries a host default.
+            for name in (VARIABLE, BATCH, vm_config.VMHOST_VARIABLE):
+                os.environ.pop(name, None)
+            if args.vmhost is not None:
+                vm_config.filter_vm_hosts([], args.vmhost)  # Refuse unknown or empty hosts now.
+                os.environ[vm_config.VMHOST_VARIABLE] = args.vmhost
             previous = launcher.current_run(selected.parent)
             saved = (json.loads((previous / 'checkpoint.json').read_text())
                      if previous is not None and (previous / 'checkpoint.json').exists() else {})
@@ -1400,10 +1387,8 @@ def main(spec=PlanWorkflow('execute-plan'), argv=None):
             launcher.atomic(selected / 'checkpoint.json', initial)
             if initial_info:
                 launcher.atomic(selected / 'task-info.json', initial_info)
-            save_binding(selected, binding)
         from launcher_view import publish_plan_view
         run, started = launcher.select(root, 'plans', command, stop=args.stop, stop_marker='stop',
-                                       resume_compute=not (args.start_fresh and args.vm is not None),
                                        cancel_stop=args.cancel_stop,
                                        on_attach=attach, on_start=start,
                                        namespace=plan_namespace(path), resumable_start=True,

@@ -4,7 +4,7 @@ Specializations supply the worker command and workflow; locks, fresh agent
 processes, transcript retention and cancellation use one implementation.
 """
 
-from contextlib import contextmanager, nullcontext, ExitStack
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 import fcntl
 import hashlib
@@ -1001,7 +1001,7 @@ def _fresh_repair_retention(store, run):
 def select(root, name, command, *, stop=False, cancel_stop=False, stop_marker='cancel',
            on_attach=None, on_start=None, namespace=None, resumable_start=False,
            reload=False, existing_only=False, launcher_name=None, public_argv=None, stop_argv=None,
-           add_session=None, source_resume=False, resume_compute=False, watch_visibility=True):
+           add_session=None, watch_visibility=True):
     """Attach before evaluating new options; only the lock grants ownership."""
     from test_storage import directory as storage_directory
     directory = storage_directory(name, root=root)
@@ -1014,8 +1014,7 @@ def select(root, name, command, *, stop=False, cancel_stop=False, stop_marker='c
     from launcher_queue import Submission, retire_completed
     submission = Submission.public(root, directory, launcher_name or name) if not (
         stop or cancel_stop or reload or existing_only or add_session is not None) else None
-    with lock(directory / 'gate') as gate, lock(directory / 'owner') as owner, \
-            ExitStack() as capacity:
+    with lock(directory / 'gate') as gate, lock(directory / 'owner') as owner:
         fcntl.flock(gate, fcntl.LOCK_EX)
         active = busy(owner)
         if submission is not None:
@@ -1092,17 +1091,6 @@ def select(root, name, command, *, stop=False, cancel_stop=False, stop_marker='c
         argv = command(run, owner)
         if submission is None:
             retire_completed(directory)
-        admitted = None
-        from vm_selection import BATCH, vm_config
-        if BATCH in os.environ and name not in ('fix-tests', 'fix-tests-host', 'sync-whatsnew'):
-            import host_compute
-            configured = vm_config.registry()
-            vms = [configured[name] for name in json.loads(os.environ[BATCH])['vms']]
-            exact = False
-            if source_resume or resume_compute:
-                vms, exact = host_compute.resume_selection(vms, current_run(directory))
-            admitted = capacity.enter_context(host_compute.launch(vms, exact=exact))
-            host_compute.bind(admitted)
         private_directory(run)
         import test_retention
         store = test_retention.Store(directory / 'retention')
@@ -1126,8 +1114,6 @@ def select(root, name, command, *, stop=False, cancel_stop=False, stop_marker='c
             durable_json(pending_path, pending)
         if on_start is not None:
             on_start(run)
-        if admitted is not None:
-            host_compute.save_admitted(run, admitted)
         if resumable_start:
             _validate_start(directory, pending)
             with store.opened() as fd, store.locked(fd, 'owner.lock', blocking=False):
@@ -1321,7 +1307,7 @@ def finish_shutdown(root, run, *, restore_vms=True):
     if names == []:
         return  # No execution group acquired a VM in this run.
     path = run / 'vm.json'
-    # vm.json uses the existing save_binding/check_binding metadata contract;
+    # vm.json uses the existing save_binding metadata contract;
     # unlike private startup receipts, older records use the caller's umask.
     record = json.loads(path.read_text()) if path.exists() else {'vm': None}
     if not isinstance(record, dict) or set(record) != {'vm'}:

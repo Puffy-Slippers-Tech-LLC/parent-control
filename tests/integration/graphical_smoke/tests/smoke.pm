@@ -1866,12 +1866,13 @@ sub run {
         onpc_sddm::fixture_station(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step, $provider);
         return;
     }
-    for my $step (qw(locker launcher parent-notice activation-modal)) {
-        (my $mode = "fixture_plasma_$step") =~ tr/-/_/;
-        next unless $ready->{$mode};
+    for my $step (qw(locker unlock launcher parent-notice activation-modal station-removed station-gone)) {
+        (my $mode = $step) =~ tr/-/_/;
+        my $provider = $ready->{"fixture_sddm_plasma_$mode"} ? 'sddm'
+            : $ready->{"fixture_plasmalogin_plasma_$mode"} ? 'plasmalogin' : next;
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_sddm::fixture_plasma(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step);
+        onpc_sddm::fixture_plasma(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $step, $provider);
         return;
     }
     if ($ready->{fixture_child_desktop} || $ready->{fixture_standard_desktop}) {

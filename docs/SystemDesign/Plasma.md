@@ -211,7 +211,9 @@ With its reserved name, configured UID and local kiosk session verified,
 the broker excludes that session and refuses lookups for its name or UID
 through this snapshot. For each exclusion only the first removal of the
 same logind ID and path is ignored. Any other removal invalidates the snapshot, including
-the end of a remote login that began while the greeter waited. A competing
+the end of a remote login that began while the greeter waited. A Fedora package
+update can do the same, because systemd's update helper briefly logs in to
+each account whose user manager is running. A competing
 session could have appeared and disappeared before PAM saw it, and logind
 can reuse IDs.
 
@@ -1132,7 +1134,8 @@ closes entry, and only the package's own record can be removed.
 The script stays in place so the broker still counts time and locks a running
 child session at expiry, even after a restart. The broker rechecks entry
 before committing saved time, including during a return or unlock already
-in progress. A conflict or interruption leaves entry suspended.
+in progress. A conflict or interruption leaves entry suspended. DNF then
+reports a failed transaction, although RPM has installed the native packages.
 A retry can reopen an active manager only after
 checking the session, the authselect profile and features, the effective
 normal, automatic and greeter rules, and all owned PAM services. Both

@@ -624,6 +624,7 @@ class Provisioner:
                         ['command'],
                         ['native'],
                         ['trusted-hard'],
+                        ['trusted-hard', 'trusted-hard-launcher'],
                         ['activity', 'baseline-child', 'native', 'trusted-hard'])
                     and self._request['target']['os'] in ('ubuntu', 'fedora')
                     and self._request['target']['architecture'] == 'x86_64',

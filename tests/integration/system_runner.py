@@ -49,6 +49,8 @@ REMOVAL_PHASES = ('removal', 'removed-rebooted', 'reinstalled-rebooted',
                   'purged-rebooted', 'purge-reinstalled-rebooted')
 FIRST_CONFIGURE_CASE = 'test_first_configuration_interruption_retry'
 FIRST_CONFIGURE_PHASES = ('first-configure', 'first-configure-rebooted')
+PLASMA_REFRESH_CASE = 'test_plasma_native_pam_refresh'
+PLASMA_REFRESH_PHASE = 'plasma-native-refresh'
 PREVIOUS_POLICY_CASE = 'test_previous_package_policy_preservation'
 PREVIOUS_POLICY_PHASES = ('previous-policy', 'installed', 'rebooted')
 # This history uses the same old-package/update/reboot phases.
@@ -149,7 +151,7 @@ PHASE_ORDER = (TRUSTED_FIXTURES_PHASE, 'previous-policy', 'installed', 'rebooted
                'authorization', 'enforcement', ENTRY_RETRY_PHASE, 'session', *SAVED_TIME_LOCK_PHASES,
                'extension', 'extension-login',
                USAGE_CHECKPOINT_PHASE, 'startup',
-               ENFORCEMENT_STARTUP_PHASE, BROKER_STARTUP_PHASE)
+               ENFORCEMENT_STARTUP_PHASE, BROKER_STARTUP_PHASE, PLASMA_REFRESH_PHASE)
 AREA_SOURCES = {
     'package': ROOT / 'tests/system/test_install_smoke.py',
     'removal': ROOT / 'tests/system/test_removal.py',
@@ -255,6 +257,7 @@ PHASE_DEPENDENCIES = {
     'startup': (),
     ENFORCEMENT_STARTUP_PHASE: (),
     BROKER_STARTUP_PHASE: (),
+    PLASMA_REFRESH_PHASE: (),
 }
 PHASE_PREREQUISITES = {
     ENFORCEMENT_STARTUP_PHASE: ('retained-app-snapshot', 'owned-enforcement-readiness-fault'),
@@ -302,6 +305,7 @@ PHASE_PREREQUISITES = {
     USAGE_CHECKPOINT_PHASE: ('retained-app-snapshot', 'gnome-monitor-fixture-and-second-reboot',
                              'owned-malcontent-checkpoint-gate'),
     'startup': ('retained-app-snapshot', 'offline-startup-fault-and-real-reboot'),
+    PLASMA_REFRESH_PHASE: ('retained-app-snapshot', 'fixture-passwords', PLASMA_ENTRY),
 }
 require = baseline.require
 Error = baseline.CaptureError
@@ -565,6 +569,7 @@ def case_phases(area, case_id):
         SAVED_GRANT_UPDATE_CASE: PREVIOUS_POLICY_PHASES,
         **{history.case_id: history.phases for history in PAM_HISTORIES},
         FIRST_CONFIGURE_CASE: FIRST_CONFIGURE_PHASES,
+        PLASMA_REFRESH_CASE: (PLASMA_REFRESH_PHASE,),
         'test_installed_package': ('installed', 'rebooted'),
         'test_kiosk_account_classification_survives_reboot': ('installed', 'rebooted'),
     }
@@ -619,13 +624,15 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
         # Only the Ubuntu and Kubuntu images ship the Firefox Snap and
         # its enforcing per-command AppArmor profiles.
         incompatible_histories.add(FIREFOX_ENTRY_CASE)
+    elif target_package_format == 'deb':
+        incompatible_histories.add(PLASMA_REFRESH_CASE)  # Exercises RPM's file triggers.
     require(test not in incompatible_histories, 'selection:history-package-format-mismatch')
     require(not any(identity.case_id in incompatible_histories for identity in identities),
             'selection:history-package-format-mismatch')
+    fedora_kde = baseline.guest_contract.vm_config.is_fedora_kde_family(target_family)
     if target_family is not None and target_family != PLASMA_SESSION_FAMILY:
-        fedora_kde = baseline.guest_contract.vm_config.is_fedora_kde_family(target_family)
-        restricted = tuple(case for case in PLASMA_SESSION_CASES
-                           if not (fedora_kde and case in FEDORA_PLASMA_CASES))
+        restricted = tuple(case for case in (*PLASMA_SESSION_CASES, PLASMA_REFRESH_CASE)
+                           if not (fedora_kde and case in (*FEDORA_PLASMA_CASES, PLASMA_REFRESH_CASE)))
         require(test not in restricted and not any(
             identity.case_id in restricted for identity in identities),
             'selection:plasma-session-requires-kubuntu')
@@ -674,6 +681,8 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
             'selection:enforcement-startup-requires-current-package')
     require(not fresh_install or BROKER_STARTUP_CASE not in chosen.get('package', ()),
             'selection:broker-startup-requires-current-package')
+    require(not fresh_install or PLASMA_REFRESH_CASE not in chosen.get('package', ()),
+            'selection:plasma-refresh-requires-current-package')
     require(not fresh_install or not any(history.case_id in chosen.get('package', ())
                                         for history in PAM_HISTORIES),
             'selection:pam-variants-require-current-package')
@@ -721,11 +730,11 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     if any(item.case_id in GRAPHICAL_EXPIRY_CASES for item in executions):
         prerequisites.append('one-shot-gdm-grant-fixture-and-second-reboot')
     if any(item.case_id in PLASMA_SESSION_CASES for item in executions) or (
-            target_family == PLASMA_SESSION_FAMILY and
+            (target_family == PLASMA_SESSION_FAMILY or fedora_kde) and
             (REMOVAL_HISTORIES[0].case_id in chosen.get('removal', ()) or
              FIRST_CONFIGURE_CASE in chosen.get('package', ()))):
-        # Plasma histories, and Kubuntu's removal and first-configuration histories,
-        # use guarded Plasma greeter entry rather than GDM's automatic sign-in.
+        # Plasma histories, and the removal and first-configuration histories on
+        # Plasma, use guarded Plasma greeter entry rather than GDM's automatic sign-in.
         prerequisites.extend(('fixture-passwords', PLASMA_ENTRY))
     if any(item.area == 'authorization' and item.case_id != KIOSK_AGENT_CASE for item in executions):
         prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
@@ -2493,10 +2502,11 @@ def run_pytest(vm, run, phase, selection, *, failures, on_output=None, observe_f
     # These histories invoke native package transactions inside pytest, beyond
     # the transport's explicit system_guest install/upgrade entry points. Keep
     # each finite invocation together; its guest threads share the admission.
-    package_history = any(item.area == 'removal' or item.case_id == FIRST_CONFIGURE_CASE
+    package_history = any(item.area == 'removal' or item.case_id in (FIRST_CONFIGURE_CASE, PLASMA_REFRESH_CASE)
                           or item.case_id.startswith(PAM_CASE + '[') for item in executions)
     timeout = {'session': 1800, 'extension': 1200, 'startup': 1200, ENTRY_RETRY_PHASE: 3000,
-               ENFORCEMENT_STARTUP_PHASE: 1500, BROKER_STARTUP_PHASE: 900}.get(phase, 900)
+               ENFORCEMENT_STARTUP_PHASE: 1500, BROKER_STARTUP_PHASE: 900,
+               PLASMA_REFRESH_PHASE: 3000}.get(phase, 900)
     if any(item.case_id == 'test_kiosk_execution_confinement' for item in executions):
         # The four installed PAM scopes include real expiry observations.
         timeout = 1800
@@ -2615,7 +2625,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
     fixture_context['controller'].require_ready(fixture_context['receipt'])
     interrupted = refused == 'interrupted'
     plan = (fixture_station_plan(station, greeter) if station is not None
-            else fixture_plasma_plan(plasma) if plasma is not None
+            else fixture_plasma_plan(plasma, greeter) if plasma is not None
             else fixture_desktop_plan(role, greeter, retained=retained,
                                       refused='refused' if interrupted else refused))
     if retained:
@@ -3068,7 +3078,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             renew_after_reboot(fixture_context)
 
     def activation_modal_reboot():
-        """After reinstallation on Kubuntu the child restarts from the Child App's modal."""
+        """After reinstallation on Plasma the child restarts from the Child App's modal."""
         require_fixture_ready()
         with ExitStack() as kept:
             # A limited child's entry needs a greeter the broker observed and an
@@ -3083,7 +3093,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 return {'persistent_ssh_session': False}
 
             enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                                  operation='activation-modal', greeter='sddm', plasma='activation-modal',
+                                  operation='activation-modal', greeter=greeter, plasma='activation-modal',
                                   actions={'end-ssh-session': end_ssh_session})
         vm.wait_boot_complete()
         from system_fixture_preparation import renew_after_reboot
@@ -3329,8 +3339,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                               if PHASE_SEMANTICS.get(phase, phase) == 'rebooted')
         configured = baseline.guest_contract.vm_config.selected(required=False)
         fedora_kde = configured is not None and configured.fedora_kde
-        # Kubuntu's removal, reinstallation and first-configuration histories enter at SDDM.
-        sddm_entry = plasma_entry and not fedora_kde
+        # The family's own Plasma greeter, for histories that enter Plasma.
+        greeter = 'plasmalogin' if fedora_kde else 'sddm'
         clean_kde_install = fedora_kde and not has_previous and any(
             item.area == 'package' and item.case_id in (*PACKAGE_READINESS_CASES, KIOSK_ACTIVATION_CASE)
             for item in selection.executions)
@@ -3378,19 +3388,21 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     collect_guest('installed')
         if (not already_installed and not first_configure and pam_history is None and not trusted_fixtures
                 and (not previous_policy or install_phases)):
-            kubuntu_removal = not has_previous and sddm_entry and 'removal' in selection.phases
-            if kubuntu_removal:
-                # Like a computer in use, SDDM remembers an ordinary Plasma sign-in.
+            plasma_removal = not has_previous and plasma_entry and 'removal' in selection.phases
+            if plasma_removal:
+                # Like a computer in use, the greeter remembers an ordinary Plasma sign-in.
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                                      operation='pre-install-child-entry', greeter='sddm')
+                                      operation='pre-install-child-entry', greeter=greeter)
                 from session_control import observe
                 observe(vm, 'child-plasma-logout')
             log('stage:package-install')
             with ledger.measure('install', operation='upgrade' if has_previous else 'install'):
                 # Kubuntu's removal history keeps the session menu of a normal install.
+                # Fedora KDE's only records its starting state: it may also have GNOME.
                 upgrade_options = (('--match-activation',) if previous_policy else
-                                   ('--kiosk-examples',) if kubuntu_removal else
-                                   ('--clean-fedora-kde',) if clean_kde_install else ())
+                                   ('--clean-fedora-kde',) if clean_kde_install else
+                                   (('--fedora-kde' if fedora_kde else '--kiosk-examples'),) if plasma_removal
+                                   else ())
                 vm.call(guest_command(run, 'upgrade' if has_previous else 'install', *upgrade_options),
                         timeout=2400)
         if install_phases:
@@ -3452,7 +3464,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                       *recovery_phases, 'authorization', 'enforcement', ENTRY_RETRY_PHASE,
                       'session', *SAVED_TIME_LOCK_PHASES,
                       'extension', 'extension-login', USAGE_CHECKPOINT_PHASE, 'startup',
-                      ENFORCEMENT_STARTUP_PHASE, BROKER_STARTUP_PHASE):
+                      ENFORCEMENT_STARTUP_PHASE, BROKER_STARTUP_PHASE, PLASMA_REFRESH_PHASE):
             if phase not in selection.phases:
                 continue
             if phase in (*rebooted_recovery_phases, FIRST_CONFIGURE_PHASES[1],
@@ -3475,7 +3487,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 with ledger.measure('reboot', operation=phase):
                     if current_build:
                         history.start(phase_owner(phase))
-                    if phase == 'reinstalled-rebooted' and sddm_entry:
+                    if phase == 'reinstalled-rebooted' and plasma_entry:
                         activation_modal_reboot()
                     elif phase == SAVED_TIME_ORDINARY_PHASE or plasma_entry:
                         reboot()  # Renew the installed fixture receipt for this boot.
@@ -3573,9 +3585,13 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                         for item in selection.executions) else None)
                 if phase == SAVED_TIME_ORDINARY_PHASE:
                     guest_request = saved_time_lock_input(vm, lease)
-                # Guarded SDDM steps: an account's Plasma entry, or a request-station step.
-                sddm_steps = {
-                    'removed-rebooted': {'removal-child-entry': {}, 'removal-parent-entry': {'role': 'parent'},
+                # Guarded Plasma steps: an account's entry, one on its desktop or greeter,
+                # or a request-station step.
+                plasma_steps = {
+                    'removal': {'removal-station-removed': {'plasma': 'station-removed'}},
+                    'removed-rebooted': {'removal-station-gone': {'plasma': 'station-gone'},
+                                         'removal-child-entry': {}, 'removal-child-unlock': {'plasma': 'unlock'},
+                                         'removal-parent-entry': {'role': 'parent'},
                                          'removal-parent-return': {'role': 'parent'},
                                          'reinstall-parent-launcher': {'plasma': 'launcher'}},
                     'reinstalled-rebooted': {
@@ -3584,24 +3600,34 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                         'reinstall-parent-entry': {'plasma': 'parent-notice'},
                         'reinstall-station-entry': {'station': 'entry'},
                         'reinstall-station-fresh-entry': {'station': 'entry'},
-                        'reinstall-station-exit': {'station': 'exit'}},
-                    'purged-rebooted': {'purge-child-entry': {}},
+                        'reinstall-station-exit': {'station': 'exit'},
+                        'purge-station-removed': {'plasma': 'station-removed'}},
+                    'purged-rebooted': {'purge-station-gone': {'plasma': 'station-gone'}, 'purge-child-entry': {},
+                                        'purge-child-unlock': {'plasma': 'unlock'}},
                     FIRST_CONFIGURE_PHASES[1]: {'first-configure-station-entry': {'station': 'entry'},
                                                 'first-configure-station-exit': {'station': 'exit'}},
-                }.get(phase) if sddm_entry else None
-                if sddm_steps:
-                    def sddm_step(operation):
+                    # The locked child returns to a new greeter for each refusal there.
+                    PLASMA_REFRESH_PHASE: {
+                        'refresh-child': {}, 'refresh-unlock': {'plasma': 'unlock'},
+                        'refresh-replaced': {'plasma': 'unlock'},
+                        'refresh-closed': {'retained': True, 'refused': 'refused'}, 'refresh-reopened': {},
+                        'refresh-interrupted': {'retained': True, 'refused': 'refused'}, 'refresh-recovered': {},
+                        'setup-closed': {'refused': 'refused'}, 'setup-recovered': {}},
+                }.get(phase) if plasma_entry else None
+                if plasma_steps:
+                    def plasma_step(operation):
                         enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
-                                              operation=operation, greeter='sddm', **sddm_steps[operation])
+                                              operation=operation, greeter=greeter, **plasma_steps[operation])
 
-                    guest_request = fixture_desktop_request(vm, run, sddm_step, *sddm_steps, named=True)
+                    guest_request = fixture_desktop_request(vm, run, plasma_step, *plasma_steps, named=True)
                 if phase == 'enforcement' and any(item.case_id == FIREFOX_ENTRY_CASE
                                                   for item in selection.executions):
                     guest_request = fixture_desktop_request(vm, run, child_entry, 'firefox-child-entry')
-                if phase == ENTRY_RETRY_PHASE:
+                if phase in (ENTRY_RETRY_PHASE, PLASMA_REFRESH_PHASE):
                     sys.path.insert(0, str(ROOT / 'tests/e2e'))
                     from calendar_fixture import prepare_ordinary_clock
                     prepare_ordinary_clock(vm)
+                if phase == ENTRY_RETRY_PHASE:
                     guest_request = fixture_desktop_request(
                         vm, run, child_entry, *(operation for item in selection.executions
                                                 for operation in ENTRY_PHASE_CASES.get(item.case_id, ())),
@@ -3611,12 +3637,12 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                          'session': capture_graphical_result if graphical_expiry else None}.get(phase)
                 try:
                     with ExitStack() as entry_session:
-                        if sddm_steps:
-                            # As for the Plasma cases: one SSH session through SDDM
+                        if plasma_steps:
+                            # As for the Plasma cases: one SSH session through greeter
                             # entry. A limited child's entry also needs a greeter
                             # that the installed broker observed.
                             entry_session.enter_context(vm.persistent_session())
-                            if phase == 'reinstalled-rebooted':
+                            if phase in ('reinstalled-rebooted', PLASMA_REFRESH_PHASE):
                                 vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
                         run_phase(phase, on_output=guest_request, after=after,
                                   owner=None if after is None else phase_owner(phase))

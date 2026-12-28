@@ -838,7 +838,7 @@ def plasma_lock(uid, *, provider='sddm'):
     deadline = time.monotonic() + TRANSITION_WAIT_SECONDS
     fields = plasma_session_fields(provider)
     before = sessions(deadline=deadline, **fields)
-    source, _metadata = plasma_metadata(before, uid, provider=provider)
+    source, metadata = plasma_metadata(before, uid, provider=provider)
     require(before[source]['LockedHint'] == 'no' and before[source]['Active'] == 'yes', 'plasma-session')
     # A fresh desktop publishes its locker after logind admits the session.
     # Wait for that locker, then make the shortcut's single session-bus request.
@@ -851,6 +851,8 @@ def plasma_lock(uid, *, provider='sddm'):
         current = sessions(deadline=deadline, **fields)
         require(source_identity(current, uid) == source, 'plasma-source-changed')
         if current[source]['LockedHint'] == 'yes':
+            # The lock screen can be answered in place, without the greeter.
+            Path(RETAINED_PLASMA.format(uid=uid)).write_text(metadata.get('session_sha256', source))
             return {'locked': True}
         time.sleep(.2)
     raise SessionError('session:plasma-lock-timeout')
@@ -903,6 +905,13 @@ def plasma_return_greeter(uid, *, provider='sddm'):
         time.sleep(min(.2, max(0, hint_deadline - time.monotonic())))
         before = sessions(deadline=hint_deadline, **fields)
     locked = {**fixture, 'LockedHint': 'yes'}
+    # A sign-in leaves its greeter running for five more seconds. Asking now
+    # would bring that one forward just before it exits, leaving no greeter.
+    leaving = min(deadline, time.monotonic() + 10)
+    while time.monotonic() < leaving and (before is None or any(
+            item['Class'] == 'greeter' and local_graphical(item) for item in before.values())):
+        time.sleep(.2)
+        before = plasma_sessions(deadline, provider=provider)
     switch_to_greeter(deadline, provider=provider)
     while time.monotonic() < deadline:
         current = plasma_sessions(deadline, provider=provider)

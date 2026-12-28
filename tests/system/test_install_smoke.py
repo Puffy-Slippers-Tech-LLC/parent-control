@@ -98,20 +98,30 @@ def test_trusted_native_upgrade_fixtures(record_testsuite_property):
     qualify(record_testsuite_property)
 
 
-def test_first_configuration_interruption_retry(record_testsuite_property, capfd):
-    from system_first_configure import exercise, verify_reboot
-    if os.environ['ONPC_SYSTEM_PHASE'] == 'first-configure':
-        exercise(record_testsuite_property)
-        return
-
+@pytest.fixture
+def plasma_step(capfd):
+    """Ask the controller for one guarded step at the Plasma greeter or desktop."""
     def enter(step):
-        # The controller takes this guarded request-station step at SDDM.
         from system_graphical_expiry import CHILD_DESKTOP_READY, wait_for_desktop
         with capfd.disabled():
             wait_for_desktop(CHILD_DESKTOP_READY, 'ONPC-PLASMA-SESSION ' + step, timeout=660)
 
+    return enter
+
+
+def test_first_configuration_interruption_retry(record_testsuite_property, plasma_step):
+    from system_first_configure import exercise, verify_reboot
+    if os.environ['ONPC_SYSTEM_PHASE'] == 'first-configure':
+        exercise(record_testsuite_property)
+        return
     guest.require(os.environ['ONPC_SYSTEM_PHASE'] == 'first-configure-rebooted', 'first-configure:test-phase')
-    verify_reboot(record_testsuite_property, enter)
+    verify_reboot(record_testsuite_property, plasma_step)
+
+
+def test_plasma_native_pam_refresh(record_testsuite_property, plasma_step):
+    from system_plasma_native_update import verify_native_updates
+    guest.require(os.environ['ONPC_SYSTEM_PHASE'] == 'plasma-native-refresh', 'plasma-native-update:test-phase')
+    verify_native_updates(record_testsuite_property, plasma_step)
 
 
 @pytest.mark.parametrize('variant', ['plain', 'distro-profile', 'administrator-override',

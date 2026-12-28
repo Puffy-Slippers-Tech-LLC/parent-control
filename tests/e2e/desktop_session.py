@@ -11,6 +11,7 @@ from journey_blocks import (desktop_entry, fresh_desktop, lock_challenge, lock_r
                             sddm_challenges, sddm_entries, sddm_sign_in, sddm_station_entry,
                             sddm_station_x11_refusal, station_desktop_choice)
 from journey_checks import AllowanceJourney, RetainedSessionJourney
+from kubuntu_sddm_sign_in import PARENT_COMMANDS
 
 ENTRY = fresh_desktop('parent')
 ENTRY_PHASES = {
@@ -267,40 +268,49 @@ def fixture_station_plan(step, greeter='sddm'):
     )
 
 
-PLASMA_STEPS = {
-    # The child answers its retained lock screen, brought forward by Parent's sign-out.
-    'locker': plasma_locker_unlock('child', 'unlocked'),
-    # In the administrator's desktop open during installation, Parent opens once
-    # from the launcher; the pending restart shows its modal, which Close dismisses.
-    'launcher': {'launcher-ready': 'ui:plasma-launcher-ready', 'launcher-search': 'ui:plasma-launcher-search',
-                 'launcher-result': 'ui:plasma-launcher-result', 'parent-notice': 'ui:restart-parent-read',
-                 'parent-close': 'ui:restart-parent-close', 'parent-closed': 'ui:restart-parent-closed'},
-    # Parent signs in and opens Parent, whose platform notice follows the installed support map.
-    'parent-notice': {**sddm_sign_in('parent'), 'parent-desktop': 'system:parent-plasma-desktop',
-                      'parent-command': 'ui:plasma-parent-command-launch', 'parent-window': 'ui:parent-window',
-                      'parent-platform': 'ui:parent-platform-notice'},
-    # After activation the child's Child App shows the restart modal: Close keeps
-    # the boot, and Reboot now from the reopened app restarts to SDDM.
-    'activation-modal': {**sddm_sign_in('child'), 'child-desktop': 'system:child-plasma-desktop',
-                         'overlay-launch': 'ui:child-command-launch', 'overlay-notice': 'ui:restart-overlay-read',
-                         **restart_reentry('overlay'), 'reboot-requested': 'ui:restart-overlay-read',
-                         'reboot-greeter': 'ui:sddm-greeter-ready'},
-}
+def plasma_steps(greeter):
+    """Each Plasma step of an installed check at either Plasma greeter."""
+    ready = f'ui:{greeter}-greeter-ready'
+    return {
+        # The child answers its retained lock screen, brought forward by Parent's
+        # sign-out or left there by its own lock.
+        'locker': plasma_locker_unlock('child', 'unlocked'),
+        'unlock': plasma_locker_unlock('child', 'unlocked-at-once'),
+        # In the administrator's desktop open during installation, Parent opens once
+        # from the launcher; the pending restart shows its modal, which Close dismisses.
+        'launcher': {'launcher-ready': 'ui:plasma-launcher-ready', 'launcher-search': 'ui:plasma-launcher-search',
+                     'launcher-result': 'ui:plasma-launcher-result', 'parent-notice': 'ui:restart-parent-read',
+                     'parent-close': 'ui:restart-parent-close', 'parent-closed': 'ui:restart-parent-closed'},
+        # Parent signs in and opens Parent, whose platform notice follows the installed support map.
+        'parent-notice': {**sddm_sign_in('parent', provider=greeter), 'parent-desktop': 'system:parent-plasma-desktop',
+                          'parent-command': PARENT_COMMANDS[greeter], 'parent-window': 'ui:parent-window',
+                          'parent-platform': 'ui:parent-platform-notice'},
+        # After activation the child's Child App shows the restart modal: Close keeps
+        # the boot, and Reboot now from the reopened app restarts to the greeter.
+        'activation-modal': {**sddm_sign_in('child', provider=greeter), 'child-desktop': 'system:child-plasma-desktop',
+                             'overlay-launch': 'ui:child-command-launch', 'overlay-notice': 'ui:restart-overlay-read',
+                             **restart_reentry('overlay'), 'reboot-requested': 'ui:restart-overlay-read',
+                             'reboot-greeter': ready},
+        # After removal the running greeter may keep the station's tile, which must
+        # open nothing. After the next boot the tile is gone.
+        'station-removed': {'station-greeter': ready, 'station-tile': f'ui:{greeter}-station-removed'},
+        'station-gone': {'station-greeter': ready, 'station-tile': f'ui:{greeter}-product-free-account'},
+    }
 
 
-def fixture_plasma_plan(step):
+def fixture_plasma_plan(step, greeter='sddm'):
     """One Plasma step for an installed check; `onpc_sddm::fixture_plasma` sends its input."""
     from private_artifacts import require
 
-    require(step in PLASMA_STEPS, 'fixture-plasma:step')
-    screens = PLASMA_STEPS[step]
+    require(greeter in ('sddm', 'plasmalogin') and step in plasma_steps(greeter), 'fixture-plasma:step')
+    screens = plasma_steps(greeter)[step]
     modal = step == 'activation-modal'
     return JourneyPlan(
-        prefix='fixture-plasma', worker_mode='fixture_plasma_' + step.replace('-', '_'),
-        greeter_provider='sddm', screen_tags=screens,
+        prefix='fixture-plasma', worker_mode=f'fixture_{greeter}_plasma_{step.replace("-", "_")}',
+        greeter_provider=greeter, screen_tags=screens,
         phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1')},
-        invocations=tuple(stage for stage, tag in screens.items()
-                          if tag.startswith(('ui:sddm-', 'ui:plasma-locker-', 'ui:plasma-launcher-'))),
+        invocations=tuple(stage for stage, tag in screens.items() if stage != 'parent-command'
+                          and tag.startswith((f'ui:{greeter}-', 'ui:plasma-locker-', 'ui:plasma-launcher-'))),
         challenges=sddm_challenges(sddm_entries(screens)),
         # A reboot ends the guest's SSH server; close the kept connection first.
         stage_actions={'child-desktop': 'end-ssh-session'} if modal else {},

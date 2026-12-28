@@ -52,7 +52,9 @@ OWNER = 0
 GROUP = 0
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}
 SERVICES = frozenset(('gdm-password', 'systemd-user'))
-DENIAL = ('# Oh No Parent Control removal admission barrier\n'
+# Login managers whose session leader is a helper that closes the session on SIGTERM.
+HELPER_MANAGERS = frozenset(('sddm', 'plasmalogin'))
+DENIAL =('# Oh No Parent Control removal admission barrier\n'
           'account requisite pam_succeed_if.so quiet user != oh-no-parent-control\n'
           'session requisite pam_succeed_if.so quiet user != oh-no-parent-control\n')
 DIGEST = re.compile(r'[0-9a-f]{64}')
@@ -730,7 +732,7 @@ def prepare_install():
     """Close only the owned station before acquiring its migration leases.
 
     Account expiry closes new entry while systemd tears down the current visit.
-    Normal removal still refuses live sessions; installation alone kills the
+    Normal removal still refuses live sessions; installation alone ends the
     station's session and stops its user slice, escalating to SIGKILL for the
     whole slice after three seconds. Never signal a PID found by scanning
     processes or replace a lease to bypass a live holder.
@@ -753,40 +755,61 @@ def prepare_install():
             read(path, private=path != LOCKS[0], optional=True)
         quarantine(identity)
 
-    def terminate(*, force=False):
+    station = f'user-{identity}.slice'
+
+    def verify():
         # NSS/ownership may have changed while a native operation was running.
         if uid() != identity:
             raise ValueError('changed-kiosk-identity')
         account(identity, unique=True)
         quarantined(identity)
-        # Stop systemd's slice instead of logind's user. If the computer
-        # suspends just after the station exits, logind fails to stop the
-        # frozen user manager, then forgets the user and leaves it running.
-        station = f'user-{identity}.slice'
-        if force:
-            # The slice can be gone while a sign-in outside it holds the lease.
-            with suppress(subprocess.CalledProcessError):
-                systemctl('kill', '--signal=KILL', station)
-            return
-        # Kill the session first. A clean exit makes GDM leave the desktop in
-        # front for the login screen, and SDDM takes the SIGHUP that stopping
-        # a session also sends for a failed sign-in, leaving a black screen.
+
+    def sessions():
+        found = []
         for row in logind('--no-legend', '--no-pager', 'list-sessions').splitlines():
             session, session_uid, name = row.split()[:3]
-            if int(session_uid) != identity:
-                continue
-            if name != USER:
-                raise ValueError('changed-kiosk-logind-identity')
-            # The station can exit on its own, and its user manager's session
-            # has no processes to kill.
-            with suppress(subprocess.CalledProcessError):
-                logind('kill-session', '--signal=KILL', session)
-        systemctl('stop', '--no-block', station)
+            if int(session_uid) == identity:
+                if name != USER:
+                    raise ValueError('changed-kiosk-logind-identity')
+                found.append(session)
+        return found
 
-    terminate()
+    def end(session):
+        """End one session. Return whether its login manager's helper is closing it."""
+        # SDDM's and Plasma Login Manager's helpers close the session on
+        # SIGTERM before their manager switches to another terminal. After
+        # SIGKILL the manager switches while logind still resets the station's
+        # terminal. The reset cancels the switch and the screen stays black.
+        with suppress(subprocess.CalledProcessError):
+            if logind('show-session', '--property=Service', '--value', session) in HELPER_MANAGERS:
+                logind('kill-session', '--kill-whom=leader', '--signal=TERM', session)
+                return True
+        # Kill any other session, and one whose helper has already gone or
+        # whose manager cannot be read. GDM brings its sign-in screen forward
+        # over the desktop in use after a clean exit. The station can also exit
+        # on its own, and its user manager's session has no processes to kill.
+        with suppress(subprocess.CalledProcessError):
+            logind('kill-session', '--signal=KILL', session)
+        return False
+
+    verify()
+    closing = set()
+    for session in sessions():
+        if end(session):
+            closing.add(session)
     deadline = time.monotonic() + 3
-    force_checked = False
+    stopped = force_checked = False
     while True:
+        if not stopped and not (closing and closing.intersection(sessions())):
+            # Stop the slice only after the helpers have gone. Its SIGHUP
+            # kills SDDM's, which SDDM takes for a failed sign-in, leaving a
+            # black screen. Stop systemd's slice instead of logind's user. If
+            # the computer suspends just after the station exits, logind fails
+            # to stop the frozen user manager, then forgets the user and
+            # leaves it running.
+            verify()
+            systemctl('stop', '--no-block', station)
+            stopped = True
         try:
             # Reuse capture recovery and the migration's boot/lease/executor
             # checks. A successful stop request alone cannot prove safe exit.
@@ -801,8 +824,11 @@ def prepare_install():
         if time.monotonic() >= deadline:
             if force_checked:
                 raise ValueError('kiosk admission lease or executors remain active; retry installation')
-            terminate(force=True)
-            force_checked = True
+            verify()
+            # The slice can be gone while a sign-in outside it holds the lease.
+            with suppress(subprocess.CalledProcessError):
+                systemctl('kill', '--signal=KILL', station)
+            stopped = force_checked = True
             deadline = time.monotonic() + 5
         time.sleep(0.1)
 

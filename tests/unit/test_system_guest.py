@@ -213,10 +213,10 @@ def test_update_requires_old_package_reboot_before_apt(monkeypatch, tmp_path):
 @pytest.mark.parametrize('session', ['greeter', 'ssh', 'personal', 'inactive', 'unknown'])
 def test_activation_greeter_renewal_never_terminates_a_personal_session(monkeypatch, session):
     monkeypatch.setattr(guest, 'guard', Mock())
-    properties = {'greeter': 'Class=greeter\nType=wayland',
-                  'inactive': 'Class=greeter\nType=wayland',
-                  'ssh': 'Class=user\nType=tty',
-                  'personal': 'Class=user\nType=wayland'}
+    properties = {'greeter': 'Class=greeter\nType=wayland\nState=active',
+                  'inactive': 'Class=greeter\nType=wayland\nState=active',
+                  'ssh': 'Class=user\nType=tty\nState=active',
+                  'personal': 'Class=user\nType=wayland\nState=online'}
     refusals = {'personal': 'personal-session-active', 'inactive': 'greeter-inactive',
                 'unknown': 'session-state-unavailable'}
     calls = []

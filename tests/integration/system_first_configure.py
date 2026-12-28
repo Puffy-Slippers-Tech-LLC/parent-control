@@ -21,11 +21,11 @@ import sys
 import tempfile
 
 import system_guest as guest
-from system_kiosk_admission import (display_service, durable_probe, empty_authentication_probe,
-                                   probe, routing, verify_gates)
+from system_kiosk_admission import (PLASMA_SERVICES, display_service, durable_probe, empty_authentication_probe,
+                                   probe, routing, station_shell, verify_gates)
 from system_kiosk_accounts import ordinary_state, verify_fresh_restart, verify_ordinary
-from system_removal import (SDDM_WAYLAND_SCRIPT, persistent_home_identity, verify_loaded_confinement,
-                            verify_shared_sddm_route)
+from system_removal import (PLASMALOGIN_MARKER, SDDM_WAYLAND_SCRIPT, STATION_SHELL_LINK, persistent_home_identity,
+                            verify_loaded_confinement, verify_shared_sddm_route)
 from system_removal_faults import Fault, identity, mounted_fault, parents
 
 
@@ -38,6 +38,10 @@ SHARED_PAM = b'pam_oh_no_parent_control.so'
 QUARANTINE = Path('/var/lib/oh-no-parent-control/kiosk-configuration-account.json')
 PACKAGE_REPORT = Path('/var/crash/oh-no-parent-control.0.crash')
 SDDM_DROP_IN = Path('/etc/sddm.conf.d/90-oh-no-parent-control.conf')
+# Fedora KDE's setup and native refresh both load new bus policy last, before
+# they open limited entry. Nothing else in the product runs this command.
+PLASMA_BUS_RELOAD = (Path('/usr/bin/busctl'), '--system', 'call', 'org.freedesktop.DBus',
+                     '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig')
 
 
 def require(condition, reason):
@@ -129,6 +133,10 @@ def fault_command(stage):
     if stage == 'early-pam':
         require(not fedora, 'unexpected-default-pam-tool')
         return Path('/usr/sbin/pam-auth-update'), (), ['--package'], False
+    if stage == 'pam-ready' and display_service() == 'plasmalogin':
+        # Fedora KDE: with the owned PAM files written, refuse the bus reload
+        # that precedes the station's login shell and the activation marker.
+        return PLASMA_BUS_RELOAD[0], (), PLASMA_BUS_RELOAD[1:], False
     if stage == 'pam-ready' and guest.sddm_active():
         # Kubuntu: after distro PAM activation, refuse the owned SDDM/Plasma
         # integration change at its first write, its runtime policy directory.
@@ -398,7 +406,7 @@ def station_credential(reason):
 
 
 def verify_station_entry(record, enter):
-    """Open the passwordless station from its SDDM tile, then exit to the greeter."""
+    """Open the passwordless station from its Plasma greeter tile, then exit to the greeter."""
     from system_entry_retry import desktop_session
     from system_graphical_expiry import wait_for
     from system_sddm_station import STATION_DESKTOP, greeter_in_front, seat_session, session_properties
@@ -416,7 +424,7 @@ def verify_station_entry(record, enter):
              'first-configure:station-remains', timeout=60)
     require(greeter_in_front(), 'station-exit-greeter')
     station_credential('station-entry-changed-password')
-    record('onpc.first-configure.sddm-station', 'native-empty-password; SDDM-tile-entry; exit-to-account-list')
+    record('onpc.first-configure.plasma-station', 'native-empty-password; greeter-tile-entry; exit-to-account-list')
 
 
 def verify_visibility():
@@ -434,15 +442,16 @@ def exercise(record):
     (guest.PAYLOAD / 'results').mkdir(mode=0o700, exist_ok=True)
     guest.enable_diagnostics()
     verify_compatibility_profile(record, 'before-install')
-    guest.before_install()
-    sddm = guest.sddm_active()
+    display = display_service()
+    plasma, sddm, fedora_kde = display in PLASMA_SERVICES, display == 'sddm', display == 'plasmalogin'
+    guest.before_install(fedora_kde=fedora_kde)
     native_script = guest.sha(SDDM_WAYLAND_SCRIPT) if sddm else None
     ordinary = ordinary_state()
     ordinary_controls(record, 'baseline')
     with deferred_default_pam(record), configure_fault('visibility', record) as fault:
         interrupted_install(fault, record, 'visibility')
         verify_visibility()
-        if sddm:
+        if plasma:
             station_credential('quarantined-station-password-not-empty')
         require(not Path('/var/lib/oh-no-parent-control/installed-gdm-presession').exists(),
                 'obsolete-gdm-integration-was-published')
@@ -461,10 +470,10 @@ def exercise(record):
         saved = account_identity()
         (guest.PAYLOAD / 'results/first-configure-cache-before.txt').write_bytes(
             (Path('/var/lib/AccountsService/users') / PRODUCT).read_bytes())
-    # The SDDM interruption already reaches the quarantined passwordless state.
+    # The Plasma interruption already reaches the quarantined passwordless state.
     # Keep GDM's older owned-account fixture and its independent empty-token probe.
     verify_account_identity(saved, 'before-passwordless-fixture', record)
-    if not sddm:
+    if not plasma:
         guest.run(['passwd', '--delete', PRODUCT])
         require(passwordless(), 'passwordless-retry-fixture-not-established')
         verify_quarantine(record, 'owned-passwordless')
@@ -477,7 +486,12 @@ def exercise(record):
             # The shared gate sync precedes the interrupted manager activation.
             verify_shared_sddm_route()
             require(not os.path.lexists(SDDM_DROP_IN), 'interrupted-sddm-integration-published')
-        verify_loaded_confinement(ready=not sddm)
+        elif fedora_kde:
+            # The written PAM files alone must not admit the station or a limited child.
+            require(guest.pam_service_path(display).parent == Path('/etc/pam.d')
+                    and not any(os.path.lexists(path) for path in (PLASMALOGIN_MARKER, STATION_SHELL_LINK)),
+                    'interrupted-plasma-login-integration-published')
+        verify_loaded_confinement(ready=not plasma)
         verify_quarantine(record, 'pam-ready')
         verify_ordinary(ordinary)
     manager = f'user@{pwd.getpwnam(PRODUCT).pw_uid}.service'
@@ -499,6 +513,8 @@ def exercise(record):
     record('onpc.first-configure.manager-recovery',
            'owned-failed-unit-reset; trigger-enumeration-excludes; wildcard-reload-succeeded')
     verify_compatibility_profile(record, 'after-retry')
+    # Only completed setup gives the station the shell Plasma Login Manager lists.
+    saved['account'][-1] = station_shell()
     verify_account_identity(saved, 'after-retry', record)
     station_credential('final-password-not-empty')
     verify_visibility()
@@ -508,6 +524,9 @@ def exercise(record):
     if sddm:
         verify_shared_sddm_route()
         require(guest.sha(SDDM_WAYLAND_SCRIPT) == native_script, 'native-sddm-wayland-script-changed')
+    elif fedora_kde:
+        guest.verify_fedora_kde_install(json.loads((guest.PAYLOAD / 'before.json').read_text()),
+                                        reboot_required=True)
     else:
         empty_authentication_probe(0, 'first-configure.final.empty-authentication', record)
     require(guest.reboot_requested(), 'retry-did-not-request-reboot')
@@ -530,8 +549,9 @@ def verify_reboot(record, enter):
     verify_visibility()
     ordinary_controls(record, 'rebooted')
     verify_gates(record)
-    if guest.sddm_active():
-        verify_shared_sddm_route()
+    if display_service() in PLASMA_SERVICES:
+        if guest.sddm_active():
+            verify_shared_sddm_route()
         verify_station_entry(record, enter)
     else:
         empty_authentication_probe(0, 'first-configure.rebooted.empty-authentication', record)

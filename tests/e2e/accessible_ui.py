@@ -8,7 +8,7 @@ Only fixed operation names and sanitized results cross the controller boundary.
 
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 import hashlib
 import errno
 import json
@@ -1088,10 +1088,14 @@ GREETER_ENTRY_RESULTS = SDDM_ENTRY_RESULTS | PLASMALOGIN_ENTRY_RESULTS
 # station session. `away`: an ordinary account's focused empty password box.
 # `neighbor`: press Jordan's tile, then read `away`. `x11-refused`: with Xfce
 # chosen press the tile once; no station or other desktop session opens.
+# `removed`: after removal the running greeter can keep the tile; a press opens
+# no session either.
 SDDM_STATION_OPERATIONS = frozenset({'sddm-station-open', 'sddm-station-returned', 'sddm-station-current',
-                                     'sddm-station-away', 'sddm-station-neighbor', 'sddm-station-x11-refused'})
+                                     'sddm-station-away', 'sddm-station-neighbor', 'sddm-station-x11-refused',
+                                     'sddm-station-removed'})
 SDDM_GREETER_OPERATIONS = frozenset({
-    'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', *SDDM_GREETER_ACCOUNTS,
+    'sddm-greeter-ready', 'sddm-manual-username', 'sddm-session-focus', 'sddm-product-free-account',
+    *SDDM_GREETER_ACCOUNTS,
     *SDDM_SESSION_OPERATIONS, *SDDM_ENTRY_RESULTS, *SDDM_STATION_OPERATIONS,
 })
 GREETER_OPERATIONS |= SDDM_GREETER_OPERATIONS
@@ -3908,7 +3912,12 @@ class AccessibleUI:
                         require(self.has_state(node, self.api.StateType.SENSITIVE), 'ui:restart-disabled')
                     texts[identity] = node.getText()
                 return {'surface': surface, 'texts': texts, 'modal': True, 'policy_blocked': True}
-            return self.wait(read, 'restart-notice', prompt_in_predicate=True) if wait else read()
+            if wait:
+                return self.wait(read, 'restart-notice', prompt_in_predicate=True)
+            # Retry incomplete reads, which a desktop that is still loading causes,
+            # but never wait for a missing modal to appear.
+            notice, = self.wait(lambda: (read(),), 'restart-notice', prompt_in_predicate=True)
+            return notice
 
     def restart_action(self, surface, action):
         """Resolve the same modal anew; perform exactly one ordinary action."""
@@ -14910,8 +14919,8 @@ class AccessibleUI:
         def account_list(nodes, account):
             return account_button(nodes, account) is not None
 
-        if operation in ('plasmalogin-installed-accounts', 'plasmalogin-product-free-account'):
-            installed = operation == 'plasmalogin-installed-accounts'
+        if step in ('installed-accounts', 'product-free-account'):
+            installed = step == 'installed-accounts'
             # The on-demand spare approver is absent from the clean baseline.
             names = ((APPROVER_ACCOUNTS[PARENT], APPROVER_ACCOUNTS[OTHER_PARENT], CHILD_ACCOUNTS[CHILD],
                       CHILD_ACCOUNTS[EXISTING_CHILD], KIOSK_USERNAME) if installed else (APPROVER_ACCOUNTS[PARENT],))
@@ -14930,9 +14939,12 @@ class AccessibleUI:
 
         if operation in STATION_OPERATIONS:
             # The product's tile keeps Breeze's accessible button and press action.
-            station = pwd.getpwnam(KIOSK_USERNAME)
+            removed = step == 'station-removed'
+            # Removal deletes the account; a greeter that still runs knows its label.
+            station = (SimpleNamespace(pw_name=KIOSK_USERNAME, pw_gecos=KIOSK, pw_uid=None) if removed
+                       else pwd.getpwnam(KIOSK_USERNAME))
             admin = (pwd.getpwnam(APPROVER_ACCOUNTS[PARENT])
-                     if operation == 'plasmalogin-station-returned' else None)
+                     if removed or operation == 'plasmalogin-station-returned' else None)
             # The footer hides its chooser when the computer offers one session;
             # then that public session list itself must be Plasma alone.
             offered = [path.name for directory in ('wayland-sessions', 'xsessions')
@@ -15010,7 +15022,7 @@ class AccessibleUI:
                 self.wait(away, operation)
                 no_station_session()
                 return None
-            if step == 'station-x11-refused':
+            if step in ('station-x11-refused', 'station-removed'):
                 chosen = SDDM_SESSION_LABEL + session_names['xfce']
 
                 def x11_tile():
@@ -15018,7 +15030,14 @@ class AccessibleUI:
                     box = None if result is None else chooser(result[2])
                     return station_tile() if box is not None and box.get_name() == chosen else None
 
-                tile = self.wait(x11_tile, operation)
+                def account_rows():
+                    result = surface()
+                    return result[2] if result is not None and account_list(result[2], admin) else None
+
+                tile = (account_button(self.wait(account_rows, operation), station) if removed
+                        else self.wait(x11_tile, operation))
+                if tile is None:
+                    return {'refusal': None}  # This greeter already dropped the removed account.
                 before = no_station_session()
                 act(tile, 'Press', 'ui:sddm-station-open')
                 # The refused command must leave this greeter in place for Plasma retry.
@@ -15572,7 +15591,9 @@ class AccessibleUI:
             results = [node for node in scoped if facts[node]['name'] == PRODUCT
                        and facts[node]['role'] not in ('text', 'entry', 'label')]
             # Plasma marks no current result; Enter opens the top one, in tree order.
-            items = [node for node in scoped if facts[node]['role'] == 'list item']
+            # Plasma 6.8 also lists each section's heading as an item.
+            items = [node for node in scoped if facts[node]['role'] == 'list item'
+                     and not facts[node]['identity'].rpartition('.')[2].startswith('ListSectionHeader_')]
             selected = [node for node in results if items and node == items[0]]
             # Fixed roles and state names only, never field text or other names.
             named = [node for node in scoped if PRODUCT in (facts[node]['name'] or '')]
@@ -19517,8 +19538,9 @@ def main():
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi, GLib
     Atspi.set_timeout(2000, 5000)
-    if plasma_provider or sys.argv[1] in PLASMA_LOCKER_OPERATIONS:
-        # Apps and the lock screen started afterwards publish their trees.
+    if plasma_provider or sys.argv[1] in PLASMA_LOCKER_OPERATIONS | PLASMA_LAUNCHER_OPERATIONS:
+        # Apps and the lock screen started afterwards publish their trees, as
+        # does Fedora's running desktop, which forgets the setting at sign-out.
         enable_qt_accessibility()
 
     def reset_atspi_client():

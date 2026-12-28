@@ -361,6 +361,12 @@ def wait_for_extension_recovery(manager, account, category):
         time.sleep(0.25)
 
 
+def pam_password_account(uid, service):
+    """The limited child, or for a lock screen's service also the exempt parent."""
+    accounts = identities()
+    return uid == accounts['child'] or (service in guest.LOCKER_PAM_SERVICES and uid == accounts['parent'])
+
+
 def pam_password_status(uid, password, *, account_only=False, service=GDM_PASSWORD, renewed=None):
     """Bound each installed PAM transaction in its own recorded process.
 
@@ -372,7 +378,7 @@ def pam_password_status(uid, password, *, account_only=False, service=GDM_PASSWO
     from system_caller import FixturePassword
     guest.guard()
     guest.require(isinstance(password, FixturePassword) and isinstance(renewed, FixturePassword | None)
-                  and uid == identities()['child'], 'expiry:pam-password-fixture')
+                  and pam_password_account(uid, service), 'expiry:pam-password-fixture')
     phase = 'renew' if renewed is not None else 'account' if account_only else 'authenticate'
     # Authentication can use two 35-second time reads and 120-second recovery,
     # and the account step waits as long for a change in progress. Retain a
@@ -394,16 +400,18 @@ def pam_password_status(uid, password, *, account_only=False, service=GDM_PASSWO
 
 
 def pam_password_in_process(uid, secrets, phase, service):
-    """One login service's installed PAM step, with a real PAM secret.
+    """One login or lock-screen service's installed PAM step, with a real PAM secret.
 
+    A lock screen authenticates as its own account, without root's privileges.
     No desktop is opened. PAM owns and frees the malloc-backed responses, as
     required by pam_conv; prompt text and credentials never enter evidence.
     Hidden prompts take the secrets in turn; the last one answers the rest,
     as for a renewal's current, new and retyped passwords.
     """
     guest.guard()
-    guest.require(uid == identities()['child'] and phase in ('authenticate', 'account', 'renew')
-                  and service in (GDM_PASSWORD, *PLASMA_SERVICES)
+    locker = service in guest.LOCKER_PAM_SERVICES
+    guest.require(pam_password_account(uid, service) and phase in ('authenticate', 'account', 'renew')
+                  and (locker and phase == 'authenticate' or service in (GDM_PASSWORD, *PLASMA_SERVICES))
                   and len(secrets) == (2 if phase == 'renew' else 1)
                   and all(1 <= len(secret) <= 256 and b'\0' not in secret for secret in secrets),
                   'expiry:pam-password-fixture')
@@ -460,6 +468,9 @@ def pam_password_in_process(uid, secrets, phase, service):
     for name in ('pam_authenticate', 'pam_acct_mgmt', 'pam_chauthtok', 'pam_end'):
         getattr(pam, name).argtypes = [ctypes.c_void_p, ctypes.c_int]
     handle, conversation = ctypes.c_void_p(), Conversation(converse, None)
+    if locker:
+        from system_caller import drop_identity
+        drop_identity(uid)
     guest.require(pam.pam_start(service.encode(), username, ctypes.byref(conversation),
                                ctypes.byref(handle)) == 0, 'expiry:pam-password-start')
     try:

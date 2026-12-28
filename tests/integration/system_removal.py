@@ -6,6 +6,7 @@ The existing outer VM lease owns restoration, including failed transactions.
 """
 
 import ast
+from configparser import ConfigParser
 from dataclasses import replace
 import grp
 import hashlib
@@ -41,13 +42,22 @@ REMOVAL_GRANT_SECONDS = 2 * 60 * 60  # Keep the source live through retries and 
 FIXED_CREDIT_SECONDS = 137
 SAVED_SOFT_APP_SECONDS = 61  # Kept with the paused balance before purge.
 ADMISSION_LEASE = Path('/run/oh-no-parent-control-kiosk-admission.lock')
-SDDM_STATE = Path('/var/lib/sddm/state.conf')
+# The greeter's saved desktop: SDDM keeps one for everyone, Plasma Login Manager one for each account.
+GREETER_STATE = {
+    'sddm': (Path('/var/lib/sddm/state.conf'), 'Last', 'Session'),
+    'plasmalogin': (Path('/var/lib/plasmalogin/.local/state/plasma-login-greeterstaterc'),
+                    'General', 'LastLoggedInSession')}
 GNOME_SHELL_SCHEMA = Path('/usr/share/glib-2.0/schemas/org.gnome.shell.gschema.xml')
-# Plasma integration the DEB generates on Kubuntu; none may survive removal.
+# Plasma integration the packages generate on Kubuntu and Fedora KDE; none may survive removal.
 PLASMA_ENV = Path('/etc/xdg/plasma-workspace/env')
+PLASMALOGIN_MARKER = PLASMA_ENV / 'zz-oh-no-parent-control-plasmalogin.sh'
+PLASMALOGIN_SUSPENSION = PLASMALOGIN_MARKER.with_suffix('.disabled')
+STATION_SHELL_LINK = Path('/usr/libexec/oh-no-parent-control-nologin')
 PLASMA_INTEGRATION = ('/etc/sddm.conf.d/90-oh-no-parent-control.conf',
                       str(PLASMA_ENV / '00-oh-no-parent-control.sh'),
                       str(PLASMA_ENV / 'zz-oh-no-parent-control-sddm.sh'),
+                      str(PLASMALOGIN_MARKER), str(PLASMALOGIN_SUSPENSION), str(STATION_SHELL_LINK),
+                      '/run/oh-no-parent-control-pam-refresh',
                       '/run/oh-no-parent-control-plasma-locker.sock',
                       '/run/oh-no-parent-control-plasma/limits.conf',
                       '/run/oh-no-parent-control-plasma/system.kdeglobals',
@@ -79,7 +89,7 @@ STATION_TILE = 'Current=.oh-no-parent-control/'
 # The Breeze-compatible themes that get a station tile (Makefile's SDDM_THEMES).
 BREEZE_THEMES = ('breeze', 'kubuntu', 'kubuntu-light')
 ADMIN_THEME = b'[Theme]\nCurrent=breeze\n'
-KUBUNTU_LOOK_AND_FEEL = 'org.kubuntu.desktop'
+STOCK_LOOK_AND_FEEL = {'sddm': 'org.kubuntu.desktop', 'plasmalogin': 'org.fedoraproject.fedora.desktop'}
 PERSONAL_LOOK_AND_FEEL = 'org.kde.breezedark.desktop'
 
 
@@ -325,13 +335,14 @@ def verify_pam_removed():
 def desktop_health(uid):
     """A usable desktop, observed independently of any PAM result.
 
-    GDM's fixture signs in automatically into GNOME Shell; on Kubuntu the
-    controller has entered the child's Plasma desktop with a password at SDDM.
+    GDM's fixture signs in automatically into GNOME Shell; elsewhere the
+    controller has entered the child's Plasma desktop with a password.
     """
-    plasma = guest.sddm_active()
+    plasma = guest.plasma_active()
+    service = guest.plasma_login_service() if plasma else 'gdm-autologin'
     deadline = time.monotonic() + 90
     while True:
-        session = session_for(uid, 'sddm' if plasma else 'gdm-autologin')
+        session = session_for(uid, service)
         if session is not None:
             break
         if time.monotonic() >= deadline:
@@ -364,7 +375,7 @@ def desktop_health(uid):
 def desktop_startup_diagnostics(uid, *, state):
     """Retain comparable boot ordering even when the desktop check succeeds."""
     previous_returncode = guest.commands.last_returncode
-    manager = 'sddm.service' if guest.sddm_active() else 'gdm.service'
+    manager = guest.unit_properties(guest.DISPLAY, 'Id')['Id']
     probes = (
         ('services', ['systemctl', 'show', manager, f'user@{uid}.service',
                       'fapolicyd.service',
@@ -402,9 +413,10 @@ def desktop_startup_diagnostics(uid, *, state):
 def preserved_files():
     """Digests of administrator and distribution settings beside the integration."""
     paths = [ADMIN_LOCKER, Path('/etc/sddm.conf')]
-    if guest.sddm_active():
-        native_files = [SDDM_WAYLAND_SCRIPT, PLASMA_ENTRY,
-                        *(VENDOR_SESSIONS / name for name in KIOSK_EXAMPLES)]
+    if guest.plasma_active():
+        native_files = [PLASMA_ENTRY]
+        if guest.sddm_active():
+            native_files.extend((SDDM_WAYLAND_SCRIPT, *(VENDOR_SESSIONS / name for name in KIOSK_EXAMPLES)))
         guest.require(all(path.is_file() for path in native_files), 'removal:native-plasma-file-missing')
         paths.extend(native_files)
     for directory in (PLASMA_ENV, Path('/etc/sddm.conf.d')):
@@ -424,7 +436,7 @@ def preserved_files():
 
 def seed_preserved_files(state):
     """Add an administrator's locker setting where none exists; never replace one."""
-    if guest.sddm_active() and not os.path.lexists(ADMIN_LOCKER):
+    if guest.plasma_active() and not os.path.lexists(ADMIN_LOCKER):
         fd = os.open(ADMIN_LOCKER, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
         with os.fdopen(fd, 'wb') as stream:
             os.fchmod(stream.fileno(), 0o644)
@@ -510,10 +522,10 @@ def verify_removed(state, *, purged=False, record=None):
         GATE_MARKER in path.read_text(errors='replace').splitlines()
         for path in GATE_OVERRIDES.iterdir() if path.is_file() and not path.is_symlink()),
                   'removal:session-gate-override-remains')
-    if 'preserved' in state and guest.sddm_active():
+    if 'preserved' in state and guest.plasma_active():
         guest.require(not any(os.path.lexists(GATE_OVERRIDES / name)
                               for name in (PLASMA_ENTRY.name, *KIOSK_EXAMPLES)),
-                      'removal:kubuntu-session-copy-remains')
+                      'removal:plasma-session-copy-remains')
     # With the drop-in gone SDDM reads its original theme selection again.
     guest.require(not any(line.startswith(STATION_TILE) for line in sddm_settings()),
                   'removal:station-tile-selected')
@@ -525,8 +537,7 @@ def verify_removed(state, *, purged=False, record=None):
         record('onpc.removal.pam-restored', json.dumps(state['pam_services'], sort_keys=True))
     if guest.package_path().suffix == '.rpm':
         loaded = guest.run(['semodule', '-l']).splitlines()
-        guest.require(not any(row.split()[0] == 'onpc-kiosk' for row in loaded if row.split()),
-                      'removal:kiosk-policy-remains')
+        guest.require(not any(row.startswith('onpc-') for row in loaded), 'removal:selinux-policy-remains')
     else:
         profiles = Path('/sys/kernel/security/apparmor/profiles').read_text().splitlines()
         guest.require(not any(row.startswith('onpc-kiosk-') for row in profiles),
@@ -548,6 +559,10 @@ def verify_removed(state, *, purged=False, record=None):
         guest.require(guest.run(['authselect', 'current', '--raw']) == state['authselect'],
                       'removal:authselect-not-restored')
         guest.require(guest.run(['getenforce']) == 'Enforcing', 'removal:selinux-not-enforcing')
+        # Every sign-in and Plasma file left behind has the label the restored policy gives it.
+        guest.require(not guest.plasma_active() or guest.run(
+            ['restorecon', '-R', '-n', '-v', '/etc/pam.d', '/etc/authselect', '/etc/xdg/plasma-workspace']) == '',
+                      'removal:selinux-labels-not-restored')
 
 
 def removed_launch_failure_diagnostics(uid, *, variant='command'):
@@ -616,7 +631,7 @@ def configure_restrictions(accounts, *, variant='command', grant_seconds=600, fi
     if grant_seconds is not None:
         from system_session_expiry import grant
         grant(child, grant_seconds)
-    if not guest.sddm_active():
+    if not guest.plasma_active():
         extensions = extension_lists(child)
         guest.require(extensions is None or EXTENSION in extensions[0], 'removal:extension-not-configured')
     observe_launch(child, False, variant=variant)
@@ -807,7 +822,7 @@ def foreign_integration_refusals(record, accounts, other, *, fedora):
     before = account_digest(accounts['child'])
     conflicts = [(category, targets[variant], ownership_reason(variant, distribution))
                  for category, variant in (('hook', 'gdm-hook-link'), ('pam', 'systemd-user-edit'))]
-    if guest.sddm_active():
+    if guest.plasma_active():
         # One representative Plasma-owned file: a local edit of the native
         # locker's wrapper must block removal, which keeps the wrapper.
         conflicts.append(('plasma-locker', LOCKER_CONFLICT,
@@ -2150,11 +2165,12 @@ def ownership_retry_rebooted(record, variant, *, next_variant=None):
         prepare_recovery_reinstall(record, variant, next_variant, 'ownership_retry', OWNERSHIP_GROUPS)
 
 
-def remove(record):
+def remove(record, enter):
     guest.guard()
     guest.enable_diagnostics()
     purge_path_diagnostics(record, 'before-removal')
-    if guest.sddm_active():
+    plasma = guest.plasma_active()
+    if plasma:
         # The mixed Kubuntu fixture uses Plasma for this history.
         verify_plasma_integration(record)
     # Removal must clear product restrictions while preserving native policy.
@@ -2221,8 +2237,11 @@ def remove(record):
     # Removal announces the reboot; it never forces one.
     guest.require(guest.reboot_requested() and boot() == state['boot'],
                   'removal:reboot-not-requested')
-    if not guest.sddm_active():
-        # GDM's health fixture signs in automatically; SDDM uses password entry.
+    if plasma:
+        # The greeter still running can show the removed station until the reboot.
+        enter('removal-station-removed')
+    else:
+        # GDM's health fixture signs in automatically; Plasma uses password entry.
         guest.run(['busctl', '--system', 'call', 'org.freedesktop.Accounts',
                    f'/org/freedesktop/Accounts/User{child}', 'org.freedesktop.Accounts.User',
                    'SetAutomaticLogin', 'b', 'true'])
@@ -2595,23 +2614,33 @@ def _reinstall_after_erasure(record, enter, *, purged):
     stage = 'purge' if purged else 'removal'
     guest.require(observed_boot != state[before] and guest.reboot_cleared(),
                   stage + ':reboot-not-observed')
-    plasma = guest.sddm_active()
+    plasma = guest.plasma_active()
+    child = state['accounts']['child']
     with validation_stage('removal-check', stage + '-boot-health', record=record):
         verify_removed(state, purged=purged, record=record)
         if plasma:
-            # Guarded password entry at the responsive SDDM greeter into the
-            # child's ordinary Plasma desktop without opening the session menu.
-            guest.require(last_sddm_session() == PLASMA_ENTRY,
-                          stage + ':sddm-original-selection-not-restored')
+            from system_entry_retry import desktop_session
+            from system_sddm_station import session_control
+            enter(stage + '-station-gone')
+            # Guarded password entry at the responsive greeter into the child's
+            # ordinary Plasma desktop without opening the session menu.
+            guest.require(remembered_session(child) == plasma_choice(gated=False),
+                          stage + ':original-selection-not-restored')
             enter(stage + '-child-entry')
-            guest.require(last_sddm_session() == PLASMA_ENTRY,
-                          stage + ':sddm-original-selection-changed')
-        desktop_health(state['accounts']['child'])
-        if not plasma:
-            password_login_health(state['accounts']['child'])
+            guest.require(remembered_session(child) == plasma_choice(gated=False),
+                          stage + ':original-selection-changed')
+        desktop_health(child)
+        if plasma:
+            desktop = desktop_session(child, plasma=True)
+            session_control('child-plasma-lock')
+            enter(stage + '-child-unlock')
+            guest.require(desktop is not None and desktop_session(child, plasma=True) == desktop
+                          and desktop[2:] == ('no', 'yes'), stage + ':unlock-changed-desktop')
+        else:
+            password_login_health(child)
     record('onpc.' + stage + '.boot-health',
-           ('SDDM-password-entry; vendor-Plasma-selection; Plasma-desktop-active; '
-            'kiosk-examples-preserved' if plasma else
+           ('station-tile-gone; password-entry; vendor-Plasma-selection; Plasma-desktop-active; '
+            'native-unlock; vendor-sessions-preserved' if plasma else
             'GDM-desktop-active; password-login-accepted') +
            '; native-execution-allowed; integrations-absent')
     state[after] = observed_boot
@@ -2621,11 +2650,10 @@ def _reinstall_after_erasure(record, enter, *, purged):
     with validation_stage('removal-check', stage + '-reinstall', record=record):
         if admin:
             # Install from the parent's open desktop, as an administrator would.
-            from system_entry_retry import desktop_session
-            from system_sddm_station import seat_session, session_control
+            from system_sddm_station import seat_session
             session_control('child-plasma-logout')
             enter('removal-parent-entry')
-            # Qt reads this choice when Plasma starts: the launcher is public from the next sign-in.
+            # Kubuntu's Qt reads this choice when Plasma starts: the launcher is public from the next sign-in.
             session_control('parent-plasma-accessibility')
             session_control('parent-plasma-logout')
             enter('removal-parent-return')
@@ -2681,19 +2709,20 @@ def saved_balance(accounts):
     return saved, soft, mode
 
 
-def last_sddm_session():
-    """SDDM's remembered entry path from its Last group, if any."""
-    if not SDDM_STATE.exists():
-        return None
-    section = None
-    for line in SDDM_STATE.read_text().splitlines():
-        line = line.strip()
-        if line.startswith('['):
-            section = line
-        elif section == '[Last]' and line.startswith('Session='):
-            value = line.removeprefix('Session=').strip()
-            return Path(value) if value else None
-    return None
+def remembered_session(uid):
+    """The desktop entry the greeter preselects for this account, as its state file names it."""
+    path, section, key = GREETER_STATE[guest.plasma_login_service()]
+    state = ConfigParser(interpolation=None)
+    state.read(path)  # A greeter nobody has used yet has none.
+    value = state.get(section, key, fallback='')
+    return value if guest.sddm_active() else json.loads(value or '{}').get(pwd.getpwuid(uid).pw_name, '')
+
+
+def plasma_choice(*, gated):
+    """Plasma as the greeter remembers it: SDDM by path, Plasma Login Manager by file name."""
+    if not guest.sddm_active():
+        return PLASMA_ENTRY.name
+    return str(GATE_OVERRIDES / PLASMA_ENTRY.name if gated else PLASMA_ENTRY)
 
 
 def sddm_settings():
@@ -2736,8 +2765,40 @@ def verify_shared_sddm_route():
                   == [f'Exec={GATE_COMMAND} {commands[0]}'], 'plasma:gate-does-not-wrap-stock-entry')
 
 
+def verify_locker_wrappers():
+    """Each service wraps its own native rules: the saved conffile copy, the
+    vendor file, or PAM's `other` rules for a service the system lacks.
+    """
+    template = LOCKER_TEMPLATE.read_bytes()
+    for name in LOCKER_SERVICES:
+        native = next((path for path in (Path('/etc/oh-no-parent-control/pam-' + name), Path('/usr/lib/pam.d', name),
+                                         Path('/etc/pam.d/other'), Path('/usr/lib/pam.d/other')) if path.is_file()), None)
+        guest.require(native is not None and Path('/etc/pam.d', name).read_bytes() ==
+                      template.replace(b'@NATIVE_SERVICE@', os.fsencode(native)), 'locker:service-not-wrapped')
+
+
+def plasmalogin_admits():
+    """Whether Fedora KDE's completed setup admits limited accounts."""
+    return PLASMALOGIN_MARKER.is_file() and not os.path.lexists(PLASMALOGIN_SUSPENSION)
+
+
 def verify_plasma_integration(record):
-    """Locker trigger and wrappers, GNOME Kiosk's examples and the station tile after reinstall."""
+    """Locker wrappers, the gated Plasma entry and each login manager's own integration."""
+    verify_locker_wrappers()
+    verify_shared_sddm_route()
+    if guest.sddm_active():
+        verify_kubuntu_integration()
+    else:
+        guest.require(plasmalogin_admits() and os.readlink(STATION_SHELL_LINK) == '/usr/sbin/nologin',
+                      'plasma:login-manager-not-active')
+        guest.verify_fedora_kde_install(json.loads((guest.PAYLOAD / 'before.json').read_text()),
+                                        reboot_required=False)
+    record('onpc.removal.plasma-integration', 'shared-gate-route; locker-wrappers-match-native-services; '
+           'login-manager-integration-active')
+
+
+def verify_kubuntu_integration():
+    """The locker trigger, GNOME Kiosk's hidden examples and the selected station tile."""
     # The dpkg trigger watches every location of every locker service, including
     # each one the distribution's packages actually ship.
     interests = {fields[1] for fields in map(str.split, LOCKER_TRIGGERS.read_text().splitlines())
@@ -2749,15 +2810,6 @@ def verify_plasma_integration(record):
                for owners, _, path in [line.partition(': ')]
                if PRODUCT not in owners.split(', ') and re.fullmatch(r'/(?:etc|usr/lib)/pam\.d/kde[a-z0-9-]*', path)}
     guest.require(shipped and shipped <= interests, 'locker:shipped-service-unwatched')
-    # Each service wraps its own native rules: the saved conffile copy, the
-    # vendor file, or PAM's `other` rules for a service the system lacks.
-    template = LOCKER_TEMPLATE.read_bytes()
-    for name in LOCKER_SERVICES:
-        native = next((path for path in (Path('/etc/oh-no-parent-control/pam-' + name), Path('/usr/lib/pam.d', name),
-                                         Path('/etc/pam.d/other'), Path('/usr/lib/pam.d/other')) if path.is_file()), None)
-        guest.require(native is not None and Path('/etc/pam.d', name).read_bytes() ==
-                      template.replace(b'@NATIVE_SERVICE@', os.fsencode(native)), 'locker:service-not-wrapped')
-    verify_shared_sddm_route()
     # Both GNOME Kiosk examples stay installed; the gate's copies hide them from SDDM's menu.
     for name in KIOSK_EXAMPLES:
         copy = GATE_OVERRIDES / name
@@ -2769,8 +2821,6 @@ def verify_plasma_integration(record):
     guest.require(theme.startswith('.oh-no-parent-control/') and theme.split('/', 1)[1] in BREEZE_THEMES
                   and Path('/usr/share/sddm/themes', theme, 'Main.qml').is_file(),
                   'plasma:station-tile-not-selected')
-    record('onpc.removal.plasma-integration', 'shared-gate-route; locker-trigger-and-wrappers-match-shipped-services; '
-           'kiosk-examples-installed-and-hidden; breeze-station-tile-selected')
 
 
 def look_and_feel(uid):
@@ -2836,26 +2886,27 @@ def retained_desktops(enter, state):
 
     The child first answers its native lock screen once, brought forward by the
     parent's sign-out. Parent's platform notice then follows the installed
-    support map: experimental Kubuntu, or none once supported. Runs before
+    support map: experimental, or none once supported. Runs before
     the saved balance exists, since the child's sign-in or unlock would start it.
     """
     from system_entry_retry import desktop_session
     from system_sddm_station import greeter_in_front, seat_session, session_control
-    remembered = last_sddm_session()
-    guest.require(remembered in (PLASMA_ENTRY, GATE_OVERRIDES / PLASMA_ENTRY.name),
-                  'removal:sddm-session-selection-changed')
+    accounts = state['accounts']
+    guest.require(remembered_session(accounts['child']) in (plasma_choice(gated=False), plasma_choice(gated=True)),
+                  'removal:session-selection-changed')
+    stock = STOCK_LOOK_AND_FEEL[guest.plasma_login_service()]
     retained = {}
     for role in ('child', 'parent'):
-        uid = state['accounts'][role]
+        uid = accounts[role]
         enter(f'reinstall-{role}-entry')
         desktop_health(uid)
         session = desktop_session(uid, plasma=True)
         guest.require(session is not None and session[2:] == ('no', 'yes') and seat_session() == session[0],
                       'removal:reinstall-desktop-not-in-front')
         if role == 'child':
-            # Stock Kubuntu desktop defaults; an explicit personal choice stays.
-            guest.require(look_and_feel(uid) == (KUBUNTU_LOOK_AND_FEEL, KUBUNTU_LOOK_AND_FEEL,
-                                                 PERSONAL_LOOK_AND_FEEL), 'plasma:desktop-defaults-changed')
+            # The distribution's desktop defaults; an explicit personal choice stays.
+            guest.require(look_and_feel(uid) == (stock, stock, PERSONAL_LOOK_AND_FEEL),
+                          'plasma:desktop-defaults-changed')
         session_control(role + '-plasma-lock')
         session_control(role + '-plasma-return-greeter')
         retained[role] = desktop_session(uid, plasma=True)
@@ -2870,9 +2921,9 @@ def retained_desktops(enter, state):
             session_control('child-plasma-lock')
             session_control('child-plasma-return-greeter')
             guest.require(desktop_session(uid, plasma=True) == retained[role], 'removal:desktop-not-retained')
-    # The ordinary sign-ins kept SDDM's session selection.
-    guest.require(last_sddm_session() == GATE_OVERRIDES / PLASMA_ENTRY.name,
-                  'removal:sddm-gated-selection-not-saved')
+    # The ordinary sign-ins kept the remembered desktop.
+    guest.require(all(remembered_session(uid) == plasma_choice(gated=True)
+                      for uid in (accounts['child'], accounts['parent'])), 'removal:gated-selection-not-saved')
     guest.require(greeter_in_front(), 'removal:greeter-not-in-front')
     return retained
 
@@ -2886,17 +2937,20 @@ def reinstall_with_open_station(record, enter, state, retained):
     """
     from system_entry_retry import desktop_session
     from system_graphical_expiry import wait_for
+    from system_product_failures import allow_product_fault
     from system_sddm_station import greeter_in_front, seat_session, session_control
     accounts = state['accounts']
     station = pwd.getpwnam(PRODUCT)
     preferences, balance = preference_digest(accounts['child']), saved_balance(accounts)
-    remembered = GATE_OVERRIDES / PLASMA_ENTRY.name
+
+    def remembered():
+        return remembered_session(accounts['child']) == plasma_choice(gated=True)
 
     def station_open():
         current = desktop_session(station.pw_uid, plasma=True)
         guest.require(current is not None and current[2:] == ('no', 'yes') and seat_session() == current[0],
                       'removal:station-not-in-front')
-        guest.require(last_sddm_session() == remembered, 'removal:station-changed-sddm-selection')
+        guest.require(remembered(), 'removal:station-changed-selection')
 
     def station_closed(category, *, after_install=False):
         """After the station ends, the greeter is reachable and both desktops stay locked.
@@ -2920,14 +2974,23 @@ def reinstall_with_open_station(record, enter, state, retained):
         if front != 'greeter':
             session_control(front + '-plasma-return-greeter')
             guest.require(greeter_in_front(), category + ':greeter')
-        guest.require(last_sddm_session() == remembered, category + ':selection-changed')
+        guest.require(remembered(), category + ':selection-changed')
 
     enter('reinstall-station-entry')
     station_open()
     guest.require(lease_held(), 'removal:station-lease-not-held')
-    guest.install_package()
+    started = int(time.time())
+    # Parent is still open on its locked desktop. A background refresh there
+    # records the broker's pause for the package change, then recovers.
+    with allow_product_fault('parent', 'dependency'):
+        guest.install_package()
     # Configuration took the lease exclusively before changing any integration.
     station_closed('removal:station-not-closed', after_install=True)
+    # logind warns when the login manager changed terminal while the closed
+    # station's was still being reset. Losing that race leaves a black screen.
+    guest.require('VT_PROCESS signal without a registered session' not in guest.run(
+        ['journalctl', '--unit=systemd-logind.service', f'--since=@{started}', '--no-pager', '--output=cat']),
+                  'removal:station-close-raced-terminal-switch')
     guest.require(not lease_held(), 'removal:station-lease-not-released')
     # Read saved choices and time before any action can redeem them.
     guest.require(preference_digest(accounts['child']) == preferences, 'removal:saved-choices-changed')
@@ -2970,7 +3033,7 @@ def reinstalled_rebooted(record, enter):
     configure_restrictions(state['accounts'], variant=state.get('native_variant', 'command'),
                            grant_seconds=None)
     retained = None
-    if guest.sddm_active():
+    if guest.plasma_active():
         verify_plasma_integration(record)
         retained = retained_desktops(enter, state)
         record('onpc.removal.plasma-desktops', 'stock-desktop-defaults; personal-choice-kept; '
@@ -2992,6 +3055,8 @@ def reinstalled_rebooted(record, enter):
     guest.require(b'oh-no-parent-control: saved-state purge outcome=accepted' in output,
                   'purge:completion-not-confirmed')
     guest.require(guest.reboot_requested(), 'purge:reboot-not-requested')
+    if retained is not None:
+        enter('purge-station-removed')
     record('onpc.purge.erased', 'restrictions-cleared; payload-and-saved-data-removed')
 
 
@@ -3015,6 +3080,8 @@ def purge_reinstalled_rebooted(record):
                   'purge:reinstall-replayed-grant')
     verify_reinstalled_grants(accounts)
     record('onpc.purge.reinstall', 'payload-verified; readiness-passed; fresh-policy-and-request-defaults')
+    if guest.plasma_active():
+        verify_plasma_integration(record)
     if guest.sddm_active():
         admin_theme_survives(record)
 

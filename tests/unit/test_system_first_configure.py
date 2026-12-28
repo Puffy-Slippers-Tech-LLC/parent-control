@@ -23,6 +23,7 @@ from tools.test_storage import scratch_descriptors
 def gdm_guest(monkeypatch):
     # Installed helpers bind to the guest's display manager; these doubles model GDM.
     monkeypatch.setattr(configure.guest, 'sddm_active', lambda: False)
+    monkeypatch.setattr(configure, 'display_service', lambda: 'gdm-password')
 
 
 @pytest.mark.parametrize('package_format', ['deb', 'rpm'])

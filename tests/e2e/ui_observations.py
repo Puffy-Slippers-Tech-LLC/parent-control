@@ -2182,12 +2182,14 @@ class UiObservations:
                          entry['message'] in ('', *accessible_ui.SDDM_REFUSAL_MESSAGES))
                     and type(entry['retained']) is bool, 'ui:sddm-entry-response')
             expected['sddm_entry'] = entry
-        if operation in accessible_ui.STATION_OPERATIONS and operation.endswith(('-current', '-x11-refused')):
+        if operation in accessible_ui.STATION_OPERATIONS and operation.endswith(
+                ('-current', '-x11-refused', '-removed')):
             station = result.get('sddm_station')
             require(type(station) is dict and (
                 station.keys() == {'icon_exposed'} and type(station['icon_exposed']) is bool
                 if operation.endswith('-current') else
-                station.keys() == {'refusal'} and station['refusal'] in accessible_ui.SDDM_REFUSAL_MESSAGES),
+                station.keys() == {'refusal'} and (station['refusal'] in accessible_ui.SDDM_REFUSAL_MESSAGES
+                                                   or operation.endswith('-removed') and station['refusal'] is None)),
                 'ui:sddm-station-response')
             expected['sddm_station'] = station
         if operation in accessible_ui.STATION_DISPLAY_OPERATIONS:

@@ -33,6 +33,7 @@
 - **Broker:** Approving time or pausing the timer now retries instead of failing if someone signs out at the same moment.
 - **Diagnostics:** Fixed folders in the downloaded log ZIP that could not be opened after extracting.
 - **Installation:** Updates no longer fail if the computer went to sleep right after someone left Kiosk Station.
+- **Installation:** Installing an update while Kiosk Station is open no longer leaves the screen black with some login managers.
 
 ## v2.0 - 2026-11-22
 ### New Features

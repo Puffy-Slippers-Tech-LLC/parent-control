@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **016 — [Check that Fedora settings survive updates and removal](Fedora-KDE-Tasks/016.md)**.
+Next task: **017 — [Check Fedora computers with both desktops](Fedora-KDE-Tasks/017.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).

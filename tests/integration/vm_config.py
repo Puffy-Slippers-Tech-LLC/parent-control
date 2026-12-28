@@ -777,6 +777,8 @@ def extract_selector(argv, *, option='--vm'):
 
 
 VMHOST_OPTION = '--vmhost'
+# An execution plan's host default for its sessions' own VM commands.
+VMHOST_VARIABLE = 'ONPC_TEST_VMHOST'
 
 
 def host_help(*, single=False):
@@ -846,7 +848,8 @@ def filter_vm_hosts(remaining, host=None, *, single=False, path=None, use_defaul
     unfiltered = remaining
     remaining, selector = extract_selector(remaining)
     if host is None:
-        host = default_vmhost(document, selector=selector)
+        if is_pool_selector(selector, document):
+            host = os.environ.get(VMHOST_VARIABLE) or default_vmhost(document)
         if host is None:
             return unfiltered
     registered_hosts = host_registry(document).keys()

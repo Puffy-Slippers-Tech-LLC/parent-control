@@ -336,6 +336,11 @@ Shared public launchers and standalone VM tools accept optional `--vmhost NAME[,
 using the [shared VM filter](Mandates/VM-Mandate.MD#target-selection).
 The narrowed canonical VM names use the existing attachment/resume binding rules.
 
+`execute-plan` neither selects nor reserves VMs and has no `--vm` option. Each task
+chooses the VMs its master plan and brief require, and each VM command reserves its
+own capacity. An optional `--vmhost` only replaces the configured default hosts
+for the tasks' VM commands. The plan's own VM and host instructions take precedence.
+
 Public commands using the shared controller accept `--agent NAME`, naming a provider
 under `agents` in the executing checkout's `config/environment.json`. It
 supersedes that file's top-level `agent` for the run that
@@ -511,9 +516,7 @@ or a red failure, and exit. The acknowledgement reports admission, not completio
 For a busy launcher, a normal public command saves a waiting ticket, even if
 the command is identical. See [queued launcher jobs](#queued-launcher-jobs).
 ONPC: Watch shows progress, results, questions and conversation.
-With `--reload` or `--stop`, omitted `--vm` preserves the active owner's VM queue
-and concurrency; fresh execution uses the current configured defaults. An explicit
-`--vm` must match the active run's binding.
+An active plan run keeps its `--vmhost` default until it ends.
 `--stop` uses the master's stable checkout-relative path and
 remain available while its contents or queue are incomplete; `--check` and fresh
 execution still validate the plan. A fresh plan run automatically resumes unfinished work, including accepted
@@ -753,10 +756,6 @@ exits unexpectedly. Another submission to that scope can restart the helper.
 If a run is interrupted without finishing, use `--resume` where supported
 or the original run command with `--start-fresh`. That run starts before
 the waiting tickets. The remaining tickets advance after it finishes.
-When an execution plan's admitted VMs cannot cover its next task, stop the
-active run and wait for cleanup. Start the same plan with `--start-fresh` and
-an explicit `--vm` selection for that task. The launcher retains the plan
-checkpoint and admits a new VM reservation through the shared capacity check.
 A checkout-wide `run-tests --reset` holds queued starts through cleanup
 and admission of its replacement run. A startup
 error stays visible on its ticket. Correct the error and submit again to wake

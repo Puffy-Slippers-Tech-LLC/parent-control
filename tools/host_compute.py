@@ -323,13 +323,6 @@ def descriptors():
     return tuple(result)
 
 
-def bind(vms):
-    """Bind worker selection to the admitted subset; retain the original request separately."""
-    from vm_selection import BATCH, select
-    select(vms[0].name)
-    os.environ[BATCH] = json.dumps(dict(concurrency=len(vms), vms=[vm.name for vm in vms]))
-
-
 def admitted_names(run, *, fallback=None):
     """Read canonical names only; expired reservation tokens are never persisted."""
     from test_source import _read

@@ -241,11 +241,12 @@ def wake(root, directory):
         import vm_pool
         import watch_control
         from test_results import REPAIR_QUEUE, VARIABLE as REPAIR_RESULTS
-        from vm_selection import BATCH, VARIABLE
+        from vm_selection import BATCH, VARIABLE, vm_config
         child_environment = environment()
         # Replay is independent of the caller that happened to wake the queue.
         for name in (test_source.VARIABLE, test_source.WRITER, test_source.IMPORTS,
                      test_source.STARTUP_READER, test_source.STARTUP_WRITER, BATCH, VARIABLE,
+                     vm_config.VMHOST_VARIABLE,
                      host_compute.VARIABLE, host_compute.TOKENS, vm_pool.VARIABLE, watch_control.VARIABLE,
                      REPAIR_QUEUE, REPAIR_RESULTS, 'ONPC_RUNNER_INVOCATION', 'ONPC_WATCH_RUN',
                      'ONPC_LAUNCHER_CONTROLLER_ROOT', AGENT_VARIABLE, 'ONPC_MAKE_VM', 'ONPC_E2E_VM',

@@ -375,16 +375,14 @@ def _entry(root, name, pinned_branch, arguments, entry, *, public_argv=None, res
     if fresh and any(arg.partition('=')[0] in (*_CONTROLS, '--resume') for arg in options):
         raise ValueError('--start-fresh requires a new run command.')
     agent = [arg for arg in options if arg.startswith('--agent=')]
-    request_arguments = [arg for arg in options
-                         if arg not in agent and (arg != '--start-fresh' or name == 'execute-plan')] + forwarded
-    arguments = vm_config.host_arguments(request_arguments) if name == 'execute-plan' else request_arguments
-    sys.argv[1:] = arguments
+    request_arguments = [arg for arg in options if arg != '--start-fresh' and arg not in agent] + forwarded
+    sys.argv[1:] = arguments = request_arguments
     if any(arg in ('--help', '-h') for arg in arguments):
         print(BRANCH_HELP, flush=True)
         print(AGENT_HELP, flush=True)
         print('--queue-list lists waiting jobs, --queue-cancel TICKET removes one, '
               'and --start-fresh explicitly starts a new run after interruption.', flush=True)
-        if name in ('run-tests', 'execute-plan'):
+        if name == 'run-tests':
             print(vm_config.host_help(), flush=True)
     import test_source
     previous_invocation = _public_invocation

@@ -190,11 +190,11 @@ sub _station_branch {
 }
 
 # Matches greeter_entry_cases.cancelled_station: the controller reads Riley's
-# layout and cancels back to the account list.
+# layout and cancels back to the account list. `without_layout` selects Riley instead.
 sub _cancelled_station {
-    my ($journey, $name) = @_;
+    my ($journey, $name, @reads) = @_;
     _station_branch($journey, "$name-branch");
-    $journey->seen($_) for map { "$name-$_" } qw(display cancel returned);
+    $journey->seen("$name-$_") for (@reads ? @reads : 'display'), qw(cancel returned);
 }
 
 # Matches journey_blocks.plasma_locker_unlock, starting at the child's retained
@@ -611,6 +611,65 @@ sub run_ubuntu_greeter_sign_in {
     $journey->seen($_) for qw(report-logout restore-gdm gdm-greeter);
     onpc_sign_in_routes::desktop_login($journey, 'riley-gnome-restored');
     $journey->finish();
+}
+
+# E2E fedora-mixed-desktop-sign-in (greeter_entry_cases.FEDORA_MIXED_PLAN) on
+# Fedora KDE: desktop choices and the station at Plasma Login Manager, then at
+# the selected GDM, then at the restored Plasma Login Manager.
+sub run_fedora_mixed_desktop_sign_in {
+    onpc_progress::operation('Checking a limited child on Fedora with both desktops');
+    die 'sddm:plan' unless @_ == 3;
+    my $journey = _journey('fedora-mixed-desktop-sign-in', @_, 13);
+    $journey->{provider} = 'plasmalogin';
+    # The controller shows the greeter again and leaves Riley's GNOME open.
+    sign_in($journey, 'child', 'open', 'gnome', 'desktop');
+    sign_in($journey, 'parent', 'parent', 'plasma', 'desktop');
+    _limits($journey);
+    $journey->seen($_) for qw(notice platform open-left parent-logout);
+    sign_in($journey, 'child', "child-$_", $_, 'refused') for qw(gnome sway xfce);
+    $journey->seen('child-remembered');
+    sign_in($journey, 'child', 'child', 'plasma', 'desktop');
+    $journey->seen('child-logout');
+    _station_tile($journey, 'chosen', 'gnome', 'ret');
+    _cancelled_station($journey, 'chosen', qw(child request-tab));
+    _station_tile($journey, 'remembered');
+    _key($journey, 'remembered-session', 'ret');
+    _cancelled_station($journey, 'remembered', qw(child request-tab));
+    # Each display-manager change takes effect at the controller's next reboot.
+    $journey->seen($_) for qw(select-gdm gdm-greeter gdm-exemptions);
+    onpc_sign_in_routes::desktop_login($journey, 'riley-plasma-refused');
+    $journey->seen('riley-saved-default');
+    onpc_sign_in_routes::desktop_login($journey, 'riley-gnome');
+    onpc_sign_in_routes::parent_visit($journey, 'gdm', 'child', qw(gdm-platform gdm-notice));
+    _gdm_session_menu($journey);
+    onpc_sign_in_routes::desktop_login($journey, 'jordan-plasma');
+    onpc_gdm::reattach_functional();
+    onpc_gdm::enter_station($journey, '');
+    $journey->seen($_) for qw(station-cancel station-returned restore-plasmalogin);
+    sign_in($journey, 'parent', 'final', undef, 'desktop');
+    _select_child($journey->scope('final'));
+    $journey->seen("final-$_") for qw(notice platform logout);
+    _station_tile($journey, 'tile', undef, 'ret');
+    _cancelled_station($journey, 'tile', qw(child request-tab));
+    sign_in($journey, 'child', 'final-gnome', 'gnome', 'refused');
+    sign_in($journey, 'child', 'final-plasma', 'plasma', 'desktop');
+    $journey->finish();
+}
+
+# Jordan's password prompt at GDM: open the desktop menu, whose choices the
+# controller reads, close it and cancel back to the account list.
+sub _gdm_session_menu {
+    my ($journey) = @_;
+    onpc_gdm::reattach_functional();
+    my $focused = $journey->highlight_choice($journey->seen('jordan-list'), 'jordan-list', 'jordan-focused');
+    $journey->consume_observation('jordan-focused', $focused);
+    testapi::send_key('ret');
+    for (['jordan-chooser', 'ret'], ['jordan-offered', 'esc'], ['jordan-cancel', 'ret']) {
+        my ($stage, $key) = @$_;
+        $journey->consume_observation($stage, $journey->seen($stage));
+        testapi::send_key($key);
+    }
+    $journey->seen('jordan-returned');
 }
 
 sub fixture_desktop {

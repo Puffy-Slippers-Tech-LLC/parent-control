@@ -1111,7 +1111,7 @@ PLASMALOGIN_GREETER_ACCOUNTS = {
 # Its desktop chooser takes only keys: `session-focus` focuses it, `menu` reads
 # the open list and the desktop's place there, and `session` reads the chosen
 # desktop and returns focus to the station's tile or the typed name.
-PLASMALOGIN_SESSIONS = {'plasma': 'Plasma', 'gnome': 'GNOME', 'xfce': 'Xfce Session'}
+PLASMALOGIN_SESSIONS = {'plasma': 'Plasma', 'gnome': 'GNOME', 'xfce': 'Xfce Session', 'sway': 'Sway'}
 PLASMALOGIN_SESSION_OPERATIONS = {'plasmalogin-session-' + desktop: desktop for desktop in PLASMALOGIN_SESSIONS}
 PLASMALOGIN_SESSION_MENUS = {'plasmalogin-session-menu-' + desktop: desktop for desktop in PLASMALOGIN_SESSIONS}
 PLASMALOGIN_STATION_OPERATIONS = frozenset('plasmalogin-' + operation.removeprefix('sddm-')

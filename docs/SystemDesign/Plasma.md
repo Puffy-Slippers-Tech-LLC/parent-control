@@ -1496,6 +1496,19 @@ case 333 the saved grant read two seconds less after the next sign-in. The
 [accepted loss](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved)
 is up to 10 seconds.
 
+**Update and removal checks.** On 28 December 2026 installed checks 4, 6 and
+333 passed on both guests with SELinux enforcing. An interrupted setup kept
+the station closed until a retry finished it. Signed updates of
+`plasma-workspace` replaced and dropped locker rules without losing
+protection. After a local edit, an interrupted refresh or an interrupted
+setup, the greeter refused the child's right password until recovery, and the
+parent's lock-screen password kept working. Reinstalling with the station open
+closed it and kept both locked desktops, the saved choices and the exact
+paused balance. Removal and purge restored the current native rules, the
+authselect selection and the SELinux labels. The station's tile opened nothing
+in the greeter still running and was gone after the reboot. The child then
+signed in to the remembered Plasma desktop and unlocked it.
+
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.

@@ -32,7 +32,8 @@ from ui_observations import (
 GDM_DENIAL_TAG = 'system:' + session_control.GDM_DENIAL_OPERATION
 # Owned sign-in setup that takes effect at the next boot.
 REBOOT_SETUP_TAGS = ('system:autologin-child-enable', 'system:display-manager-sddm',
-                     'system:display-manager-gdm', 'system:display-manager-restore')
+                     'system:display-manager-plasmalogin', 'system:display-manager-gdm',
+                     'system:display-manager-restore')
 
 
 # Declaration validation and runtime capture must recognize the same endpoints.

@@ -32,11 +32,11 @@
   },
   "E2E-072": {
     "summary": "Check that a limited child must sign in at the sign-in screen, not automatically.",
-    "expected": "Parent names the admitted desktop. Automatic sign-in leaves the child at the account list, while a password sign-in works and an account without limits keeps its route. At a Plasma sign-in screen refused, wrong and cancelled attempts leave the child's saved time unused and the Plasma sign-in starts it once. On Ubuntu GDM keeps the child to GNOME; with SDDM selected Plasma opens from the kept choice, other desktops are refused, and the diagnostics export records each attempt.",
+    "expected": "Parent names the admitted desktop. Automatic sign-in leaves the child at the account list, while a password sign-in works and an account without limits keeps its route. At a Plasma sign-in screen refused, wrong and cancelled attempts leave the child's saved time unused and the Plasma sign-in starts it once. On Ubuntu and Fedora Workstation, GDM keeps the child to GNOME even with SDDM or Plasma Login Manager added; once that is selected, Plasma opens from the kept choice, other desktops are refused, and the diagnostics export records each attempt.",
     "steps": [
-      "Jamie turns on Riley's limit with thirty minutes, reads the notice and saves fifteen more; on Ubuntu, Riley's GDM desktop choices before and after instead.",
+      "Jamie turns on Riley's limit with thirty minutes, reads the notice and saves fifteen more. On Ubuntu and Fedora Workstation, add SDDM or Plasma Login Manager and check Riley's GDM desktop choices before and after the limit instead.",
       "Turn on automatic sign-in for Riley and restart; Riley stays at the sign-in screen.",
-      "Jordan signs in; Riley's failed attempts leave the saved time unused and signing in to Plasma starts it. On Ubuntu with SDDM selected, check Riley's attempts and desktops, then export diagnostics."
+      "Jordan signs in; Riley's failed attempts leave the saved time unused and signing in to Plasma starts it. On Ubuntu and Fedora Workstation, select the added login manager, check Riley's attempts and desktops, export diagnostics and return to GDM."
     ]
   },
   "E2E-073": {

@@ -33,10 +33,6 @@ DESKTOPS = {
 # SDDM chooses these sessions in its own menu; logind's Desktop is the
 # session file's DesktopNames. Kubuntu's GNOME is Ubuntu's session.
 SDDM_DESKTOPS = {'plasma': 'KDE', 'gnome': 'ubuntu:GNOME', 'xfce': 'XFCE', 'sway': 'sway'}
-SDDM_PACKAGES = '/var/lib/onpc-apps/sddm'
-SDDM_BINARY = Path('/usr/bin/sddm')
-SDDM_ENV = Path('/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-sddm.sh')
-SDDM_ENV_RECEIPT = Path('/var/lib/oh-no-parent-control') / ('installed-plasma-' + SDDM_ENV.name)
 SDDM_CURSOR = '/run/onpc-e2e-sddm-{role}.cursor'
 OPEN_DESKTOP = '/run/onpc-e2e-open-desktop-{role}'
 SDDM_STATE = Path('/var/lib/sddm/state.conf')
@@ -47,9 +43,8 @@ AUTOLOGIN_FILES = {manager: Path(f'/etc/{manager}.conf.d/90-onpc-e2e-autologin.c
 DISPLAY_MANAGER_FILE = Path('/etc/X11/default-display-manager')
 DISPLAY_MANAGER_LINK = Path('/etc/systemd/system/display-manager.service')
 DISPLAY_MANAGER_RECORD = Path('/var/lib/onpc-e2e-display-manager.json')
-SDDM_SERVICE = '/usr/lib/systemd/system/sddm.service'
-GDM_SERVICE = '/usr/lib/systemd/system/gdm.service'
-PLASMALOGIN_SERVICE = Path('/usr/lib/systemd/system/plasmalogin.service')
+MANAGER_SERVICES = {manager: Path(f'/usr/lib/systemd/system/{manager}.service')
+                    for manager in ('gdm', 'sddm', 'plasmalogin')}
 AUTOMATIC_DENIAL = re.compile(r'onpc\.session-limit \S+ outcome=denied-unsupported-route '
                               r'service=(sddm|gdm|plasmalogin)-autologin target=\[Child user\]')
 DESKTOP_REFUSAL = 'onpc.session-limit account outcome=denied-unsupported-route service={} target=[Child user]'
@@ -102,7 +97,10 @@ for _action in ('plasmalogin-opened', 'plasmalogin-left', 'plasmalogin-saved'):
 BINDINGS.update({'autologin-child-enable': ('child', 'autologin-enable', None),
                  'autologin-child-refused': ('child', 'autologin-refused', None),
                  'autologin-restore': ('child', 'autologin-restore', None),
+                 'display-manager-sddm-install': (None, 'install-sddm', None),
+                 'display-manager-plasmalogin-install': (None, 'install-plasmalogin', None),
                  'display-manager-sddm': (None, 'select-sddm', None),
+                 'display-manager-plasmalogin': (None, 'select-plasmalogin', None),
                  'display-manager-gdm': (None, 'select-gdm', None),
                  'display-manager-restore': (None, 'restore-display-manager', None),
                  'display-manager-gnome-exemptions': (None, 'gnome-exemptions', None)})
@@ -130,13 +128,17 @@ LABELS = {'capability': 'Checking the baseline desktops for desktop sign-in',
           'autologin-enable': 'Enabling automatic sign-in for the next boot',
           'autologin-refused': 'Checking the refused automatic sign-in of this boot',
           'autologin-restore': 'Turning automatic sign-in off again',
-          'select-sddm': 'Installing SDDM from local packages and selecting it',
+          'install-sddm': 'Installing SDDM from local packages beside GDM',
+          'install-plasmalogin': 'Installing Plasma Login Manager from local packages beside GDM',
+          'select-sddm': 'Selecting the installed SDDM',
+          'select-plasmalogin': 'Selecting the installed Plasma Login Manager',
           'select-gdm': 'Selecting the installed GDM',
           'restore-display-manager': 'Restoring the original display manager',
           'gnome-exemptions': 'Checking the effective GNOME Wayland entries at GDM'}
 SSH_PASSWORD_ACTIONS = ('ssh-refused', 'ssh-signed-in')
 # Each display manager change and the managers it can leave configured.
-DISPLAY_MANAGER_CHANGES = {'select-sddm': ('sddm',), 'select-gdm': ('gdm',),
+DISPLAY_MANAGER_CHANGES = {'install-sddm': ('gdm',), 'install-plasmalogin': ('gdm',),
+                           'select-sddm': ('sddm',), 'select-plasmalogin': ('plasmalogin',), 'select-gdm': ('gdm',),
                            'restore-display-manager': ('gdm', 'plasmalogin')}
 BOOTSTRAP = """import json, sys
 packet = json.load(sys.stdin)
@@ -654,45 +656,54 @@ def automatic_sign_in(account, action):
     return {'result': 'refused', 'service': service}
 
 
-def install_sddm():
-    """Install SDDM from its local packages beside the product and check the package trigger's output."""
-    require(run(['/usr/bin/dpkg-query', '-W', '-f=${Status}', 'oh-no-parent-control'])
-            == 'install ok installed', 'product-not-installed-before-sddm')
-    require(not any(os.path.lexists(path) for path in (SDDM_BINARY, SDDM_ENV, SDDM_ENV_RECEIPT)),
-            'sddm-already-installed-or-activated')
-    paths = offline_packages(SDDM_PACKAGES)
-    environment = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8',
-                   'DEBIAN_FRONTEND': 'noninteractive'}
-    subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', 'install', '-y',
-                    '--no-install-recommends', *paths], stdin=subprocess.DEVNULL, capture_output=True,
-                   check=True, timeout=840, env=environment)
-    require(SDDM_BINARY.is_file() and SDDM_ENV.is_file() and SDDM_ENV_RECEIPT.is_file()
-            and SDDM_ENV_RECEIPT.read_bytes().splitlines()
-            == [sha256(SDDM_ENV.read_bytes()).hexdigest().encode('ascii')],
-            'sddm-package-trigger-did-not-activate')
-
-
 def configured_display_manager():
     """The manager's service link and Debian's selection file, which Fedora does not have."""
     return {'file': DISPLAY_MANAGER_FILE.read_text() if DISPLAY_MANAGER_FILE.exists() else None,
             'link': os.readlink(DISPLAY_MANAGER_LINK)}
 
 
+def install_login_manager(manager):
+    """Add a Plasma login manager from its local packages beside the product and the selected GDM.
+
+    The package triggers must finish the product's Plasma setup in this one
+    transaction and leave GDM selected.
+    """
+    script = Path(f'/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-{manager}.sh')
+    receipt = Path('/var/lib/oh-no-parent-control') / ('installed-plasma-' + script.name)
+    require(Path('/usr/bin/oh-no-parent-control').is_file() and installed('plasma')
+            and login_manager() == 'gdm', 'login-manager-preset')
+    require(not any(os.path.lexists(path) for path in (MANAGER_SERVICES[manager], script, receipt)),
+            'login-manager-already-installed-or-activated')
+    original = configured_display_manager()
+    paths = offline_packages(f'/var/lib/onpc-apps/{manager}')
+    if paths[0].endswith('.rpm'):
+        command = ['/usr/bin/dnf', '-y', 'install', '--setopt=install_weak_deps=False', '--disablerepo=*']
+    else:
+        command = ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', 'install', '-y', '--no-install-recommends']
+    environment = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8',
+                   'DEBIAN_FRONTEND': 'noninteractive'}
+    subprocess.run([*command, *paths], stdin=subprocess.DEVNULL, capture_output=True,
+                   check=True, timeout=840, env=environment)
+    require(MANAGER_SERVICES[manager].is_file() and script.is_file() and receipt.is_file()
+            and receipt.read_bytes().splitlines() == [sha256(script.read_bytes()).hexdigest().encode('ascii')],
+            'login-manager-package-trigger-did-not-activate')
+    require(configured_display_manager() == original, 'login-manager-installation-changed-selection')
+    return {'result': 'installed', 'display_manager': login_manager()}
+
+
 def select_display_manager(action):
-    """Select SDDM on Ubuntu or the installed GDM on Fedora KDE, or restore the recorded manager exactly."""
+    """Select an added Plasma manager instead of GDM, or GDM on Fedora KDE, or restore the recorded one exactly."""
     if action == 'restore-display-manager':
         selected = json.loads(DISPLAY_MANAGER_RECORD.read_text())
     else:
+        manager = action.removeprefix('select-')
         require(not DISPLAY_MANAGER_RECORD.exists()
-                and login_manager() == ('gdm' if action == 'select-sddm' else 'plasmalogin'),
+                and login_manager() == ('plasmalogin' if manager == 'gdm' else 'gdm'),
                 'display-manager-preset')
+        require(MANAGER_SERVICES[manager].is_file(), manager + '-missing; ' + REFRESH)
         original = configured_display_manager()
-        if action == 'select-sddm':
-            install_sddm()
-            selected = {'file': '/usr/bin/sddm\n', 'link': SDDM_SERVICE}
-        else:
-            require(Path(GDM_SERVICE).is_file(), 'gdm-missing; ' + REFRESH)
-            selected = {'file': None, 'link': GDM_SERVICE}
+        selected = {'file': None if original['file'] is None else f'/usr/bin/{manager}\n',
+                    'link': str(MANAGER_SERVICES[manager])}
         DISPLAY_MANAGER_RECORD.write_text(json.dumps(original))
     if selected['file'] is not None:
         DISPLAY_MANAGER_FILE.write_text(selected['file'])
@@ -709,8 +720,8 @@ def gnome_exemptions():
     """Read the effective stock GNOME Wayland entries in GDM's search order."""
     from configparser import ConfigParser
 
-    require(login_manager() == 'gdm' and (SDDM_BINARY.is_file() or PLASMALOGIN_SERVICE.is_file()),
-            'mixed-manager-preset')
+    require(login_manager() == 'gdm' and any(MANAGER_SERVICES[manager].is_file()
+                                             for manager in ('sddm', 'plasmalogin')), 'mixed-manager-preset')
     directories = (Path('/usr/share/gdm/greeter/wayland-sessions'),
                    Path('/usr/local/share/wayland-sessions'), Path(SESSION_DIRECTORIES['wayland']))
     found = set()
@@ -923,7 +934,8 @@ def guest_main(packet):
             require(len(os.environ.get('SSH_CONNECTION', '').split()) == 4, 'root-ssh')
             return {**result, 'result': 'root-signed-in'}
         if action in DISPLAY_MANAGER_CHANGES:
-            return {**result, **select_display_manager(action)}
+            return {**result, **(install_login_manager(action.removeprefix('install-'))
+                                 if action.startswith('install-') else select_display_manager(action))}
         if action == 'gnome-exemptions':
             return {**result, **gnome_exemptions()}
         account = pwd.getpwnam(ACCOUNTS[role])
@@ -968,7 +980,8 @@ def expected_reply(result, binding, role, action, desktop):
     if action in ('plasmalogin-opened', 'plasmalogin-left', 'plasmalogin-saved'):
         return body == {'result': action.removeprefix('plasmalogin-')}
     if action in DISPLAY_MANAGER_CHANGES:
-        return (body.keys() == {'result', 'display_manager'} and value == 'selected'
+        return (body.keys() == {'result', 'display_manager'}
+                and value == ('installed' if action.startswith('install-') else 'selected')
                 and body['display_manager'] in DISPLAY_MANAGER_CHANGES[action])
     if action == 'gnome-exemptions':
         return body == {'result': 'gnome-exempt'}

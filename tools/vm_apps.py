@@ -11,7 +11,8 @@ FIX05 (tests/e2e/lunar_profile_guest.py) verifies the installed launchers.
 General VMs get the Plasma (Wayland), GNOME (Wayland) and Xfce (X11) desktops
 from the distribution, without recommends or weak dependencies; each is present
 when its session file exists, and its installation fails if it changes the
-display manager. Sway, and SDDM on Ubuntu GNOME, are only downloaded, with every
+display manager. Sway, and the Plasma login manager a GNOME guest lacks (SDDM on
+Ubuntu, Plasma Login Manager on Fedora), are only downloaded, with every
 dependency the guest lacks, into their folder under APPS_ROOT; the manifest,
 written last, marks a download present while every listed file matches. The
 sign-in cases install them from these files without network.
@@ -35,7 +36,7 @@ import urllib.request
 # VM tag -> apps, in installation order. The downloads come last, so they
 # resolve against the finished guest.
 APPS = {'heavy': ('minecraft', 'lunar-client'),
-        'general': ('plasma', 'gnome', 'xfce', 'sway-download', 'sddm-download')}
+        'general': ('plasma', 'gnome', 'xfce', 'sway-download', 'sddm-download', 'plasmalogin-download')}
 # Desktop -> its session file, which marks it installed, and its packages. Xfce adds
 # the Xorg server that display managers start X11 sessions with. Ubuntu GNOME
 # and Fedora already have GNOME; Kubuntu gets Ubuntu's GNOME session.
@@ -55,13 +56,16 @@ DESKTOPS = {
 PLASMA_SESSION_PACKAGE = 'plasma-session-wayland'
 APPS_ROOT = Path('/var/lib/onpc-apps')
 # Download -> its folder and packages by OS. Fedora's sway needs one of several
-# sway-config providers; name the upstream one. Only Ubuntu GNOME, whose display
-# manager is GDM, gets an SDDM download; SDDM guests already have it.
+# sway-config providers; name the upstream one. `dnf download` also takes the
+# 32-bit build of a package that has one, so name the architecture.
 DOWNLOADS = {
     'sway-download': (APPS_ROOT / 'sway', {'ubuntu': ('sway',), 'fedora': ('sway', 'sway-config-upstream')}),
     'sddm-download': (APPS_ROOT / 'sddm', {'ubuntu': ('sddm', 'sddm-theme-breeze')}),
+    'plasmalogin-download': (APPS_ROOT / 'plasmalogin', {'fedora': ('plasma-login-manager.x86_64',)}),
 }
-SDDM = Path('/usr/bin/sddm')
+# Kubuntu and Fedora KDE already have their Plasma login manager and need no download.
+LOGIN_MANAGERS = {'sddm-download': Path('/usr/bin/sddm'),
+                  'plasmalogin-download': Path('/usr/lib/systemd/system/plasmalogin.service')}
 FLATPAKS = {'minecraft': 'com.mojang.Minecraft', 'lunar-client': 'com.lunarclient.LunarClient'}
 FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
 # FIX05 requires exactly this AppImageLauncher build (release v3.0.0-beta-3).
@@ -155,9 +159,9 @@ def present(app, os_id, children):
         return Path(DESKTOPS[app][0][os_id]).exists()
     if app in DOWNLOADS:
         folder, packages = DOWNLOADS[app]
-        # Not applicable: no packages for this OS, or SDDM is already installed.
+        # Not applicable: no packages for this OS, or the login manager is already installed.
         return (downloaded(folder) or os_id not in packages
-                or (app == 'sddm-download' and SDDM.exists()))
+                or (app in LOGIN_MANAGERS and LOGIN_MANAGERS[app].exists()))
     if app == 'lunar-client':
         return (all(lunar_settings(child, os_id).get(LUNAR_GUEST) is True for child in children)
                 and (all(map(lunar_appimage_present, children)) if os_id == 'ubuntu'

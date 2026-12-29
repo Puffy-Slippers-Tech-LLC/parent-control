@@ -541,8 +541,8 @@ composes the qualified blocks of `kubuntu_sddm_sign_in` (`APP_RULES`, `CHILD_WOR
 `zero_limit`, `station_grant`, `saved_time`, `station_balance`, `retained_work`,
 `report`) and their `onpc_sddm` helpers. Each case selects SDDM on Kubuntu or
 Plasma Login Manager on Fedora KDE by family (`plasma_plan`); a `*_plan(family,
-provider)` is one history for both. Case 283 also has an Ubuntu history with
-the same three steps. A kept SSH connection spans every Plasma greeter entry
+provider)` is one history for both. Case 283 also has one history for Ubuntu
+and Fedora Workstation (`added_manager_plan`) with the same three steps. A kept SSH connection spans every Plasma greeter entry
 and closes before each reboot.
 
 Riley's apps are the shared fixtures, as on Ubuntu: Kubuntu families use
@@ -559,15 +559,19 @@ and the H denial. The command launches run in the child's Plasma session.
   and leave the same SDDM greeter and its saved session in place. On Fedora KDE
   GNOME and Xfce are refused with the password form open; Plasma then opens
   from that greeter.
-- 283: PARENT21 (Plasma on Kubuntu and Fedora KDE, GNOME on Ubuntu), refused
+- 283: PARENT21 (Plasma under SDDM and Plasma Login Manager, GNOME under GDM), refused
   automatic sign-in, password entries for Jamie, Riley and Jordan. On both
   Plasma families Jamie first saves 15 minutes for Riley beside 30 daily
   minutes. Riley's wrong password, GNOME and cancelled entry leave them saved
   (`kept`); the Plasma sign-in starts them (`started`). `SavedTimeJourney`
-  compares the station's readings with the saved ones. Ubuntu adds case 278's GDM
-  attempts for Riley, the local SDDM package transaction and its activation
-  receipt, Riley's SDDM attempts and FEED08 export. It restores GDM with SDDM
-  still installed and uses SIGN01 to enter GNOME for Riley without changing the
+  compares the station's readings with the saved ones. Ubuntu and Fedora
+  Workstation first install SDDM or Plasma Login Manager from local packages
+  (`display-manager-MANAGER-install`), which requires the product's activation
+  receipt from that transaction and an unchanged GDM selection. They add case
+  278's GDM attempts for Riley, select and boot the added manager
+  (`display-manager-MANAGER`), read both Parent notices again, and add Riley's
+  attempts there and the FEED08 export. They restore GDM with the added manager
+  still installed and use SIGN01 to enter GNOME for Riley without changing the
   saved selection.
 - 284: greeter attempts at zero, then with a wrong password and usable time, the
   lock screen at zero and late unlock after a grant, then FEED08 with the login
@@ -1179,7 +1183,7 @@ The same Parent control inventory below serves both entry routes.
 | PARENT17 | C | Open revocation confirmation and read its target and warning about time, blocked apps and daily allowance. | `AccessibleUI.open_revoke_warning(child)` / `revoke_warning(child)` bind the selected child and owned dialog before reading its public warning and responses. `RevokeCancelJourney` and `RevokeConfirmJourney` compose a real 75-second soft-included kiosk grant and retained Parent return. See [warning/Cancel qualification](#revocation-warning-and-cancel-qualification) and [Confirm qualification](#revocation-confirm-qualification) for independent entries and target/authority refusals. | ready for the fixed warning/target binding |
 | PARENT18 | C | Cancel or confirm the open revocation dialog and observe its closure and displayed time/settings. Child effects are checked by later app/access blocks. | `AccessibleUI.cancel_revoke(child)` admits Cancel only; `confirm_revoke(child, confirm=True)` requires explicit authority, rechecks the child-bound owned warning and activates Confirm once. `reload_revoke_settings` reloads the selected child's public status within the controller read bracket; `saved_revoke_balances` independently reads balances, saved allowance, complete app access/match triples and exact rules. See [Cancel](#revocation-warning-and-cancel-qualification) and [Confirm](#revocation-confirm-qualification) qualifications. Child effects remain later consumers. | Cancel and Confirm ready for the fixed balance/policy binding; child effects pending |
 | PARENT19 | C | Observe Parent's no-eligible-child explanation together with the `(None)` picker placeholder. Never activate the disabled picker. | `AccessibleUI.parent_empty()` reacquires the Parent window and showing picker, then uses UI03's registered projections for the explanation and sole `(None)` label in one bounded read-only wait. [Parent discovery contracts](#parent-discovery-block-contracts). | ready |
-| PARENT21 | A | Check that the enabled screen-time switch names the admitted desktop (GNOME under GDM, KDE Plasma where SDDM pairs with Plasma) and requires the sign-in screen. | `AccessibleUI.sign_in_notice(child, operation)` binds the completed enabled save through `parent_save_snapshot`, then reads `parent-screen-limit-gnome-only-notice` with `getText` and compares the English recipe text of `SIGN_IN_NOTICES[operation]` after whitespace normalization; `parent-gnome-only-notice` and `parent-plasma-only-notice` are named-child operations. Case 278 composes the GNOME notice after FLOW16's Jordan binding; case 283 composes it for Riley on Ubuntu and the Plasma notice on Kubuntu (Plasma live qualification pending). | ready |
+| PARENT21 | A | Check that the enabled screen-time switch names the admitted desktop (GNOME under GDM, KDE Plasma where SDDM pairs with Plasma) and requires the sign-in screen. | `AccessibleUI.sign_in_notice(child, operation)` binds the completed enabled save through `parent_save_snapshot`, then reads `parent-screen-limit-gnome-only-notice` with `getText` and compares the English recipe text of `SIGN_IN_NOTICES[operation]` after whitespace normalization; `parent-gnome-only-notice` and `parent-plasma-only-notice` are named-child operations. Case 278 composes the GNOME notice after FLOW16's Jordan binding; case 283 composes it for Riley at GDM and the Plasma notice at SDDM and Plasma Login Manager. | ready |
 
 ### Save refusal during game time
 
@@ -2495,8 +2499,9 @@ them as closed fields and epoch milliseconds, and each attempt must match one.
 Kubuntu qualified SDDM `password`/`wrong-credential`,
 `authentication`/`denied-no-time` and `entry`/`accepted` for the child. Case
 284 also declares the Plasma lock screen's `kde`/`unlock` `denied-no-time` and
-late `accepted` rows, and case 283 the SDDM rows after Ubuntu selects SDDM; those
-rows are not yet qualified live.
+late `accepted` rows, which are not yet qualified live on Kubuntu. Case 283
+declares the added manager's rows; they passed with SDDM on Ubuntu 26.04 and
+with Plasma Login Manager on Fedora Workstation 44 and 45.
 
 Read the app's export outcome and independently compare the same dialog's
 endpoint/PID, body, reply, attachments and controls. Case 155 also reads Privacy.
@@ -6369,7 +6374,7 @@ prompt. The system observer requires the gate's `station-entry` refusal
 for Jordan in the current boot and a closed login session. SIGN01's
 `desktop-standard-saved-default` checks that the broker reset the choice
 to GNOME. Jordan then signs in without the test changing the saved session.
-Case 7 passed on Ubuntu 26.04 and Fedora Workstation 45 with this sequence.
+Case 7 passed on Ubuntu 26.04 and Fedora Workstation 44 and 45 with this sequence.
 This is a GDM case. Plasma Login Manager offers the station as an account
 while keeping it out of the desktop menu.
 

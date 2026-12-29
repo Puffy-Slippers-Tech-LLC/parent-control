@@ -16,13 +16,16 @@ import system_guest as guest
 from system_assertions import accepted, account_property, session_limits
 from system_caller import FixturePassword, PersistentCaller, TextAgent
 from system_enforcement import call, native_paths, observe_launch, provision_native, record_rules
-from system_removal import account_digest, extension_lists, persistent_home_identity
+from system_removal import (GATE_MARKER, GATE_OVERRIDES, GDM_STATION_ENTRY, VENDOR_SESSIONS,
+                            account_digest, extension_lists, persistent_home_identity)
 
 LIMITS = 'com.endlessm.ParentalControls.SessionLimits'
 FILTER = 'com.endlessm.ParentalControls.AppFilter'
 GRANT_SECONDS = 43200
 DAILY_MINUTES = 37
 PREFERENCES = Path('/var/lib/oh-no-parent-control/preferences')
+UNIT_STOPPED = '9d1aaa27d60140bd96365438aad20286'  # systemd's message ID for a stopped unit.
+REPLACED_FILES = ('/usr/libexec/oh-no-parent-control-broker', '/usr/share/oh-no-parent-control/app.json')
 
 
 def boot():
@@ -157,6 +160,34 @@ def witness_enforcement(accounts, record, stage):
            'hard-denied; approved-soft-allowed; unrelated-account-allowed')
 
 
+def running_broker():
+    """The systemd invocation of the broker that serves the earlier package."""
+    state = guest.unit_properties(guest.BROKER, 'ActiveState', 'InvocationID')
+    guest.require(state['ActiveState'] == 'active' and state['InvocationID'],
+                  'previous-upgrade:broker-not-running')
+    return state['InvocationID']
+
+
+def verify_broker_stopped_first(invocation):
+    """The running broker stopped before the update replaced its program or version file."""
+    stopped = [int(row['__REALTIME_TIMESTAMP']) * 1000 for row in map(json.loads, guest.run([
+        'journalctl', '-b', '--no-pager', '-o', 'json', 'MESSAGE_ID=' + UNIT_STOPPED,
+        'UNIT=' + guest.BROKER, 'INVOCATION_ID=' + invocation]).splitlines())]
+    replaced = min(os.lstat(path).st_ctime_ns for path in REPLACED_FILES)
+    guest.require(len(stopped) == 1 and stopped[0] < replaced,
+                  'previous-upgrade:broker-ran-during-replacement')
+
+
+def verify_station_entry():
+    """GDM lists the station once: its own entry and the marked copy share one ID and command."""
+    copy = GATE_OVERRIDES / GDM_STATION_ENTRY.name
+    guest.require(not os.path.lexists(VENDOR_SESSIONS / GDM_STATION_ENTRY.name),
+                  'previous-upgrade:earlier-station-entry-remains')
+    guest.require(copy.is_file() and copy.read_text().splitlines()
+                  == [*GDM_STATION_ENTRY.read_text().splitlines(), GATE_MARKER],
+                  'previous-upgrade:station-session-copy')
+
+
 def prepare(record):
     marker = guest.guard()
     guest.wait_for_boot()
@@ -241,6 +272,7 @@ def prepare(record):
              'accounts': accounts, 'identities': {role: identity(uid) for role, uid in accounts.items()},
              'other': before_other, 'policy': policy, 'native': native, 'remaining': remaining}
     witness_enforcement(accounts, record, 'previous')
+    state['broker'] = running_broker()
     save_state(state)
     record('onpc.previous-upgrade.grant', json.dumps({
         'daily_minutes': DAILY_MINUTES, 'additional_seconds': GRANT_SECONDS,
@@ -267,6 +299,9 @@ def verify_updated(record):
     retirement = guest.verify_upgrade_admission_receipt(boot())
     guest.require(retirement == 'legacy-integration-retired-current-pam-verified',
                   'previous-upgrade:integration-transition-not-observed')
+    verify_broker_stopped_first(state['broker'])
+    verify_station_entry()
+    record('onpc.previous-upgrade.replacement', 'broker-stopped-before-files; one-station-session-entry')
     if requested:
         guest.require(guest.reboot_requested(), 'previous-upgrade:update-reboot-marker-lost')
         rules = guest.execution_rule_state()

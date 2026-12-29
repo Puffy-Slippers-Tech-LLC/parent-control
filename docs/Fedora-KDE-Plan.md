@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **018 — [Keep existing Fedora Workstation installations working](Fedora-KDE-Tasks/018.md)**.
+Next task: **019 — [Record qualification for both Fedora KDE releases](Fedora-KDE-Tasks/019.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).

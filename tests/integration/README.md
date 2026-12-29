@@ -1661,6 +1661,9 @@ explicit current/previous input paths remain supported for one target.
 
 One baseline attempt installs and boots the old package, then runs
 `previous-policy`, `installed` and `rebooted` without restoration between them.
+RPMs before v2.1 use `/usr/bin/dbus-run-session` without requiring it, and the
+Fedora baselines do not include it. The attempt installs it beside the old RPM,
+whose bytes stay unchanged.
 Public broker calls save a 37-minute daily allowance, hard and soft app rules,
 custom request choices and a real Polkit-approved fixed request for twelve
 additional hours.
@@ -1670,7 +1673,11 @@ The upgrade marker must agree with the installed package manifests and any
 deferred child trust activation. When a reboot is required, policy activation
 returns the exact reboot-required refusal. Otherwise the broker must already
 serve policy calls. The test verifies current distro PAM and retirement of
-obsolete integration state in both cases. It then reboots to verify persistence.
+obsolete integration state in both cases. The journal must show the earlier
+broker stopped once, before the update replaced its program and version file.
+The earlier station session entry must be gone, and GDM's
+[local copy](../../docs/SystemDesign/Screen-Time.md#session-gate) must match the
+new entry, so GDM lists the station once. The test then reboots to verify persistence.
 After reboot, public policy/time
 queries, session preparation, hard-app denial, approved soft-app execution,
 unrelated-user execution and saved identity/policy preservation must pass.

@@ -761,7 +761,7 @@ still require shared environment preparation before use.
 | Supporting screen-time and retained activity | Legacy captures: `native_assets.ACTIVITY_EXECUTABLE` and its two private GUI modules retain exact file-trust identities. Clean Ubuntu/Fedora keep these movable inputs on the host. |
 | Product package and installed app snapshot | Existing product-installation lifecycle; the baseline stays product-free |
 | Minecraft and Lunar Client on `heavy` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; FIX05 verifies without repair |
-| Plasma, GNOME, Xfce and the offline Sway and SDDM downloads on `general` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; cases install Sway and SDDM only from their local files, without network |
+| Plasma, GNOME, Xfce and the offline Sway, SDDM and Plasma Login Manager downloads on `general` VMs | [Tagged third-party apps](#tagged-third-party-apps), installed only by `tools/installapps` or `prepare-vm --installapps`; cases install the downloads only from their local files, without network |
 | Three strict system-wide Snap fixture apps and their signed `core26` base | [Finite Snap declaration](../../docs/TestAutomation/E2E-Building-Blocks.md#snap-fixture-preparation), reconciled only by `tools/prepare-vm`; FIX06 reads installed identities without repair. Copied build sources and transfer bytes are retired before capture. |
 | Three system-wide Flatpak fixture apps and their repository-owned runtime | [Finite Flatpak declaration](../fixtures/flatpak_assets.py), built by the maintained artifact builder and reconciled only by `baseline_flatpaks` through `tools/prepare-vm`. Commit identities, metadata, confinement and launchers are read back without repair by FIX06. Sources and transferred bundles are retired before capture; no third-party remote or runtime search is used. |
 | Private SSH identity, worker transport and evidence | Per-attempt ownership and cleanup |
@@ -886,7 +886,7 @@ when at least one baseline succeeded. Preparation adds no durable scheduling sta
 [`tools/vm_apps.py`](../../tools/vm_apps.py) lists third-party apps per VM tag;
 `heavy` VMs get Minecraft and Lunar Client for the e2e-heavy cases, whose FIX05
 verifies them without repair. `general` VMs get the Plasma, GNOME and Xfce
-desktops and offline Sway and SDDM downloads for the sign-in cases; `heavy` VMs carry only
+desktops and offline downloads of Sway and the other login manager for the sign-in cases; `heavy` VMs carry only
 their own tag and get none of these. `tools/prepare-vm --mode auto|manual --installapps`
 adds an apps stage after the baseline: it restores `onpc_baseline` and boots once
 while a guest service installs only the missing apps, then powers off. When apps
@@ -940,14 +940,15 @@ must leave the display manager unchanged:
 `/etc/X11/default-display-manager` on Ubuntu and Kubuntu, and the
 `display-manager.service` link on Fedora. Otherwise the installation fails.
 
-Sway, and SDDM on Ubuntu GNOME, are downloaded, not installed, after the
-desktops, so their dependencies match the finished guest.
+Sway, and the Plasma login manager that a GDM guest lacks, are downloaded, not
+installed, after the desktops, so their dependencies match the finished guest.
 `/var/lib/onpc-apps/sway/` holds Sway and every dependency the guest lacks,
 without recommends or weak dependencies: Ubuntu downloads with
 `apt-get install --download-only`, Fedora with `dnf download --resolve`, adding
 `sway-config-upstream` as Sway's configuration. `/var/lib/onpc-apps/sddm/`
-likewise holds `sddm` and `sddm-theme-breeze`; it is skipped on Fedora and on
-guests that already have SDDM. Each folder's `manifest.json` is
+likewise holds `sddm` and `sddm-theme-breeze` on Ubuntu GNOME, and
+`/var/lib/onpc-apps/plasmalogin/` holds the 64-bit `plasma-login-manager` on
+Fedora Workstation. Kubuntu and Fedora KDE already have theirs. Each folder's `manifest.json` is
 written last, atomically:
 `{"format": "deb"|"rpm", "files": [{"name": ..., "sha256": ...}]}` lists every
 package file. A download counts as installed while every listed file exists

@@ -581,29 +581,34 @@ sub run_greeter_sign_in {
     $journey->finish();
 }
 
-# E2E limited-child-signs-in-at-greeter on Ubuntu: GDM desktop choices before
-# and after Jamie's limit, refused automatic sign-in, then SDDM selected for
-# Plasma entries and refusals and Parent's export. Restore GDM and sign the
-# limited child in without touching the saved desktop choice.
-sub run_ubuntu_greeter_sign_in {
-    onpc_progress::operation('Checking that a limited child signs in at GDM and at SDDM');
-    die 'sddm:plan' unless @_ == 3;
-    my $journey = _journey('ubuntu-greeter-sign-in', @_, 14);
+# E2E limited-child-signs-in-at-greeter on Ubuntu or Fedora Workstation
+# (greeter_entry_cases.added_manager_plan): the controller installs a Plasma
+# login manager beside GDM. GDM desktop choices before and after Jamie's limit,
+# refused automatic sign-in, then the added manager selected for Plasma
+# entries and refusals and Parent's export. Restore GDM and sign the limited
+# child in without touching the saved desktop choice.
+sub run_added_manager_sign_in {
+    onpc_progress::operation('Checking a limited child at GDM and at an added Plasma login manager');
+    my ($family, $provider, @plan) = @_;
+    die 'sddm:plan' unless @plan == 3;
+    my $journey = _journey("$family-greeter-sign-in", @plan, 14);
+    $journey->{provider} = $provider;
+    $journey->seen('install-manager');
     onpc_sign_in_routes::desktop_login($journey, 'riley-plasma');
     $journey->seen('riley-saved-plasma');
-    onpc_sign_in_routes::parent_visit($journey, 'enable', 'child', qw(enable-limit enable-notice));
+    onpc_sign_in_routes::parent_visit($journey, 'enable', 'child', qw(enable-limit enable-notice enable-platform));
     $journey->seen('riley-saved-default');
     onpc_sign_in_routes::desktop_login($journey, $_) for qw(riley-gnome riley-plasma-refused jordan-plasma);
     # Each owned automatic sign-in or display-manager change takes effect at
     # the controller's next reboot.
-    $journey->seen($_) for qw(autologin-enable autologin-refused autologin-restore select-sddm);
+    $journey->seen($_) for qw(autologin-enable autologin-refused autologin-restore select-manager);
     _visit($journey, 'zero', 'plasma');
-    $journey->seen('zero-logout');
-    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
+    $journey->seen("zero-$_") for qw(notice platform logout);
     sign_in($journey, 'child', 'child-zero', undef, 'time-denied');
     _visit($journey, 'daily');
     $journey->seen('daily-logout');
-    # SDDM keeps the desktop Jamie chose.
+    sign_in($journey, 'child', 'child-wrong', undef, 'wrong');
+    # Either greeter still shows the desktop Jamie chose.
     sign_in($journey, 'child', 'child', undef, 'desktop');
     $journey->seen('child-logout');
     sign_in($journey, 'child', "child-$_", $_, 'refused') for qw(gnome xfce);
@@ -885,7 +890,7 @@ sub run_ubuntu {
     my $journey = _journey('ubuntu-sddm-sign-in', @_, 1);
     # Each owned display-manager or automatic sign-in change takes effect at
     # the controller's next reboot, which also ends Parent's Plasma session.
-    $journey->seen('select-sddm');
+    $journey->seen($_) for qw(install-sddm select-sddm);
     sign_in($journey, 'parent', 'parent', 'plasma', 'desktop');
     _limits($journey);
     $journey->seen($_) for qw(restore-gdm gdm-greeter gdm-exemptions autologin-enable autologin-refused

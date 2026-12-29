@@ -2,8 +2,8 @@
 and how the station opens there.
 
 Each history composes the qualified Plasma greeter, lock-screen, fixture app,
-station and FEED08 blocks of `kubuntu_sddm_sign_in`, and on Ubuntu the GDM
-desktop routes of case 278. `onpc_sddm::run_*` performs the same entries.
+station and FEED08 blocks of `kubuntu_sddm_sign_in`, and on Ubuntu and Fedora
+Workstation the GDM desktop routes of case 278. `onpc_sddm::run_*` performs the same entries.
 A `*_plan` runs at Kubuntu's SDDM and Fedora KDE's Plasma Login Manager.
 Riley (`child`) is the limited child, Jamie (`parent`) the parent and Jordan
 (`other-child`) an account without limits. Riley's app checks use the shared
@@ -250,60 +250,73 @@ def greeter_plan(family, provider):
                       'autologin-restore': 'keep-ssh-session'})
 
 
-# Ubuntu: Riley, still without limits, keeps Plasma chosen at GDM. Jamie gives
-# Riley 30 minutes and reads that Riley can sign in only to GNOME; GDM resets
-# the choice, Riley signs in to GNOME and Plasma is refused; Jordan keeps
-# Plasma. GDM refuses Riley's automatic sign-in. With SDDM selected Jamie takes
-# the time away in Plasma; Riley's wrong and zero-time passwords are refused.
-# With 30 minutes again Riley enters SDDM's retained Plasma choice, while GNOME
-# and Xfce are refused. Jamie exports diagnostics and signs out. With GDM
-# restored and SDDM still installed, Riley enters GNOME without choosing a desktop.
-# Both targets share the scenario's three steps.
-UBUNTU_GREETER_PLAN = history('ubuntu-greeter-sign-in', 'ubuntu_greeter_sign_in', (
-    {'riley-plasma': 'system:desktop-child-plasma-runs',
-     'riley-saved-plasma': 'system:desktop-child-saved-plasma',
-     **limit_visit('enable', {'enable-limit': 'ui:time-explanation-setup-thirty-read',
-                              'enable-notice': 'ui:parent-gnome-only-notice'},
-                   selected='ui:parent-selected', child='child'),
-     'riley-saved-default': 'system:desktop-child-saved-default',
-     'riley-gnome': 'system:desktop-child-default-runs',
-     'riley-plasma-refused': 'system:desktop-child-plasma-refused',
-     'jordan-plasma': 'system:desktop-standard-plasma-runs'},
-    {'autologin-enable': 'system:autologin-child-enable',
-     'autologin-refused': 'system:autologin-child-refused',
-     'autologin-restore': 'system:autologin-restore'},
-    {'select-sddm': 'system:display-manager-sddm',
-     **visit('zero', 'ui:time-explanation-zero-read', session='plasma'),
-     'zero-logout': 'system:parent-plasma-logout',
-     **sddm_sign_in('child', 'child-wrong', result='wrong'),
-     **sddm_sign_in('child', 'child-zero', result='time-denied'),
-     **visit('daily', 'ui:time-explanation-enabled-thirty-read'),
-     'daily-logout': 'system:parent-plasma-logout',
-     **sddm_sign_in('child'),
-     'child-desktop': 'system:child-plasma-desktop',
-     'child-logout': 'system:child-plasma-logout',
-     **sddm_sign_in('child', 'child-gnome', session='gnome', result='refused'),
-     **sddm_sign_in('child', 'child-xfce', session='xfce', result='refused'),
-     **report(session='plasma'),
-     'report-logout': 'system:parent-plasma-logout',
-     'restore-gdm': 'system:display-manager-restore',
-     'gdm-greeter': 'ui:gdm-list',
-     'riley-gnome-restored': 'system:desktop-child-default-runs'},
-), entries=(('parent', 'zero'), ('child', 'child-wrong'), ('child', 'child-zero'), ('parent', 'daily'),
-            ('child', 'child'), ('child', 'child-gnome'), ('child', 'child-xfce'), ('parent', 'report')),
-   visits=('enable',), child_bindings={'enable-notice': 'child'},
-   settings_checks={'enable-parent-selected': SettingsObservation('fixture-child', False, ('0 minutes',)),
-                    'zero-parent-selected': SettingsObservation('fixture-child', True, ('30 minutes',)),
-                    'zero-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',)),
-                    'daily-parent-selected': 'zero-saved-settings',
-                    'daily-saved-settings': SettingsObservation('fixture-child', True, ('30 minutes',)),
-                    'report-parent-selected': 'daily-saved-settings'},
-   # Riley's GNOME visit already used part of today's 30 minutes, so the
-   # restored daily balance is checked through its saved setting only.
-   balance_checks={'enable-limit': 30 * 60, 'zero-allowance-configured': 0},
-   reboot_transition=('autologin-enable', 'autologin-refused'),
-   additional_reboot_transitions=(('select-sddm', 'zero-greeter'), ('restore-gdm', 'gdm-greeter')),
-   stage_actions={'zero-desktop': 'keep-ssh-session', 'report-logout': 'end-ssh-session', **REPORT_ACTIONS})
+def added_manager_plan(family, provider):
+    """A Plasma login manager added beside the product and GDM, on Ubuntu or Fedora Workstation.
+
+    `onpc_sddm::run_added_manager_sign_in` performs the same entries. The
+    installed manager changes nothing while GDM stays selected: Riley, still
+    without limits, keeps Plasma chosen. Jamie gives Riley 30 minutes and reads
+    that Riley can sign in only to GNOME; GDM resets the choice, Riley signs in
+    to GNOME and Plasma is refused; Jordan keeps Plasma. GDM refuses Riley's
+    automatic sign-in after a restart. With the added manager selected Jamie
+    reads the Plasma notices and takes the time away; Riley's right password is
+    refused. With 30 minutes again a wrong password is refused and Riley enters
+    the Plasma choice Jamie's visit left, while GNOME and Xfce are refused. Jamie
+    exports diagnostics and signs out. With GDM restored and the manager still
+    installed, Riley enters GNOME without choosing a desktop.
+    """
+    entry = dict(provider=provider)
+    thirty = SettingsObservation('fixture-child', True, ('30 minutes',))
+    return history(family + '-greeter-sign-in', family + '_greeter_sign_in', (
+        {'install-manager': f'system:display-manager-{provider}-install',
+         'riley-plasma': 'system:desktop-child-plasma-runs',
+         'riley-saved-plasma': 'system:desktop-child-saved-plasma',
+         **limit_visit('enable', {'enable-limit': 'ui:time-explanation-setup-thirty-read',
+                                  'enable-notice': 'ui:parent-gnome-only-notice',
+                                  'enable-platform': 'ui:parent-platform-notice'},
+                       selected='ui:parent-selected', child='child'),
+         'riley-saved-default': 'system:desktop-child-saved-default',
+         'riley-gnome': 'system:desktop-child-default-runs',
+         'riley-plasma-refused': 'system:desktop-child-plasma-refused',
+         'jordan-plasma': 'system:desktop-standard-plasma-runs'},
+        {'autologin-enable': 'system:autologin-child-enable',
+         'autologin-refused': 'system:autologin-child-refused',
+         'autologin-restore': 'system:autologin-restore'},
+        {'select-manager': f'system:display-manager-{provider}',
+         **visit('zero', 'ui:time-explanation-zero-read', session='plasma', **entry),
+         'zero-notice': PLASMA_NOTICES[provider],
+         'zero-platform': 'ui:parent-platform-notice',
+         'zero-logout': 'system:parent-plasma-logout',
+         **sddm_sign_in('child', 'child-zero', result='time-denied', **entry),
+         **visit('daily', 'ui:time-explanation-enabled-thirty-read', **entry),
+         'daily-logout': 'system:parent-plasma-logout',
+         **sddm_sign_in('child', 'child-wrong', result='wrong', **entry),
+         **sddm_sign_in('child', **entry),
+         'child-desktop': 'system:child-plasma-desktop',
+         'child-logout': 'system:child-plasma-logout',
+         **sddm_sign_in('child', 'child-gnome', session='gnome', result='refused', **entry),
+         **sddm_sign_in('child', 'child-xfce', session='xfce', result='refused', **entry),
+         **report(session='plasma', **entry),
+         'report-logout': 'system:parent-plasma-logout',
+         'restore-gdm': 'system:display-manager-restore',
+         'gdm-greeter': 'ui:gdm-list',
+         'riley-gnome-restored': 'system:desktop-child-default-runs'},
+    ), entries=(('parent', 'zero'), ('child', 'child-zero'), ('parent', 'daily'), ('child', 'child-wrong'),
+                ('child', 'child'), ('child', 'child-gnome'), ('child', 'child-xfce'), ('parent', 'report')),
+       visits=('enable',), greeter_provider=provider,
+       child_bindings=dict.fromkeys(('enable-notice', 'zero-notice'), 'child'),
+       settings_checks={'enable-parent-selected': SettingsObservation('fixture-child', False, ('0 minutes',)),
+                        'zero-parent-selected': thirty,
+                        'zero-saved-settings': SettingsObservation('fixture-child', True, ('0 minutes',)),
+                        'daily-parent-selected': 'zero-saved-settings',
+                        'daily-saved-settings': thirty,
+                        'report-parent-selected': 'daily-saved-settings'},
+       # Riley's GNOME visit already used part of today's 30 minutes, so the
+       # restored daily balance is checked through its saved setting only.
+       balance_checks={'enable-limit': 30 * 60, 'zero-allowance-configured': 0},
+       reboot_transition=('autologin-enable', 'autologin-refused'),
+       additional_reboot_transitions=(('select-manager', 'zero-greeter'), ('restore-gdm', 'gdm-greeter')),
+       stage_actions={'zero-desktop': 'keep-ssh-session', 'report-logout': 'end-ssh-session', **REPORT_ACTIONS})
 
 
 def cancelled_station(name, provider):
@@ -513,8 +526,8 @@ class RetainedReturnJourney(SavedTimeJourney):
                     'retained-return:locked-session-replaced')
 
 
-class UbuntuGreeterJourney(DesktopAttemptJourney, SddmExportJourney):
-    """GDM desktop attempts, then SDDM results in the export."""
+class AddedManagerJourney(DesktopAttemptJourney, SddmExportJourney):
+    """GDM desktop attempts, then the added manager's results in the export."""
 
 
 class StationLayoutJourney(StationApprovalJourney):
@@ -594,13 +607,16 @@ def plasma_selected(context):
 
 
 GREETER_PLANS = plasma_plans(greeter_plan)
+# By scenario environment, for the families whose own login manager is GDM.
+ADDED_MANAGER_PLANS = {'ubuntu': added_manager_plan('ubuntu', 'sddm'),
+                       'fedora': added_manager_plan('workstation', FEDORA)}
 
 
 def greeter_sign_in(recorder, context):
     if plasma_selected(context):
         run(recorder, context, plasma_plan(context, GREETER_PLANS), SavedTimeJourney, 5400)
     else:
-        run(recorder, context, UBUNTU_GREETER_PLAN, UbuntuGreeterJourney, 5400)
+        run(recorder, context, ADDED_MANAGER_PLANS[context.verified.environment], AddedManagerJourney, 5400)
 
 
 def station_entry_layout(recorder, context):

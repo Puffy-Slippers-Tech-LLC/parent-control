@@ -955,6 +955,9 @@ def install_previous(*, original_debdb=False):
                 'previous-package:original-debdb-release')
         restore_previous_debdb()
     install_recipe(run, guard, previous)
+    if previous.suffix == '.rpm':
+        # RPMs before v2.1 start this program without requiring it.
+        run(['dnf', 'install', '-y', '/usr/bin/dbus-run-session'], timeout=600)
     verify_package_files(previous, category='previous-package')
     (PAYLOAD / 'results').mkdir(mode=0o700, exist_ok=True)
     (PAYLOAD / 'results/previous-install.json').write_text(json.dumps({

@@ -17,8 +17,8 @@ Each VM family column uses the [ONPC: Watch accounting](../tests/README.md#aggre
 | graphical-worker | 1 | — | — | — | — | — | — | — | — | Checks privileged graphical worker containment with isolated host fixtures. |
 | package-notice | 1 | — | — | — | — | — | — | — | — | Checks native package-manager notices in isolated host fixtures. |
 | Installed system | — | 124 | 118 | 113 | 113 | 119 | 118 | 119 | 118 | Checks installed behavior, lifecycle integration and engineering safety boundaries. |
-| E2E | — | 154 | 14 | 14 | 154 | 155 | 16 | 155 | 16 | Checks complete customer journeys through the installed product’s public interfaces. |
-| **Total** | **7715** | **278** | **132** | **127** | **267** | **274** | **134** | **274** | **134** |  |
+| E2E | — | 154 | 14 | 14 | 154 | 156 | 16 | 156 | 16 | Checks complete customer journeys through the installed product’s public interfaces. |
+| **Total** | **7715** | **278** | **132** | **127** | **267** | **275** | **134** | **275** | **134** |  |
 
 VM totals include selected installed-system phases, registered standalone checks and runnable E2E variants. Platform filters and additional GNOME Classic executions can change the total by family.
 
@@ -2465,9 +2465,9 @@ Variant: route: greeter sign in
 
 **Steps:**
 
-- Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Kubuntu and Fedora KDE, Jamie then saves fifteen more minutes for later at the station. On Ubuntu, Riley first keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma.
+- Jamie turns on Riley's limit with thirty minutes in Parent and reads the notice naming the desktop Riley may use. On Kubuntu and Fedora KDE, Jamie then saves fifteen more minutes for later at the station. On Ubuntu and Fedora Workstation, SDDM or Plasma Login Manager is first installed while GDM stays selected, and Riley keeps Plasma chosen at GDM; after the limit Riley's saved choice is read, Riley signs in to GNOME and tries Plasma, and Jordan, without limits, signs in to Plasma.
 - Turn on automatic sign-in for Riley, restart the computer, read the sign-in screen and turn automatic sign-in off again.
-- On Kubuntu and Fedora KDE, Jordan signs in. Riley types a wrong password, tries GNOME with the right one, and chooses Plasma but cancels. After reading Riley's time at the station, Riley signs in to Plasma, locks and returns to the sign-in screen, and the station is read again. On Ubuntu, install and select SDDM. Jamie takes Riley's daily time away in Plasma. Riley types a wrong password and then the right one. Jamie gives thirty minutes again, Riley signs in with SDDM's kept desktop choice and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with SDDM still installed and sign Riley in again using the saved desktop choice.
+- On Kubuntu and Fedora KDE, Jordan signs in. Riley types a wrong password, tries GNOME with the right one, and chooses Plasma but cancels. After reading Riley's time at the station, Riley signs in to Plasma, locks and returns to the sign-in screen, and the station is read again. On Ubuntu and Fedora Workstation, select the added login manager and restart. Jamie takes Riley's daily time away in Plasma and reads the notices again. Riley types the right password. Jamie gives thirty minutes again. Riley types a wrong password, signs in with the desktop choice Jamie left and tries GNOME and Xfce, and Jamie exports diagnostics. Restore GDM with the added manager still installed and sign Riley in again using the saved desktop choice.
 
 ### Scenario 284
 

@@ -248,10 +248,13 @@ sub run {
             $ready->{kiosk_request}, $provider);
         return;
     }
-    if ($ready->{ubuntu_greeter_sign_in}) {
+    my %added_managers = (ubuntu => 'sddm', workstation => 'plasmalogin');
+    for my $family (sort keys %added_managers) {
+        next unless $ready->{"${family}_greeter_sign_in"};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_sddm::run_ubuntu_greeter_sign_in(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_sddm::run_added_manager_sign_in($family, $added_managers{$family},
+            \&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
     if ($ready->{fedora_mixed_desktop_sign_in}) {

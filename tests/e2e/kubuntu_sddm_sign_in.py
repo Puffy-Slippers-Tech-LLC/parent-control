@@ -132,6 +132,7 @@ PLAN = plan('sddm-sign-in', 'sddm_sign_in', {
 
 # The reboot after restoring GDM ends Parent's Plasma session.
 UBUNTU_PLAN = plan('ubuntu-sddm-sign-in', 'ubuntu_sddm_sign_in', {
+    'install-sddm': 'system:display-manager-sddm-install',
     'select-sddm': 'system:display-manager-sddm',
     **limits(sddm_sign_in('parent', session='plasma')),
     'restore-gdm': 'system:display-manager-restore',
@@ -494,7 +495,9 @@ class SavedTimeJourney(AllowanceJourney):
 
 
 class SddmExportJourney(AllowanceJourney, DiagnosticExportJourney):
-    sign_in_results = export_sign_in_results('sddm')
+    def __init__(self, context, progress, plan, *, actions=None):
+        super().__init__(context, progress, plan, actions=actions)
+        self.sign_in_results = export_sign_in_results(plan.greeter_provider)
 
 
 class SddmSignInQualification(ParentJourneyQualification):

@@ -5,8 +5,10 @@ Local builds and COPR use the same sources for one RPM per Fedora 44 or
 and GNOME Shell or Plasma Login Manager and Plasma Workspace. Both pairs
 can coexist. Plasma Workspace also requires LayerShellQt for reminders.
 The package keeps GNOME Kiosk and its session dependencies on both desktops
-and uses ACL tools for the locker. [Fedora KDE qualification](SystemDesign/Plasma.md#fedora-kde-qualification)
-is pending. The [specification](Specification.md) owns acceptance baselines.
+and uses ACL tools for the locker. Fedora KDE 44 and 45 are
+[qualified](SystemDesign/Plasma.md#fedora-kde-qualification-result) with two
+lock checks still open, and not yet marked officially supported. The
+[specification](Specification.md) owns acceptance baselines.
 
 RPM installation does not gate on distribution identity, version or edition.
 GNOME packages have no version constraints. Malcontent still requires

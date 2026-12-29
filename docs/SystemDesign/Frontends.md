@@ -40,7 +40,7 @@ Implementation: [Parent](../../parent/oh_no_parent_control_parent/main.py),
   closes the overlay; successful approval confirms for three seconds then closes.
 - **Kiosk request:** The form selects eligible children and approvers and calls
   `RequestAccess`. Every normal exit returns to the system account list.
-  GDM restores the list on logout. The [Plasma login managers](Plasma.md#current-sddm-station)
+  GDM restores the list on logout. The [Plasma login managers](Plasma.md#plasma-station-tile)
   need an explicit switch before logout only when the seat has another desktop.
   The kiosk GNOME session disables XDG autostart, starts its compositor, station,
   notification provider and authentication agent, and excludes Ubuntu's

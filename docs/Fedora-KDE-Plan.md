@@ -1,16 +1,17 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **019 — [Record qualification for both Fedora KDE releases](Fedora-KDE-Tasks/019.md)**.
+Next task: none.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).
-Product tasks 002–005 and 007–009 are complete.
-**Installed Fedora KDE qualification is pending on both releases.**
+All tasks are complete. Both releases are
+[qualified](SystemDesign/Plasma.md#fedora-kde-qualification-result) with two
+lock checks still open, and both `official_support` flags stay off.
 Task 001 verified [password sign-in and keyboard input on return](SystemDesign/Plasma.md#fedora-kde-observations)
 before product installation on guests that also had GNOME.
 
-## Remaining qualification
+## Qualification
 
 Use packages built from the current checkout, including the fixes since
 009. Check the shared changes against the [qualified Kubuntu baseline](SystemDesign/Plasma.md#kubuntu-qualification-result)
@@ -25,9 +26,10 @@ and preserve existing GNOME installations and upgrades.
 | 017 | Switch managers on mixed desktops. GDM lists the [station session](SystemDesign/Kiosk-Confinement.md#graphical-session-selection) and preselects GNOME again after refusing a limited child's Wayland choice. |
 | 018 | Check Workstation upgrades and [automatic setup when Plasma Login Manager is added later](SystemDesign/Plasma.md#shared-plasma-installation). GDM must stay selected until the administrator switches managers. |
 
-Record the accepted targets and limits in 019
-only after both releases meet the [installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification).
-Leave both Fedora KDE `official_support` flags off until the owner enables
+Task 019 recorded the accepted targets against the
+[installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification),
+with the [limits that stay open](SystemDesign/Plasma.md#fedora-kde-qualification-result).
+Both Fedora KDE `official_support` flags stay off until the owner enables
 them. Publishing is outside this plan.
 
 ## Execution

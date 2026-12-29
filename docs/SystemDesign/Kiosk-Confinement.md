@@ -398,7 +398,7 @@ GNOME Kiosk. An ordinary user keeps the selected command and time checks.
 Every gate refusal exits with status 2.
 [SDDM](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp) and [Plasma Login Manager](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp)
 read status 1 as a failed password and start no new greeter, which leaves
-the screen black. The [shared exit path](Plasma.md#current-sddm-station)
+the screen black. The [shared exit path](Plasma.md#plasma-station-tile)
 returns to account selection with or without a retained desktop.
 
 ### Request-session actions

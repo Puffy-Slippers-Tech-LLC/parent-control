@@ -2497,9 +2497,10 @@ entry's last recipient proof and after its result. `read_declared_zip` sends
 those windows; the guest returns only broker `sign-in.journal` records inside
 them as closed fields and epoch milliseconds, and each attempt must match one.
 Kubuntu qualified SDDM `password`/`wrong-credential`,
-`authentication`/`denied-no-time` and `entry`/`accepted` for the child. Case
+`authentication`/`denied-no-time` and `entry`/`accepted` for the child. Fedora
+KDE 44 and 45 qualified the same rows under `plasmalogin`. Case
 284 also declares the Plasma lock screen's `kde`/`unlock` `denied-no-time` and
-late `accepted` rows, which are not yet qualified live on Kubuntu. Case 283
+late `accepted` rows, which passed on all three. Case 283
 declares the added manager's rows; they passed with SDDM on Ubuntu 26.04 and
 with Plasma Login Manager on Fedora Workstation 44 and 45.
 
@@ -6154,8 +6155,8 @@ The Fedora KDE binding uses `onpc_clean_install::run` with the guarded
 [Plasma Login Manager password route](#greeter-entry-unlock-and-return-compositions).
 It observes the personal accounts and station on the fresh greeter after reboot,
 reads Parent's notice and default settings from the default Plasma desktop,
-and uses the station tile and Cancel. Installed qualification on Fedora KDE 44
-and 45 is pending.
+and uses the station tile and Cancel. It passed on installed Fedora KDE 44
+and 45.
 
 ### Reachability and result checks
 

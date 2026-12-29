@@ -9,7 +9,7 @@ verify a sign-in. The distribution determines how to install the hooks.
 | Target | Sign-in and desktop | Package | Status |
 | --- | --- | --- | --- |
 | [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | [Qualified](#kubuntu-qualification-result) on x86_64; not yet marked officially supported |
-| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | Packaged, [installed qualification](#fedora-kde-qualification) pending |
+| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | [Qualified](#fedora-kde-qualification-result) on x86_64, with two lock checks still open; not yet marked officially supported |
 
 The [Fedora RPM](../Fedora-Packaging.md) activates each complete desktop
 pair without changing the default login manager. Released GNOME installations
@@ -244,8 +244,9 @@ attempt before starting saved time. The entry hook must run before
 existing, and a refusal leaves no session whose removal would invalidate the
 greeter's evidence. Retrying on that greeter can give the
 same result. Signing in to another account, letting the greeter close, then
-choosing **Switch User** opens a fresh greeter if the seat has none. Qualify
-that recovery with the child's desktop retained during installed testing.
+choosing **Switch User** opens a fresh greeter if the seat has none.
+[E2E case 285](../../tests/e2e/scenarios.json) checks that recovery with the
+child's desktop retained, on both Plasma managers.
 [SDDM command selection](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/Display.cpp#L471-L476) · [Greeter selection](https://github.com/sddm/sddm/blob/4fe234b/src/daemon/SeatManager.cpp#L149-L174)
 
 The time-limit reason travels in the PAM conversation. KScreenLocker displays
@@ -283,8 +284,9 @@ The [helper](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/helper/
 can finish without opening a session. A failed fresh attempt can leave
 `--start` on a subsequent return. Neither that argument alone nor a late
 list of sessions proves which path the daemon chose.
-Verify on Fedora that the daemon serializes the `Seats` read with selection
-and helper launch.
+The daemon [selects the session and starts the helper in one call](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L225-L295)
+on the [application thread](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/DaemonApp.cpp#L36-L51)
+that also serves `Seats`. A read cannot fall between the two.
 
 The [broker](../../broker/oh_no_parent_control/service.py)
 [root-only interface](../../data/dbus-1/com.puffyslippers.OhNoParentControl1.xml)
@@ -341,8 +343,9 @@ The [greeter's failure handler](https://github.com/KDE/plasma-login-manager/blob
 then overwrites that message with **Login Failed**. The product's
 [Fedora screen](#fedora-refusal-message) keeps the reason on the form. Only
 SDDM has a [message exception](../Specification.md#screen-time-setup-and-enforcement).
-Check that Fedora explains exhaustion on fresh and retained entry before
-qualification. A PAM trace alone cannot establish what the child sees.
+On both Fedora releases the greeter showed the reason at zero time on fresh
+entry and on return to a locked desktop. A PAM trace alone cannot establish
+what the child sees, so read the screen again when the greeter changes.
 
 ### Direct Plasma unlock
 
@@ -423,8 +426,8 @@ It checks ownership before
 replacement and retries a failed reload. The rules leave reads, lock
 requests, native locked-state reports and privileged recovery available.
 
-The DEB provides a root-owned `/run/oh-no-parent-control-plasma` directory
-(0755) writable by the broker and includes its `limits.conf` with
+Both packages provide a root-owned `/run/oh-no-parent-control-plasma` directory
+(0755) writable by the broker and include its `limits.conf` with
 `ignore_missing="yes"` in the system bus configuration. Preserve it across
 broker restarts. Install the [socket](../../data/systemd/oh-no-parent-control-plasma-locker.socket)
 and [worker service](../../data/systemd/oh-no-parent-control-plasma-locker@.service)
@@ -482,13 +485,15 @@ is running. It does not sign the child out.
 
 ### Plasma 6.8 lock screen
 
-**Qualification required on Fedora.** The existing checker recognizes
-the separate `kscreenlocker_worker` present on [both Fedora guests](#fedora-kde-observations).
+The existing checker recognizes the separate `kscreenlocker_worker`
+present on [both Fedora guests](#fedora-kde-observations), where the
+installed lock and expiry checks passed.
 Keep the same kernel peer, greeter parentage, KWin, seat and device
 checks before and after authentication. Only the current attempt on the
 same locked session may reach `EnterLockedDesktop`.
 
-Verify same-user isolation under the stock `ptrace_scope=0`. The
+**Open before support.** Same-user isolation under the stock
+`ptrace_scope=0` has not been checked. The
 [greeter's debug configuration](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/main.cpp#L60-L63)
 and [handling of the worker connection](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/pamauthenticator.cpp#L318-L345)
 need scrutiny. Neither observation demonstrates a successful unlock.
@@ -500,8 +505,11 @@ as a wake-up only. Writing the hint from the broker cannot guarantee
 notification of a later unlock. The user can change it again and a
 repeated value need not produce a signal.
 Retain [native confirmation, deadlines and retries](#usage-expiry-and-recovery).
-Verify loss of lock with a stale hint, including after compositor or broker
-restart. A periodic pass alone gives no guarantee of prompt relocking.
+The [installed expiry check](../../tests/integration/system_plasma_expiry.py)
+passed on both guests with a false locked report from the child and with the
+broker stopped across the deadline. **Open before support:** loss of lock
+after a compositor restart with a stale hint. A periodic pass alone gives no
+guarantee of prompt relocking.
 
 If a missed signal leaves usable input at zero, use the shared expiry
 scheduler to bound the next native check for that active session. Recheck
@@ -526,8 +534,9 @@ the child, then the adapter sets the hint again. A failure in between leaves
 the arithmetic counting from the recorded end, and the next pass retries. A
 signed-out interval keeps its end for the retry and counts until it is
 recorded. Counting and expiry treat a session that logind reports as closing
-as signed out; installed qualification must confirm that such a session leaves
-the child no usable input. While a desktop is in use the broker holds a logind sleep and
+as signed out. The installed expiry check holds such a session after sign-out
+and confirms that its compositor exited and the seat was released, so the
+child has no usable input. While a desktop is in use the broker holds a logind sleep and
 shutdown delay, so suspend and shutdown wait for its record. An unclean stop,
 such as power loss, loses the open interval.
 The broker's daily arithmetic takes the open stretch from the idle hint and
@@ -582,8 +591,6 @@ session after authentication and the broker entry check. Confirm recovery with
 usable input in the retained desktop.
 
 ## Request station and child panel
-
-<a id="current-sddm-station"></a>
 
 ### Plasma station tile
 
@@ -952,8 +959,9 @@ restores each saved service before retiring its copy.
 
 GNOME Kiosk needs the session targets from `gnome-session-common`. Its
 profile script also sets `XDG_CONFIG_DIRS` at Plasma sign-in, which prevents
-Kubuntu's `env.sh` from adding its desktop defaults. The Ubuntu integration
-installs two [owned scripts](Package-Removal.md#payload-and-reversible-enforcement-cleanup)
+Kubuntu's `env.sh` from adding its desktop defaults. The
+[shared installer](#shared-plasma-installation) installs two
+[owned scripts](Package-Removal.md#payload-and-reversible-enforcement-cleanup)
 in `/etc/xdg/plasma-workspace/env` with the locker hooks.
 [Plasma sources them in name order in one shell](https://github.com/KDE/plasma-workspace/blob/v6.6.4/startkde/startplasma.cpp#L295-L333).
 The [first script](../../data/plasma-env/00-oh-no-parent-control.sh) clears
@@ -1017,7 +1025,7 @@ same build per release and architecture. Fedora uses the
 [shared installation](#shared-plasma-installation) with its own PAM
 ordering, package ownership checks and SELinux labels.
 
-[Pairing](#login-manager-and-desktop-pairing) · [Greeter](#shared-greeter-checks) · [Station](#shared-station-routing) · [Locker](#plasma-68-lock-screen) · [PAM](#fedora-account-ordering) · [SELinux](#selinux-and-the-system-bus) · [Stock systems](#fedora-kde-observations) · [Fedora qualification](#fedora-kde-qualification)
+[Pairing](#login-manager-and-desktop-pairing) · [Greeter](#shared-greeter-checks) · [Station](#shared-station-routing) · [Locker](#plasma-68-lock-screen) · [PAM](#fedora-account-ordering) · [SELinux](#selinux-and-the-system-bus) · [Stock systems](#fedora-kde-observations) · [Fedora qualification](#fedora-kde-qualification) · [Result](#fedora-kde-qualification-result)
 
 The [RPM spec](../../rpm/oh-no-parent-control.spec.in) requires
 `((gdm and gnome-shell) or (plasma-login-manager and plasma-workspace))`.
@@ -1328,15 +1336,15 @@ The qualification has these limits:
 
 ### Fedora KDE qualification
 
-**Required before support on each release.** Workstation results cover
-GNOME. Apply the shared checks above to the installed RPM with SELinux
-enforcing.
+Each Fedora release needs these checks before it counts as qualified.
+Workstation results cover GNOME. Apply the shared checks above to the
+installed RPM with SELinux enforcing.
 
 Keep Fedora's native Wayland greeter. Plasma Login Manager
 [can allocate another virtual terminal](https://github.com/KDE/plasma-login-manager/blob/v6.8.4/src/daemon/Display.cpp#L255-L266)
 and [restored keyboard input on both guests](#fedora-kde-observations).
 The [password-protected return](../TestAutomation/E2E-Building-Blocks.md#greeter-entry-unlock-and-return-compositions)
-also passed on both stock systems. Repeat through expiry and a station
+passed on both stock systems, and again through expiry and a station
 grant on the installed product. Verify the
 session identity and type into the same unsaved document with the VM
 keyboard. A visible desktop alone cannot establish usable input.
@@ -1350,6 +1358,49 @@ keyboard. A visible desktop alone cannot establish usable input.
 | Desktop | Verify [Plasma 6.8 lock integrity](#plasma-68-lock-screen) and the helper's response to **Pause timer**. Check sign-out, station focus, other users and immediate re-entry. |
 | Lifecycle | Check effective bus reload, native locker updates and retirement, local edits, interrupted configuration, retry, erase and purge without related SELinux denials. Native PAM, ordinary unlock and unrelated policy survive. |
 
+### Fedora KDE qualification result
+
+Fedora KDE Plasma Desktop 44 and 45 x86_64 with Plasma Login Manager and
+Plasma Wayland passed these checks on installed systems with SELinux
+enforcing. Each release used its own Fedora RPM.
+Clean installation, admission, unlock and return, the time-limit message,
+expiry and recovery, the station, the panel, limits without the widget,
+native updates, reinstallation, removal and switching between the two login
+managers passed.
+Fedora Workstation kept GDM and GNOME through an upgrade from v2.0. Plasma
+Login Manager added later was set up while GDM stayed selected. The
+[dated results](#fedora-kde-observations) give the details.
+
+The [scenario catalogue](../../tests/e2e/scenarios.json) lists the Fedora KDE
+cases and their requirements. The Plasma cases are shared with Kubuntu. The
+round trip between both login managers runs only on Fedora KDE. The
+[requirement manifest](../../tests/requirements.json)
+names each shared test file once for both Plasma targets and adds the
+[native update check](../../tests/integration/system_plasma_native_update.py).
+Both Fedora KDE `official_support` flags in the
+[environment registry](../../config/environment.json) stay off until the
+owner enables them, so the Parent App still shows its experimental notice.
+
+The qualification has these limits:
+
+- Two [lock checks](#plasma-68-lock-screen) were not run and stay required
+  before official support. They are same-user isolation of the lock screen's
+  authentication worker under the stock `ptrace_scope=0`, and loss of lock
+  after a compositor restart with a stale hint.
+- Binding the graphics device to the selected login is
+  [open](#fedora-kde-observations).
+- Whether KWin's emergency screen counts as locked is undecided. Recovery
+  from it through a logind unlock was not exercised.
+- A wrong password still shows **Login Failed**. A zero-time refusal shows
+  the time-limit reason.
+- Signing in may take up to 10 seconds off saved time. That is an
+  [accepted loss](Approved-Time-States.md#entering-the-desktop-starts-a-one-time-grant-saved).
+- Upgrades do not apply on Fedora KDE, because this is its first release.
+  Only the Workstation upgrade was checked.
+- Only x86_64 was qualified. The guests had Plasma 6.8.4 when
+  [first observed](#fedora-kde-observations). Fedora with SDDM is not an
+  eligible pairing.
+
 ## Fedora KDE observations
 
 On 15 December 2026, VM 71 (Fedora 44) and VM 81 (Fedora 45) ran
@@ -1361,9 +1412,9 @@ These are observations, with no minor-version check in the design.
 
 | Observed on both guests | Design consequence |
 | --- | --- |
-| `display-manager.service` resolves to `plasmalogin.service`. The Wayland greeter ran as `plasmalogin` on `seat0` with service `plasmalogin-greeter`. The daemon exports `org.freedesktop.DisplayManager.Seats`. | Use the public display-manager and logind interfaces. Verify observation ordering separately. |
+| `display-manager.service` resolves to `plasmalogin.service`. The Wayland greeter ran as `plasmalogin` on `seat0` with service `plasmalogin-greeter`. The daemon exports `org.freedesktop.DisplayManager.Seats`. | Use the public display-manager and logind interfaces. The daemon's [call order](#shared-greeter-checks) settles observation ordering. |
 | The fresh session leader was `plasmalogin-helper` with `--start` and the vendor command `/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland`. KWin inherited `DESKTOP_SESSION=/usr/share/wayland-sessions/plasma.desktop`. logind reported `plasmalogin`, `wayland` and `KDE`. | Check the effective entry again after gate sync. Confirm the path at PAM session open. The desktop environment alone cannot establish what PAM saw. |
-| On lock, KWin launched `kscreenlocker_greet` with a live `WAYLAND_SOCKET` and no `--ksldfd`. Its children included `kscreenlocker_worker` for `kde` and `kde-fingerprint`. | The [existing locker checks](#direct-plasma-unlock) cover this process layout. Worker isolation and actual authentication still need verification. |
+| On lock, KWin launched `kscreenlocker_greet` with a live `WAYLAND_SOCKET` and no `--ksldfd`. Its children included `kscreenlocker_worker` for `kde` and `kde-fingerprint`. | The [existing locker checks](#direct-plasma-unlock) cover this process layout. Worker isolation [stays open](#plasma-68-lock-screen). |
 | The login and locker PAM files matched across releases. Both use authselect `local` with `with-silent-lastlog` and `with-mdns4`. The login services live under `/usr/lib/pam.d`. | Use one Fedora adapter. Validate the effective includes and controls, including the profile's selected features. |
 | `plasma-workspace` owns `/etc/pam.d/kde`, `kde-fingerprint` and `kde-smartcard` as `%config(noreplace)`. Neither guest supplies `kde-face` or `kde-u2f`. | Keep all five locker hooks. Track the owner of the actual PAM files during updates. |
 | dbus-broker 37 runs with targeted SELinux policy. The default label for the Plasma runtime directory and files is `var_run_t`. | Check creation, replacement and reload under [enforcing SELinux](#selinux-and-the-system-bus). |
@@ -1530,5 +1581,5 @@ Two native behaviors matter for later checks:
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.
-The remaining installed enforcement still needs
-[qualification](#fedora-kde-qualification).
+The [qualification result](#fedora-kde-qualification-result) lists what
+stays open.

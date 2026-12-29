@@ -124,7 +124,7 @@ No application restriction may be called enforceable merely because its launcher
 
 Independently copied/renamed executables, shared interpreters and ambiguous wrappers must be tested against the documented support limits; do not invent per-payload guarantees. App updates, supported Snap identities and Flatpak routes remain required coverage and cannot be discarded as optional because a test is unfinished. For Steam, Waydroid or other shared launchers, review exactly the identity and behavior advertised by the product rather than assuming blanket per-app isolation.
 
-The product offers the child-session request overlay and the dedicated kiosk entered through GDM or SDDM. It has no custom request control inside the stock lock screen. Test those real entry paths without private Shell or Polkit integrations.
+The product offers the child-session request overlay and the dedicated kiosk entered through GDM, SDDM or Plasma Login Manager. It has no custom request control inside the stock lock screen. Test those real entry paths without private Shell or Polkit integrations.
 
 The reserved kiosk account must be restricted to the request app and its
 required services even when saved session preferences or the command selected
@@ -208,7 +208,7 @@ qualification remains separate. Audit current run evidence before claiming cover
 | TM-25 | Install, upgrade, activation, migration, or uninstall leaves unsafe/stale policy. | Unit installer/migration/activation/uninstall tests; clean-install and upgrade VM jobs. |
 | TM-26 | The kiosk gains a desktop or arbitrary execution through late GDM selection, its user manager, an interpreter/plugin, an executable FD or writable mount/configuration. | Unit routing, fixed-launcher and ownership recovery tests; Ubuntu AppArmor and Fedora SELinux installed allow/deny, policy-loss, reexec and upgrade checks; public kiosk entry, approval, notifications, wellbeing and feedback workflows. |
 | TM-27 | A saved-time action changes another child's balance, adds unapproved time or reuses a withdrawn balance. | Grant-store and broker authorization/recovery checks, installed lock/capture and lifecycle checks, and [customer cases 267–276](TestAutomation/E2E-Scenario-Recipes.md#save-and-use-a-running-grant-at-the-kiosk). |
-| TM-28 | A child with screen-time control on avoids enforcement through a mismatched login manager and desktop, automatic sign-in, X11, a text console, SSH or another sign-in route. | Unit PAM, gate and override-sync tests, VM customer cases 278 (desktops, saved choice, later-installed desktop) and 279 (console and SSH, with root SSH kept), and pending [Fedora KDE qualification](SystemDesign/Plasma.md#fedora-kde-qualification). |
+| TM-28 | A child with screen-time control on avoids enforcement through a mismatched login manager and desktop, automatic sign-in, X11, a text console, SSH or another sign-in route. | Unit PAM, gate and override-sync tests, VM customer cases 278 (desktops, saved choice, later-installed desktop) and 279 (console and SSH, with root SSH kept), and Plasma cases 282 (other desktops), 283 (automatic sign-in) and 335 (both login managers on Fedora) from the [Kubuntu](SystemDesign/Plasma.md#kubuntu-qualification-result) and [Fedora KDE](SystemDesign/Plasma.md#fedora-kde-qualification-result) qualifications. |
 
 Each applicable threat must map to executable tests and accepted evidence in
 the declared supported environment. A documentation owner or an existing file

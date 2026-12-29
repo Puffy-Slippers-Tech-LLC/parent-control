@@ -19,8 +19,9 @@ A derivative's `ID_LIKE`, package format and installed hooks cannot establish
 OS identity. Enforcement continues on running desktops.
 Package dependencies and native integration checks still apply.
 Each [Fedora 44 and 45 RPM](Fedora-Packaging.md) includes GDM with GNOME
-and Plasma Login Manager with Plasma Wayland.
-[Fedora KDE qualification](SystemDesign/Plasma.md#fedora-kde-qualification) is pending.
+and Plasma Login Manager with Plasma Wayland. The Plasma pairing is
+[qualified](SystemDesign/Plasma.md#fedora-kde-qualification-result) on both
+releases, with two lock checks still open, but not yet marked officially supported.
 Both package formats share the payload map, lifecycle templates and activation
 classifier.
 The specification owns customer actions and results. This design describes the

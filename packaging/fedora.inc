@@ -1,6 +1,7 @@
 # @pre_helpers@
 preflight_package() (
-    authselect check
+    # DNF highlights any scriptlet output, so report the status only on failure.
+    authselect_status=$(authselect check) || { printf '%s\n' "$authselect_status" >&2; exit 1; }
     authselect current --raw >/dev/null
     current_profile=$(authselect current --raw)
     case " $current_profile " in

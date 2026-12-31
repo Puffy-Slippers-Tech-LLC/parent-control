@@ -79,7 +79,7 @@ def fedora_machine(tmp_path, monkeypatch):
         if path.is_symlink() or not (path.is_dir() if directory else path.is_file()):
             raise ValueError('unsafe fixture ownership or substituted path')
 
-    def run(*arguments, capture=False):
+    def run(*arguments):
         commands.append(arguments)
         if arguments[0] == 'current':
             return SimpleNamespace(stdout=' '.join(current) + '\n')

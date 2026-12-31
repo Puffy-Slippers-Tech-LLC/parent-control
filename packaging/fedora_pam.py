@@ -39,13 +39,18 @@ RUNTIME_MODES = {'limits.conf': (0o644,), 'system.kdeglobals': (0o600, 0o640)}
 PROFILE_DIGEST = re.compile(r'[a-f0-9]{64}')
 
 
-def run(*arguments, capture=False, text=True):
-    return subprocess.run(['authselect', *arguments], check=True, text=text,
-                          stdout=subprocess.PIPE if capture else None, env={**os.environ, 'LC_ALL': 'C'})
+def run(*arguments, text=True):
+    # DNF highlights any scriptlet output, so report authselect's status only on failure.
+    result = subprocess.run(['authselect', *arguments], text=text, stdout=subprocess.PIPE,
+                            env={**os.environ, 'LC_ALL': 'C'})
+    if result.returncode and text:
+        print(result.stdout, end='', file=sys.stderr)
+    result.check_returncode()
+    return result
 
 
 def selection():
-    values = run('current', '--raw', capture=True).stdout.split()
+    values = run('current', '--raw').stdout.split()
     if not values or any(not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_/-]*', v) or '..' in v
                          for v in values):
         raise ValueError('invalid authselect selection')
@@ -429,7 +434,7 @@ def verify_selected_output(selected):
     run('check')
     for name in PAM_FILES:
         path = PAM_DIR / name
-        output = run('test', selected[0], f'--{name}', *selected[1:], capture=True, text=False).stdout
+        output = run('test', selected[0], f'--{name}', *selected[1:], text=False).stdout
         header, _, expected = output.partition(b'\n')
         preamble, separator, active = path.read_bytes().partition(b'\n\n')
         comments = preamble.split(b'\n')

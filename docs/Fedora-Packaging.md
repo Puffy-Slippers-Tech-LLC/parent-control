@@ -292,14 +292,16 @@ saved-data cleanup preserves an outstanding request without recreating one
 after reboot. Fedora needs no Ubuntu update-notifier dependency.
 Reminders never reboot or log users out.
 
-DNF5 wraps RPM scriptlet output with `>>> ` and can print its own warnings or
-transaction summary afterward, even with `--quiet`. Installation requires the
-exact completion message and the reboot notice as the final nonempty line of
-the product's `%posttrans` output. Ordinary removal uses the same boundary in
-`%postun`. Native DNF output may follow either notice. The packaged purge command
-prints its final reminder after DNF returns and its own verification succeeds.
-The [E2E package reader](../tests/e2e/package_command.py) binds scriptlet output
-to the verified package identity and retains independent exit/version checks.
+DNF5 highlights RPM scriptlet output, so successful `authselect` checks print
+nothing; failures keep its explanation. DNF5 wraps that output with `>>> ` and
+can print its own warnings or transaction summary afterward, even with
+`--quiet`. Installation requires the exact completion message and the reboot
+notice as the final nonempty line of the product's `%posttrans` output. Ordinary
+removal uses the same boundary in `%postun`. Native DNF output may follow either
+notice. The packaged purge command prints its final reminder after DNF returns
+and its own verification succeeds. The [E2E package
+reader](../tests/e2e/package_command.py) binds scriptlet output to the verified
+package identity and retains independent exit/version checks.
 
 Systemd's native user-unit triggers reach running managers through a PAM-backed
 user-bus bridge. The shared [screen-time PAM contract](SystemDesign/Screen-Time.md#countdown-and-expiry-enforcement)

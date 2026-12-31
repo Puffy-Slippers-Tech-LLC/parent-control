@@ -51,7 +51,9 @@ until a new run; explicit prerequisite handoffs may extend the planned work.
 Parallel removals, reorderings and scope or acceptance edits need no approval,
 change report or reconciliation. Removed tasks are skipped without completion
 credit; surviving tasks use their current definitions. A completed row stays
-complete without reopening its brief, reports or validation.
+complete without reopening its brief, reports or validation. This includes a
+retained unfinished task whose checked row is already committed, for example by
+another checkout: a new run skips it and selects from the current queue.
 
 Each brief includes `Acceptance: installed`, `Acceptance: host`,
 `Acceptance: review` or `Acceptance: reconciliation` on its own line. Installed

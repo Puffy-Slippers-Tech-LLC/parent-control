@@ -300,7 +300,7 @@ def validate_task_metadata(plan, state):
 
 
 def refresh_live_plan(plan, state):
-    """Follow the surviving queue; removed tasks need no recovery or credit."""
+    """Follow the surviving queue; removed or already committed tasks need no recovery."""
     if state.get('git_reconciliation') or state.get('pull_intent') or state.get('upstream_pull'):
         return  # Finish the recorded Git transaction before reading conflicted metadata.
     try:
@@ -314,8 +314,13 @@ def refresh_live_plan(plan, state):
                 or capacity_session_recovery(state)):
             return  # Let the existing coordinator recover partial file edits.
         raise
-    if (state.get('task_id') and state['task_id'] not in tasks
-            and not state.get('commit_intent') and not state.get('pull_intent')):
+    # Another checkout may have finished the retained task. A checked row that is
+    # still uncommitted belongs to an interrupted turn and needs its recovery.
+    if (state.get('task_id') and not state.get('commit_intent')
+            and (state['task_id'] not in tasks
+                 or tasks[state['task_id']] and not state.get('pending_completion')
+                 and not git_output(plan.root, '--literal-pathspecs', 'status', '--porcelain',
+                                    '--', plan.queue).stdout)):
         state.update(phase='complete', in_flight=False)
         for key in ('pending_completion', 'result_recovery', 'capacity_recovery'):
             state.pop(key, None)

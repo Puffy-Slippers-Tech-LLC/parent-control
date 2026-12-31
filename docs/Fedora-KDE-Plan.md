@@ -1,20 +1,22 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: none.
+Next task: **029 — [Check that a child's apps cannot approve an unlock](Fedora-KDE-Tasks/029.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).
-All tasks are complete. Both releases are
-[qualified](SystemDesign/Plasma.md#fedora-kde-qualification-result) with two
-lock checks still open, and both `official_support` flags stay off.
+Task 019 recorded both releases as [qualified with limits](SystemDesign/Plasma.md#fedora-kde-qualification-result).
+Tasks 029 and 030 cover the two [lock checks](SystemDesign/Plasma.md#plasma-68-lock-screen)
+left open by 011. Each needs an installed pass on both releases before
+the plan can close. Both `official_support` flags stay off until the owner
+enables them. Publishing is outside this plan.
 Task 001 verified [password sign-in and keyboard input on return](SystemDesign/Plasma.md#fedora-kde-observations)
 before product installation on guests that also had GNOME.
 
 ## Qualification
 
-Use packages built from the current checkout, including the fixes since
-009. Check the shared changes against the [qualified Kubuntu baseline](SystemDesign/Plasma.md#kubuntu-qualification-result)
+Use packages built from the current checkout. Check shared changes against
+the [qualified Kubuntu baseline](SystemDesign/Plasma.md#kubuntu-qualification-result)
 and preserve existing GNOME installations and upgrades.
 
 | Tasks | What to verify |
@@ -25,35 +27,37 @@ and preserve existing GNOME installations and upgrades.
 | 014–016 | Recover the same work after expiry, check limits with and without the widget, then verify [native updates](SystemDesign/Plasma.md#native-pam-updates), removal and reinstall. |
 | 017 | Switch managers on mixed desktops. GDM lists the [station session](SystemDesign/Kiosk-Confinement.md#graphical-session-selection) and preselects GNOME again after refusing a limited child's Wayland choice. |
 | 018 | Check Workstation upgrades and [automatic setup when Plasma Login Manager is added later](SystemDesign/Plasma.md#shared-plasma-installation). GDM must stay selected until the administrator switches managers. |
+| 029 | Verify that the lock screen's authentication worker is isolated from other processes running as the child under stock Fedora policy. |
+| 030 | Verify that the desktop locks again at zero time after KWin restarts while logind still reports it locked. |
 
-Task 019 recorded the accepted targets against the
-[installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification),
-with the [limits that stay open](SystemDesign/Plasma.md#fedora-kde-qualification-result).
-Both Fedora KDE `official_support` flags stay off until the owner enables
-them. Publishing is outside this plan.
+For 029 and 030, make the new observation mandatory in the installed
+case on each Fedora KDE release. Report each target's actual result.
+If either release fails or the observation is missing, keep the row
+unchecked and record what would unblock it under the
+[handoff rules](Execution-Plans.md#execution-and-delegation).
+After each task meets the [installed requirements](SystemDesign/Plasma.md#fedora-kde-qualification)
+on both releases, update the current lock limits in
+[Plasma](SystemDesign/Plasma.md#fedora-kde-qualification-result),
+[system design](System-Design.md) and [Fedora packaging](Fedora-Packaging.md).
+Preserve the dated observations and unrelated limits.
 
 ## Execution
 
-Use any VM on the `local` host. Pass `--vmhost 'local'` and the named
-families to each VM command.
-Run independent tests in parallel up to the local host's
+Use only [eligible VMs](Mandates/VM-Mandate.MD#target-selection) on
+`myserver`. Pass `--vmhost 'myserver'` and the task's named families to
+each VM test command. Run independent tests in parallel up to the host's
 [configured capacity](../tests/integration/Environment.md#shared-vm-configuration).
-The runner shares that capacity with other VM work on the host.
-
-The [VM registry](../config/environment.json) includes a local VM for each
-required family. Check [eligibility](Mandates/VM-Mandate.MD#target-selection)
-at launch and verify the actual starting packages in 010.
+Check the [VM registry](../config/environment.json) at launch for both families.
 
 ```sh
 tools/execute-plan 'docs/Fedora-KDE-Plan.md' --check
-tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'local'
+tools/execute-plan 'docs/Fedora-KDE-Plan.md' --vmhost 'myserver'
 ```
 
 ### Optional manual testing
 
-For an early check, use `make install` on a separate clean KDE guest and
-reboot. For a build that has passed clean installation and reboot, wait
-for 010. After 018, use the tested RPMs for a final pass.
+For a manual check, use `make install` on a separate clean KDE guest on
+`myserver` and reboot.
 
 Leave Plasma selected. Check that the station appears only in the account
 list and one click opens the form without a password. Cancel, then try a

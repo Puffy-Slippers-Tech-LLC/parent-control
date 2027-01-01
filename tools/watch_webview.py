@@ -30,6 +30,8 @@ from watch_output import Output, SessionOutput, JsonReader, active_launchers, wa
 from tests.integration.watch_activity import TerminalControls
 
 CASE_FIELDS = ('heading', 'description', 'step')
+TASK_ID = r'[A-Za-z0-9][A-Za-z0-9._-]*'
+TEXT_LIMIT = 2 * 1024 * 1024
 
 
 def inline_video(stream):
@@ -100,7 +102,24 @@ def remote_recording_artifact(uri):
     return json.loads(data)
 
 
-def status_spans(lines, *, session_waiting=False, launcher=False, branches=()):
+def task_queue_artifact(path, task, *, inline):
+    from watch_output import open_private
+    with open_private(path) as stream:
+        data = stream.read(TEXT_LIMIT + 1)
+    if len(data) > TEXT_LIMIT:
+        raise ValueError('Task queue exceeds the text limit.')
+    text = data.decode('utf-8')
+    row = re.search(rf'^\| \[x\] \|[ \t]*{re.escape(task)}[ \t]*\|',
+                    text.split('## Deferred future work', 1)[0], re.MULTILINE)
+    if not row:
+        raise ValueError(f'Completed task {task} is no longer in the queue.')
+    line = text.count('\n', 0, row.start())
+    if inline:
+        return dict(kind='text', text=text, line=line)
+    return dict(kind='file', uri=path.as_uri(), media_type='text/markdown', line=line)
+
+
+def status_spans(lines, *, session_waiting=False, launcher=False, branches=(), task_queue=None):
     """Keep status colors and emphasis without sending HTML or terminal controls."""
     from rich.text import Text
     from rich.console import Console
@@ -144,6 +163,9 @@ def status_spans(lines, *, session_waiting=False, launcher=False, branches=()):
                 position = end
             linked.append_text(text[position:])
             text = linked
+        if task_queue and (completed := re.match(rf'^✓ (Task ({TASK_ID})):', text.plain)):
+            # Completed briefs can be removed by the plan's close-out.
+            text.stylize(Style(link=f'{task_queue}#task={completed[2]}'), *completed.span(1))
         if launcher:
             # Resolve branch names from Git and recognize Git object
             # IDs independently of the wording of an agent's closing summary.
@@ -472,8 +494,10 @@ class Viewer:
             remote_recording = parsed.scheme == 'onpc-recording'
             if uri not in self.artifact_links and not remote_recording:
                 raise ValueError('Artifact is no longer published by this reader.')
+            task = re.fullmatch(rf'task=({TASK_ID})', parsed.fragment) if parsed.scheme == 'file' else None
             if ((parsed.scheme not in ('', 'file') and not remote_recording)
-                    or (parsed.netloc and not remote_recording) or parsed.query or parsed.fragment):
+                    or (parsed.netloc and not remote_recording) or parsed.query
+                    or (parsed.fragment and not task)):
                 raise ValueError('Invalid artifact URI.')
             path = Path(unquote(parsed.path))
             if not path.is_absolute() or '..' in path.parts:
@@ -487,11 +511,15 @@ class Viewer:
                         return recording_artifact(uri, root, parsed.netloc, inline=request['inline'])
                 return remote_recording_artifact(uri)
             if uri in self.case_links or path.suffix == '.md':
-                # Run Time case files, and the task briefs linked by plan launchers.
+                # Run Time case files and the Markdown linked by plan launchers.
                 if not any(path.resolve().is_relative_to(root.resolve()) for root in self.roots):
                     raise ValueError('File outside checkout.')
+                if task:
+                    if path.suffix != '.md':
+                        raise ValueError('Task queue must be a Markdown file.')
+                    return task_queue_artifact(path, task[1], inline=request['inline'])
                 if request['inline']:
-                    if path.stat().st_size > 2 * 1024 * 1024:
+                    if path.stat().st_size > TEXT_LIMIT:
                         raise ValueError('File exceeds inline limit.')
                     return dict(kind='text', text=path.read_text())
                 return dict(kind='file', uri=path.as_uri(), media_type='text/plain')
@@ -505,6 +533,21 @@ class Viewer:
                 return inline_video(stream)
         except (OSError, ValueError) as error:
             return dict(error=str(error))
+
+    def plan_queue_uri(self, output):
+        from execution_plan import local_file
+        from launcher_view import observed_plan
+        try:
+            try:
+                projection = output.reader.read(output.run / 'plan-view.json')
+            except FileNotFoundError:
+                state = output.reader.read(output.run / 'checkpoint.json', limit=2 * 1024 * 1024)
+                queue = state['plan_queue']
+            else:
+                queue = observed_plan(output.root, projection).queue
+            return local_file(output.root, queue).as_uri()
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
 
     def run_status(self, session_root=None, session_roots=()):
         from launcher_render import clean
@@ -691,9 +734,11 @@ class Viewer:
                 else:
                     # The summary remains fixed above the scrolling test history.
                     lines.insert(status_index, content_status)
-            signature = lines, session_run, waiting, deadline, prompt_id
+            signature = output.run, lines, session_run, waiting, deadline, prompt_id
             if self.status_cache.get(root, (None,))[0] != signature:
-                self.status_cache[root] = signature, status_spans(lines, session_waiting=waiting)
+                task_queue = self.plan_queue_uri(output) if output.execution_plan else None
+                self.status_cache[root] = signature, status_spans(
+                    lines, session_waiting=waiting, task_queue=task_queue)
             session_view = None
             if str(root) in session_roots and session.panel:
                 session_view = session.panel.webview()

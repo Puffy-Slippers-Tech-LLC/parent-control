@@ -612,6 +612,10 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-IBu', str(root / 'tools' / c
             try {
                 const { result, remote } = await bridge.artifact(token);
                 if (result.error) throw new Error(result.error);
+                const options = { preview: false };
+                if (Number.isSafeInteger(result.line) && result.line >= 0) {
+                    options.selection = new vscode.Range(result.line, 0, result.line, 0);
+                }
                 if (result.kind === 'file' && !remote) {
                     if (!['video/webm', 'text/markdown', 'text/plain'].includes(result.media_type)) throw new Error('Unsupported artifact media type.');
                     const uri = new URL(result.uri);
@@ -619,10 +623,10 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-IBu', str(root / 'tools' / c
                     const filename = fileURLToPath(uri);
                     if (fs.realpathSync(filename) !== filename || !fs.lstatSync(filename).isFile()) throw new Error('Artifact is no longer a regular file.');
                     if (result.media_type === 'video/webm') desktopCommand('gio', ['open', filename], 'Cannot open recording');
-                    else await vscode.window.showTextDocument(vscode.Uri.file(filename), { preview: false });
+                    else await vscode.window.showTextDocument(vscode.Uri.file(filename), options);
                 } else if (result.kind === 'text' && typeof result.text === 'string') {
                     const document = await vscode.workspace.openTextDocument({ content: result.text, language: 'markdown' });
-                    await vscode.window.showTextDocument(document, { preview: false });
+                    await vscode.window.showTextDocument(document, options);
                 } else if (result.kind === 'video' && typeof result.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(result.data)) {
                     const video = vscode.window.createWebviewPanel('onpc.watch.recording', 'Watch recording', vscode.ViewColumn.Active,
                         { enableScripts: true, localResourceRoots: [] });

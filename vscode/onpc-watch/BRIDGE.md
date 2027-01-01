@@ -408,8 +408,12 @@ checks filesystem/ownership permissions itself. It returns
 - `{kind: "video", data: "base64 WebM"}` for in-memory video playback.
 - `{error: "readable reason"}` for refusal/unavailability.
 
+Text and text-file results can include a zero-based `line` for the editor to reveal.
+Older clients open the document at their default position.
+
 The local adapter exports published case files under discovered checkouts' `tests/`
-directories, repair-owner `errors.md` logs and watch recordings. Merely mentioning an
+directories, execution-plan briefs and queue rows, repair-owner `errors.md` logs
+and watch recordings. Merely mentioning an
 unrelated `errors.md` path in output does not authorize access. Both forms require
 regular, single-link files owned by the observer user, without symlink paths;
 inline limits are 2 MiB text and 64 MiB video. No downloads occur during polling.

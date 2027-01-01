@@ -25,6 +25,13 @@ const BROKER_ERRORS = new Map([
     ['Busy', 'busy'], ['BackendFailure', 'backend-failure'],
     ['RollbackFailure', 'rollback-failure'], ['RebootRequired', 'reboot-required'], ['Failed', 'failed'],
 ].map(([name, category]) => [`com.puffyslippers.OhNoParentControl1.Error.${name}`, category]));
+const SERVICE_ERRORS = new Map([
+    ['org.freedesktop.systemd1.UnitMasked', 'unit-masked'],
+    ['org.freedesktop.systemd1.NoSuchUnit', 'unit-missing'],
+    ['org.freedesktop.DBus.Error.UnknownObject', 'unknown-object'],
+    ['org.freedesktop.DBus.Error.UnknownInterface', 'unknown-interface'],
+    ['org.freedesktop.DBus.Error.UnknownMethod', 'unknown-method'],
+]);
 const BROKER_OUTCOMES = new Set(['access-denied', 'invalid-request', 'busy', 'reboot-required']);
 const DEPENDENCY_ERRORS = new Set(['no-reply', 'no-owner', 'service-unknown', 'timeout', 'disconnected']);
 
@@ -52,7 +59,9 @@ export function recordChildFailure(error, operation = 'other') {
     try {
         const remote = error instanceof GLib.Error ? Gio.DBusError.get_remote_error(error) : null;
         const brokerCategory = BROKER_ERRORS.get(remote);
-        const category = brokerCategory ?? timerErrorCategory(error);
+        // Keep service activation distinct from a call to a running service.
+        const category = brokerCategory ?? SERVICE_ERRORS.get(remote) ??
+            (remote?.startsWith('org.freedesktop.DBus.Error.Spawn.') ? 'activation-failed' : timerErrorCategory(error));
         logError('child.failure', {
             operation: OPERATIONS.has(operation) ? operation : 'other',
             error_type: errorType(error), category,

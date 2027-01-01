@@ -83,6 +83,63 @@ def test_plasma_login_export_keeps_verified_denials_separate_from_station_failur
         assert identity not in text and identity not in caplog.text
 
 
+def test_shell_query_and_owner_recheck_remain_distinct_in_export(tmp_path, caplog, monkeypatch):
+    from contextlib import nullcontext
+    from gi.repository import Gio
+    from common.oh_no_parent_control_ui.diagnostic_report import read_report
+    from oh_no_parent_control import extension_manager as module
+
+    manager = ExtensionManager()
+    owner = (SECRET, ":1.987654")
+    connection = Mock()
+    remaining = Mock()
+    clock = Mock()
+    monkeypatch.setattr(manager, "_live_session_address", lambda _: SECRET)
+    monkeypatch.setattr(manager, "_live_child_bus", lambda *_: nullcontext((connection, None, remaining)))
+    monkeypatch.setattr(manager, "_bus_shell_identity", lambda *_: owner)
+    monkeypatch.setattr(manager, "_shell_owner", Mock(side_effect=[None, owner]))
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic_ns=clock))
+    caplog.set_level(logging.INFO)
+
+    # A spent budget can prevent the owner check from completing after a timeout.
+    remaining.side_effect = [7.5, TimeoutError(SECRET)]
+    clock.side_effect = [0, 7_500_000_000]
+    connection.call_sync.side_effect = GLib.Error.new_literal(
+        Gio.io_error_quark(), SECRET, Gio.IOErrorEnum.TIMED_OUT)
+    with pytest.raises(TimeoutError):
+        manager._runtime_state(Mock(), shell_owner=owner)
+    # A reply from a departed owner still cannot verify the extension.
+    remaining.side_effect = [1.5, 1.25]
+    clock.side_effect = [0, 25_000_000]
+    connection.call_sync.side_effect = None
+    with pytest.raises(module.ChildExtensionSessionLost):
+        manager._runtime_state(Mock(), shell_owner=owner)
+    # A call rejected by the same Shell must retain its original cause.
+    remaining.side_effect = [1.0, 0.9]
+    clock.side_effect = [0, 2_000_000]
+    rejected = Gio.DBusError.new_for_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", SECRET)
+    connection.call_sync.side_effect = rejected
+    with pytest.raises(RuntimeError) as failure:
+        manager._runtime_state(Mock(), shell_owner=owner)
+    assert failure.value.__cause__ is rejected
+    assert connection.call_sync.call_count == 3
+
+    writer = DailyLogWriter(tmp_path)
+    handler = BrokerFileHandler(writer)
+    for record in caplog.records:
+        handler.emit(record)
+    with ZipFile(BytesIO(validate_bundle(writer.snapshot()))) as archive:
+        logs, _ = read_report(archive)
+        exported = "".join(archive.read(name).decode() for name in archive.namelist())
+    assert [row["fields"] for rows in logs.values() for row in rows
+            if row["event"] == "extension-manager.runtime-query"] == [
+        dict(outcome="timeout", timeout_ms=7500, elapsed_ms=7500, owner_check="unverified"),
+        dict(outcome="reply", timeout_ms=1500, elapsed_ms=25, owner_check="changed"),
+        dict(outcome="invalid-argument", timeout_ms=1000, elapsed_ms=2, owner_check="same")]
+    for private in owner:
+        assert private not in exported and private not in caplog.text
+
+
 def test_monitor_signal_and_probe_failure_are_private_and_survive_export(tmp_path, caplog, monkeypatch):
     from oh_no_parent_control import extension_monitor as module
 

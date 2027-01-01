@@ -842,8 +842,11 @@ def test_kiosk_admission_collection_is_independent_bounded_and_failure_preservin
     dependency.collect_kiosk_admission_diagnostics()
     values = [decode(record.onpc_payload) for record in caplog.records]
     observation = values[-1]['fields']
-    unavailable = fault in ('command', 'timeout', 'oversize', 'budget')
-    assert observation['outcome'] == ('unavailable' if unavailable else
+    cause = {'command': 'ValueError', 'oversize': 'ValueError',
+             'timeout': 'TimeoutExpired', 'budget': 'TimeoutError'}.get(fault)
+    causes = [row['fields']['error_type'] for row in values if row['event'] == 'kiosk.admission-collection-failed']
+    assert causes == ([cause] if cause else [])
+    assert observation['outcome'] == ('unavailable' if cause else
                                        'complete' if fault == 'empty' else 'partial')
     count = 20 if fault in ('full-tail', 'marker-limit') else 0
     assert observation['count'] == count

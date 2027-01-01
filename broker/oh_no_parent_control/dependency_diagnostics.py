@@ -15,7 +15,7 @@ import selectors
 import subprocess
 import time
 
-from common.oh_no_parent_control_ui.diagnostic_events import get_logger, operation
+from common.oh_no_parent_control_ui.diagnostic_events import error_code, get_logger, operation
 from . import config
 from .desktops import LOGIN_MANAGERS, PLASMA_LOGIN, SDDM
 from .plasma_lock import LOCK_SCREEN_PROGRAMS
@@ -685,7 +685,8 @@ def collect_kiosk_admission_diagnostics():
                        outcome='partial' if len(lines) >= 200 or rejected or len(selected) > 20 else 'complete',
                        count=len(retained), recognized_count=len(selected), rejected_count=rejected,
                        dropped_count=len(selected) - len(retained))
-    except Exception:
+    except Exception as error:
+        KIOSK_LOG.warning('kiosk.admission-collection-failed', error_type=error_code(error))
         KIOSK_LOG.warning('kiosk.admission-observation', outcome='unavailable', count=0,
                           recognized_count=0, rejected_count=0, dropped_count=0)
 

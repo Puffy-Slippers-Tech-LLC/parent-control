@@ -252,9 +252,9 @@ class ParentClientTests(unittest.TestCase):
         self.assertEqual([call[3] for call in connection.calls], ["GetGrantStatus"])
 
     def test_broker_failures_reach_ui_without_fabricating_time_or_logging_pii(self):
-        # Busy is an answer the window shows and retries, not a fault record.
         for name, category, faults in (("AccessDenied", "access-denied", 1),
                                        ("BackendFailure", "backend-failure", 1),
+                                       ("RebootRequired", "reboot-required", 0),
                                        ("Busy", "busy", 0)):
             with self.subTest(error=name):
                 error = Gio.DBusError.new_for_dbus_error(

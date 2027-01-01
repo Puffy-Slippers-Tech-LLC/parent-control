@@ -37,6 +37,7 @@ from .app_termination import RunningAppTerminator
 from .catalog import list_apps
 from .config import CONFIG_PATH
 from .core import (
+    ZERO_TIME_LOCK_CHECK_SECONDS,
     AccessDenied, BackendFailure, Broker, BrokerError, Busy, InvalidRequest, RollbackFailure,
     SessionReadFailure, emit_backend_failure, local_now,
 )
@@ -598,9 +599,21 @@ class Service:
                 self._sync_execution_policy_after_signal()
                 self._observe_grants()
             delay = None if deadline is None else max(0, deadline - time.monotonic())
-            self._policy_pass_wake.wait(interval if delay is None else min(interval, delay))
-            self._policy_pass_wake.clear()
+            self._wait_for_pass(interval if delay is None else min(interval, delay))
             woken = True
+
+    def _wait_for_pass(self, timeout):
+        """Wait for a wake or the timeout, but run the pass at once when a lock at zero is gone.
+
+        Only a desktop the last pass left locked at zero is checked meanwhile.
+        """
+        due = time.monotonic() + timeout
+        while (held := self.broker.zero_time_locks_hold()) is not False:
+            remaining = max(0, due - time.monotonic())
+            step = remaining if held is None else min(remaining, ZERO_TIME_LOCK_CHECK_SECONDS)
+            if self._policy_pass_wake.wait(step) or step == remaining:
+                break
+        self._policy_pass_wake.clear()
 
     @operation_scope
     def _apply_deadlines(self, *, retrying_lock=False):

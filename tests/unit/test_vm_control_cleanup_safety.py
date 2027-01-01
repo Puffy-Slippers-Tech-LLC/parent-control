@@ -94,7 +94,7 @@ def test_suspend_wakes_only_owned_sleep_and_before_ssh_reply(monkeypatch, tmp_pa
         assert argv[-1] == 'a' * 64
         assert '"suspend"' in argv[2]
         state[0] = 7
-        kwargs['on_stream'](b'', 'stdout')
+        kwargs['on_tick']()
         domain.pMWakeup.assert_called_once_with(0)  # SSH has not returned yet.
         return b''
     transport.call = Mock(side_effect=submit)

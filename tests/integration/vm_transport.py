@@ -306,7 +306,7 @@ class Transport:
         require(self.commands.last_returncode in (0, 255), 'transport:poweroff-command-failed')
 
     def call(self, argv, *, input=None, timeout=120, check=True, attempts=1, on_output=None,
-             on_stream=None, diagnostic_stdout=None, transition=False):
+             on_stream=None, on_tick=None, diagnostic_stdout=None, transition=False):
         require(type(timeout) in (int, float) and 0 < timeout < math.inf, 'transport:invalid-timeout')
         require(on_output is None or on_stream is None, 'transport:ambiguous-output-callback')
         from watch_activity import operation, remote_command
@@ -320,6 +320,7 @@ class Transport:
                 try:
                     return self._call(argv, input=input, timeout=timeout, check=check,
                                       attempts=attempts, on_output=on_output, on_stream=on_stream,
+                                      on_tick=on_tick,
                                       selection=selection, diagnostic_stdout=diagnostic_stdout,
                                       transition=transition)
                 except subprocess.TimeoutExpired as error:
@@ -391,7 +392,7 @@ class Transport:
         except Exception:
             error.add_note('transport:host-storage-diagnostic-unavailable')
 
-    def _call(self, argv, *, input, timeout, check, attempts, on_output, on_stream, selection,
+    def _call(self, argv, *, input, timeout, check, attempts, on_output, on_stream, on_tick, selection,
               diagnostic_stdout, transition):
         started = time.perf_counter()
         command_started = None
@@ -418,6 +419,7 @@ class Transport:
                                            input=input, timeout=timeout, check=check, merge_stderr=False,
                                            on_output=on_stream if on_stream is not None else
                                            command_output if on_output is not None else None,
+                                           **({} if on_tick is None else {'on_tick': on_tick}),
                                            **({} if diagnostic_stdout is None else
                                               {'diagnostic_stdout': diagnostic_stdout}))
             outcome = 'finished' if self.commands.last_returncode == 0 else 'failed'
@@ -598,7 +600,7 @@ class Transport:
     def suspend_wake(self, previous_boot_sha256, *, duration, deadline, guard):
         """Observe actual guest sleep before one wake; never wait for SSH to wake.
 
-        Commands' stream callback also runs on empty polling ticks. It services
+        Commands' tick callback runs on every poll, also without output. It services
         the host-side wake while the single SSH submission may still be pending.
         The controller's monotonic clock keeps running during guest suspension.
         """
@@ -637,7 +639,7 @@ class Transport:
             require(domain.ID() == config['domain_id'], 'transport:domain-replaced-or-shared')
             return domain.state()[0]
 
-        def tick(*_):
+        def tick():
             nonlocal suspended_at, woke_at
             if woke_at is not None:
                 return
@@ -672,7 +674,7 @@ class Transport:
         try:
             self.call(['/usr/bin/python3', '-c', program, previous_boot_sha256],
                       timeout=max(1, deadline - time.monotonic()), check=False,
-                      on_stream=tick, transition=True)
+                      on_tick=tick, transition=True)
             status = self.commands.last_returncode
             require(status in (0, 255), 'transport:suspend-command-failed')
             while woke_at is None:

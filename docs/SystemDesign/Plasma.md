@@ -492,13 +492,52 @@ Keep the same kernel peer, greeter parentage, KWin, seat and device
 checks before and after authentication. Only the current attempt on the
 same locked session may reach `EnterLockedDesktop`.
 
-**Open before support.** Same-user isolation under the stock
-`ptrace_scope=0` has not been checked. The
-[greeter's debug configuration](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/main.cpp#L60-L63)
-and [handling of the worker connection](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/pamauthenticator.cpp#L318-L345)
-need scrutiny. Neither observation demonstrates a successful unlock.
-An ordinary child process is [in scope](../Threat-Model.md#scope-and-attacker)
-even when the defect lies in a native service.
+**Open before support.** The lock screen is not isolated from the child's
+other processes under the stock `ptrace_scope=0`. On 2026-12-31
+[system 325](../../tests/integration/system_plasma_session_policy.py)
+checked both Fedora KDE guests with SELinux enforcing during a live
+password attempt. With default settings the kernel refused those processes
+access to the greeter and its worker. It allowed access to both once the
+child's own Qt logging settings turned on the
+[greeter's debug configuration](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/main.cpp#L60-L63).
+The greeter also kept accepting connections where it
+[adopts its worker](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/greeter/pamauthenticator.cpp#L318-L345)
+after the workers had connected. The check measured access only and
+attempted no unlock. An ordinary child process is
+[in scope](../Threat-Model.md#scope-and-attacker) even when the defect lies
+in a native service. The product must therefore keep a child without time
+out of the desktop when the lock screen opens without the broker's
+approval.
+
+**Lock loss at zero.** Each pass keeps the desktops it leaves natively
+locked with no usable time. While it waits for the next pass, the broker
+checks the [native lock](#direct-plasma-unlock) of those desktops alone,
+once a second. A lost lock starts the pass at once. The pass rechecks
+identity, limits and time, logs `core.zero-time-unlock`, locks again and
+confirms the native lock, retrying within
+[15 seconds](#usage-expiry-and-recovery) of the loss. The check ends on
+switch, sign-out, restored time or an unreadable session. After a broker
+restart or a failed usage read the next pass resumes it. The hint takes no
+part, so withholding or repeating it gains nothing. Time that ends while
+the desktop is already locked joins the check at the next pass. As at
+expiry, the pass reads the child's usable time before it locks. A usage
+read that stalls holds the pass, and with it this check and the lock,
+until the read's 30-second deadline falls back to the last verified
+deadline.
+
+With time left the per-second check does not run. The regular pass finds
+the open desktop, up to 30 seconds later behind a stale hint, charges use
+from then and reconciles entry policy as after any entry.
+
+On 2027-01-01 system 325 ended a confirmed lock at zero from its
+engineering fixture on Fedora KDE 44, Fedora KDE 45 and Kubuntu 26.04.
+The confirmed lock returned within 0.4 seconds of a visible loss and
+within 1.2 seconds of a loss hidden behind a stale hint. Typed input
+never reached the child's work, and restored time reopened the same
+desktop. Locking again after every loss is the designed response, as
+decided on 2027-01-01. A program that repeats the unlock is locked out
+again each time. The broker adds no sign-out, frozen session or other
+barrier.
 
 Treat logind's [`LockedHint`](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
 as a wake-up only. Writing the hint from the broker cannot guarantee
@@ -511,9 +550,6 @@ broker stopped across the deadline. **Open before support:** loss of lock
 after a compositor restart with a stale hint. A periodic pass alone gives no
 guarantee of prompt relocking.
 
-If a missed signal leaves usable input at zero, use the shared expiry
-scheduler to bound the next native check for that active session. Recheck
-identity and time, then stop on switch, sign-out or restored allowance.
 Avoid a system-wide poll or ptrace policy change. A usable desktop at zero
 [blocks support](../Threat-Model.md#supported-claims-limitations-and-release-blockers).
 
@@ -558,7 +594,9 @@ switch, session, sleep and shutdown signals also wake the pass, which applies
 deadlines before its policy sync. A deadline runs only
 while the desktop is in use; switching back rechecks it. Confirm the native
 lock before recording that input is blocked. Expiry locks and nothing more, as
-on GNOME: the session is not frozen and no second barrier is added. Report an
+on GNOME: the session is not frozen and no second barrier is added. A Plasma
+lock that ends at zero without approval is
+[locked again](#plasma-68-lock-screen). Report an
 unconfirmed lock and wake the same pass to retry within 15 seconds of the
 original deadline. Recheck the retained session, limits and usable time before
 each retry. Ordinary enforcement continues if the window ends without a lock.

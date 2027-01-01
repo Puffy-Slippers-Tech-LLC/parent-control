@@ -22,7 +22,7 @@ from oh_no_parent_control.core import (
     AccessDenied, AccountMissing, BackendFailure, Broker, Busy, DesktopInUse, GrantAccountChanged,
     SoftAppsDeadlineRunning, SoftAppsGrantRunning,
     InvalidRequest, RollbackFailure,
-    NativeGrantRefused, RecoveryPending, SessionOwnerChanged, SessionState, Stale, UserAccount,
+    NativeGrantRefused, RecoveryPending, SessionOwnerChanged, SessionReadFailure, SessionState, Stale, UserAccount,
     TRANSFER_MARGIN_SECONDS, calculate_active_extension_seconds,
     emit_backend_failure,
     seconds_until_local_midnight,
@@ -5623,6 +5623,114 @@ def test_a_verified_deadline_holds_while_usage_reads_fail(plasma):
     # Unlocking does not reset the deadline while reads still fail.
     logind.update(state.path, locked=False)
     state.broker.apply_usable_time()
+    assert logind.sessions[state.path].locked
+
+
+def lock_at_zero(state):
+    """The child uses up the two minutes and the pass locks the desktop."""
+    state.sleep(state.broker.apply_usable_time())
+    assert state.broker.apply_usable_time() is None
+    assert state.logind.sessions[state.path].locked
+
+
+def test_a_desktop_opened_without_approval_at_zero_is_locked_again_every_time(plasma, caplog):
+    state, logind = plasma, plasma.logind
+    caplog.set_level("INFO")
+    assert state.broker.zero_time_locks_hold() is None  # Time is left, so no lock is checked.
+    lock_at_zero(state)
+    for _ in range(3):
+        assert state.broker.zero_time_locks_hold() is True
+        # The child's own process ends the native lock. Logind sends no signal.
+        logind.update(state.path, locked=False)
+        assert state.broker.zero_time_locks_hold() is False
+        assert state.broker.apply_usable_time() is None
+        assert logind.sessions[state.path].locked
+        # Logind's signal wakes the next pass within the same second. It must
+        # not wait for a use record of the moment the desktop was open.
+        relocked = state.monotonic()
+        assert state.broker.apply_usable_time() is None
+        assert state.monotonic() == relocked and state.broker.zero_time_locks_hold() is True
+        # Regular passes keep checking for as long as the time stays at zero.
+        state.sleep(30)
+        assert state.broker.apply_usable_time() is None
+
+    # The log file drops identical events within a minute, so read the events as logged.
+    events = (diagnostic_events.decode(record.onpc_payload, component="broker")
+              for record in caplog.records if hasattr(record, "onpc_payload"))
+    logged = [(event["event"], event["fields"]) for event in events
+              if event["event"] in ("core.zero-time-unlock", "core.usable-time-end")]
+    locked = ("core.usable-time-end", {"outcome": "locked"})
+    assert logged == [locked, *((("core.zero-time-unlock", {}), locked) * 3)]
+    assert state.running_apps.calls == []  # The child's apps keep running.
+
+
+def test_a_failed_relock_at_zero_is_retried_from_the_loss_of_the_lock(plasma):
+    state, logind = plasma, plasma.logind
+    lock_at_zero(state)
+    state.sleep(600)  # The retry window of the original expiry is long over.
+    logind.update(state.path, locked=False)
+    logind.on_lock = lambda _path: None
+    with mock.patch(FAILURE_SINK) as reported:
+        retry = state.broker.apply_usable_time()
+    reported.assert_called_once()
+    assert retry == 1 and not logind.sessions[state.path].locked
+    assert state.broker.zero_time_locks_hold() is None
+
+    logind.on_lock = None
+    state.sleep(retry)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked and state.broker.zero_time_locks_hold() is True
+
+
+@pytest.mark.parametrize("change", ("switch", "sign-out", "sleep", "grant", "limits off", "sessions unreadable"))
+def test_the_lock_check_at_zero_ends_with_the_desktop_the_time_or_a_failed_pass(plasma, change):
+    state, logind = plasma, plasma.logind
+    lock_at_zero(state)
+    if change == "switch":
+        logind.update(state.path, active=False)
+    elif change == "sign-out":
+        del logind.sessions[state.path]
+    elif change == "sleep":
+        logind.stopping = True
+    elif change == "grant":
+        state.accounts.extension = (int(state.clock().timestamp()), 300)
+    elif change == "limits off":
+        state.preferences.values[1001]["parent_control_enabled"] = False
+    if change in ("switch", "sign-out"):
+        assert state.broker.zero_time_locks_hold() is False  # The pass runs at once and reads afresh.
+
+    if change == "sessions unreadable":
+        with mock.patch.object(logind, "for_user", side_effect=OSError("logind is unavailable")), \
+                pytest.raises(SessionReadFailure):
+            state.broker.apply_usable_time()
+    else:
+        state.broker.apply_usable_time()
+    assert state.broker.zero_time_locks_hold() is None
+
+    if change == "grant":
+        # With time available an unlock is an entry: use counts from here and nothing locks.
+        logind.update(state.path, locked=False)
+        assert state.broker.apply_usable_time() == 300
+        assert not logind.sessions[state.path].locked
+
+
+@pytest.mark.parametrize("found_after", ("broker restart", "limits read failure"))
+def test_a_desktop_that_stays_locked_at_zero_is_checked_after(plasma, found_after):
+    state, logind = plasma, plasma.logind
+    lock_at_zero(state)
+    state.broker.apply_usable_time()  # The pass after the lock records the finished stretch.
+    if found_after == "broker restart":
+        state.restart()
+        assert state.broker.zero_time_locks_hold() is None
+        state.broker.apply_usable_time()
+    else:
+        with mock.patch.object(state.broker, "_load_request_preferences", side_effect=BackendFailure("unavailable")), \
+                mock.patch(FAILURE_SINK):
+            state.broker.apply_usable_time()
+    assert state.broker.zero_time_locks_hold() is True
+    logind.update(state.path, locked=False)
+    assert state.broker.zero_time_locks_hold() is False
+    assert state.broker.apply_usable_time() is None
     assert logind.sessions[state.path].locked
 
 

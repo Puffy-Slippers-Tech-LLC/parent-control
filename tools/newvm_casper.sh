@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs inside the disposable Kubuntu live boot. The host checks its VM
+# Runs inside the disposable Kubuntu or Mint live boot. The host checks its VM
 # checkout, sole virtio disk and blank QCOW2 before arming this boot.
 set -eu
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
@@ -29,9 +29,18 @@ test -z "$signatures"
 test ! -d /sys/firmware/efi
 mount -o loop,ro /cdrom/casper/filesystem.squashfs "$source"
 grep -Fxq "VERSION_ID=\"$version\"" "$source/etc/os-release"
-test -f "$source/usr/share/wayland-sessions/plasma.desktop"
+grep -Fxq "ID=$distribution" "$source/etc/os-release"
+case "$distribution" in
+    ubuntu) test -f "$source/usr/share/wayland-sessions/plasma.desktop" ;;
+    linuxmint)
+        grep -Fxq 'EDITION="Cinnamon"' "$source/etc/linuxmint/info"
+        test -f "$source/usr/share/xsessions/cinnamon.desktop"
+        test -f "$source/usr/share/wayland-sessions/cinnamon-wayland.desktop"
+        ;;
+    *) exit 1 ;;
+esac
 
-echo 'Provisioning Kubuntu from the desktop image'
+echo "Provisioning $distribution from the desktop image"
 sfdisk "$disk" <<'PARTITIONS'
 label: gpt
 size=2MiB, type=21686148-6449-6E6F-744E-656564454649
@@ -61,18 +70,19 @@ install -d "$target/etc/default/grub.d"
 printf 'GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200n8"\n' \
     > "$target/etc/default/grub.d/99-onpc-serial.cfg"
 
-# Baseline preparation uses the Ubuntu Deb822 archive file. Replace the live
-# image's legacy and CD-ROM entries so APT sees each archive only once.
-codename=$(sed -n 's/^VERSION_CODENAME=\([a-z][a-z]*\)$/\1/p' "$target/etc/os-release")
-test -n "$codename"
-rm -f "$target/etc/apt/sources.list" "$target/etc/apt/sources.list.d/cdrom.sources"
-cat > "$target/etc/apt/sources.list.d/ubuntu.sources" <<SOURCES
+# Mint already supplies its signed Mint and Ubuntu archives in Deb822 format.
+if [ "$distribution" = ubuntu ]; then
+    codename=$(sed -n 's/^VERSION_CODENAME=\([a-z][a-z]*\)$/\1/p' "$target/etc/os-release")
+    test -n "$codename"
+    rm -f "$target/etc/apt/sources.list" "$target/etc/apt/sources.list.d/cdrom.sources"
+    cat > "$target/etc/apt/sources.list.d/ubuntu.sources" <<SOURCES
 Types: deb
 URIs: https://archive.ubuntu.com/ubuntu/
 Suites: $codename $codename-updates $codename-security
 Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 SOURCES
+fi
 
 # Bind the live virtual filesystems only for package and bootloader tools.
 for path in dev proc sys; do
@@ -88,17 +98,22 @@ in_target locale-gen en_US.UTF-8
 in_target update-locale LANG=en_US.UTF-8
 in_target systemctl set-default graphical.target
 
-echo 'Removing installer packages and optional desktop apps, then configuring disk boot'
+echo 'Removing live packages and configuring disk boot'
 policy=$target/usr/sbin/policy-rc.d
 test ! -e "$policy" && test ! -L "$policy" || exit 1
 printf '#!/bin/sh\nexit 101\n' > "$policy"
 chmod 0755 "$policy"
-in_target apt-get -y purge casper calamares calamares-data calamares-settings-kubuntu \
-    calamares-settings-ubuntu-common calamares-settings-ubuntu-common-data kubuntu-installer-prompt \
-    '?and(?installed,?name(^libreoffice))' okular okular-extra-backends \
-    elisa haruna \
-    ark kde-spectacle kdeconnect neochat partitionmanager skanpage usb-creator-kde \
-    kmahjongg kmines kpat ksudoku
+if [ "$distribution" = linuxmint ]; then
+    # Use the same removal list as Mint's graphical installer.
+    xargs -r chroot "$target" apt-get -y purge < /cdrom/casper/filesystem.manifest-remove
+else
+    in_target apt-get -y purge casper calamares calamares-data calamares-settings-kubuntu \
+        calamares-settings-ubuntu-common calamares-settings-ubuntu-common-data kubuntu-installer-prompt \
+        '?and(?installed,?name(^libreoffice))' okular okular-extra-backends \
+        elisa haruna \
+        ark kde-spectacle kdeconnect neochat partitionmanager skanpage usb-creator-kde \
+        kmahjongg kmines kpat ksudoku
+fi
 rm "$policy"
 # The copied initramfs still contains Casper even after its package is removed.
 in_target update-initramfs -u -k all

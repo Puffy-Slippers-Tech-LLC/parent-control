@@ -53,6 +53,8 @@ def check_host():
 
 def install_target(vm):
     target = vm.require_build_target()
+    if vm.mint_cinnamon:
+        return 'linuxmint', '27', 'cinnamon'
     plasma = vm.family.startswith(('kubuntu', f'{target.name}-kde-'))
     return target.distribution, target.version, 'plasma' if plasma else 'gnome'
 
@@ -61,10 +63,15 @@ def boot_options(iso, distribution, version, desktop):
     common = 'console=ttyS0,115200n8'
     info = command('xorriso', '-indev', str(iso), '-pvd_info')
     label = re.search(r'^Volume Id\s*:\s*(.+)$', info, re.MULTILINE)
-    if distribution == 'ubuntu':
-        name = 'Kubuntu' if desktop == 'plasma' else 'Ubuntu'
-        if label is None or not re.fullmatch(rf'{name} {re.escape(version)}(?:\.\d+)?(?: .+)?', label[1]):
-            raise ValueError(f'Expected {name} {version} Desktop installation media: {iso}')
+    if distribution in ('ubuntu', 'linuxmint'):
+        if distribution == 'linuxmint':
+            expected = f'Linux Mint {version} Cinnamon 64-bit'
+            if label is None or label[1] != expected:
+                raise ValueError(f'Expected {expected} installation media: {iso}')
+        else:
+            name = 'Kubuntu' if desktop == 'plasma' else 'Ubuntu'
+            if label is None or not re.fullmatch(rf'{name} {re.escape(version)}(?:\.\d+)?(?: .+)?', label[1]):
+                raise ValueError(f'Expected {name} {version} Desktop installation media: {iso}')
         if desktop == 'gnome':
             arguments = 'autoinstall ds=nocloud noprompt'
         else:
@@ -72,11 +79,12 @@ def boot_options(iso, distribution, version, desktop):
                 'boot=casper noprompt fsck.mode=skip systemd.unit=kernel-command-line.target '
                 'systemd.run="/usr/bin/udevadm settle" '
                 'systemd.run="/usr/bin/mkdir /run/onpc-install" '
-                'systemd.run="/usr/bin/mount -o ro LABEL=ONPCKU /run/onpc-install" '
+                'systemd.run="/usr/bin/mount -o ro LABEL=ONPCCASPER /run/onpc-install" '
                 'systemd.run="/bin/sh /run/onpc-install/install.sh" '
                 'systemd.run_success_action=poweroff systemd.run_failure_action=poweroff'
             )
-        return '/casper/vmlinuz', '/casper/initrd', f'{arguments} {common}'
+        initrd = '/casper/initrd.lz' if distribution == 'linuxmint' else '/casper/initrd'
+        return '/casper/vmlinuz', initrd, f'{arguments} {common}'
     expected = f'Fedora-E-dvd-x86_64-{version}'
     if label is None or label[1] != expected:
         raise ValueError(f'Expected Fedora {version} Everything netinstall media: {iso}')
@@ -121,14 +129,15 @@ WantedBy=multi-user.target
 def installer_answers(distribution, version, desktop, hostname, mac, identifier, password_hash):
     script = first_boot(distribution, version, desktop, hostname, identifier)
     installed = f"printf '%s\\n' 'ONPC-NEWVM-INSTALLED {identifier}' > /dev/ttyS0"
-    if distribution == 'ubuntu' and desktop == 'plasma':
+    if distribution == 'linuxmint' or (distribution == 'ubuntu' and desktop == 'plasma'):
         settings = {
+            'distribution': distribution,
             'version': version, 'hostname': hostname, 'username': PROVISIONING_USER,
             'real_name': REAL_NAME, 'password_hash': password_hash, 'timezone': TIMEZONE,
             'identifier': identifier,
         }
-        return 'ONPCKU', {
-            'install.sh': (ROOT / 'tools/newvm_kubuntu.sh').read_text(),
+        return 'ONPCCASPER', {
+            'install.sh': (ROOT / 'tools/newvm_casper.sh').read_text(),
             'settings': ''.join(f'{key}={shlex.quote(value)}\n' for key, value in settings.items()),
             'first-boot.sh': script,
         }
@@ -444,7 +453,7 @@ def install(vm, identifier):
         eject(boot)
         seed.unlink()
         print(f'newvm: booting {vm.name} from disk and applying updates', flush=True)
-        cleanup_kernels = distribution == 'ubuntu'
+        cleanup_kernels = distribution in ('ubuntu', 'linuxmint')
         if cleanup_kernels:
             boot_and_wait(identifier, boot, output, log, 'ONPC-NEWVM-UPDATES-APPLIED ' + identifier,
                           'First-boot updates')

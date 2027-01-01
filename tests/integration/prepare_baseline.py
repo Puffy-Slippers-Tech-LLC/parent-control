@@ -580,9 +580,9 @@ def inspect_guest(guestfs, disk, script_digest):
         require((not fedora_kde or configured_kde) and (not current_sources or fedora_kde == configured_kde),
                 'guest:fedora-kde-preparation')
         dependencies = dict(marker['test_dependencies'])
-        if not guest_contract.vm_config.snap_is_healthy():
+        if not guest_contract.snap_enabled():
             dependencies.pop('snapd', None)
-        if os_id == 'ubuntu':
+        if os_id in ('ubuntu', 'linuxmint'):
             guest_contract.guest_tools.verify_packages(g.read_file('/var/lib/dpkg/status').decode(),
                 packages=[name + '=' + version for name, version in dependencies.items()])
         else:
@@ -596,8 +596,9 @@ def inspect_guest(guestfs, disk, script_digest):
             release = guest_contract.parse_os_release(g.read_file('/etc/os-release').decode('utf-8'))
             require(os_id == 'fedora' and release.get('VARIANT_ID') == 'kde',
                     'guest:fedora-kde-edition')
-        from chinese_language_assets import verify as verify_chinese
-        verify_chinese(g, os_id)
+        if os_id != 'linuxmint':
+            from chinese_language_assets import verify as verify_chinese
+            verify_chinese(g, os_id)
         require(not any(g.exists(path) or g.is_symlink(path)
                         for path in guest_contract.guest_tools.dormant_paths(os_id)),
                 'guest:directory-fixture-not-clean')
@@ -629,7 +630,7 @@ def inspect_guest(guestfs, disk, script_digest):
             roles = {r[0] for r in groups if account.username in r[3].split(",") or r[2] == row[3]}
             require((guest_contract.administrator_groups(os_id) <= roles) if account.role == "administrator" else
                     not (roles & guest_contract.FORBIDDEN_CHILD_GROUPS), "guest:account-role")
-        for block in (text_file("/var/lib/dpkg/status").split("\n\n") if os_id == 'ubuntu' else []):
+        for block in (text_file("/var/lib/dpkg/status").split("\n\n") if os_id in ('ubuntu', 'linuxmint') else []):
             fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line.startswith(" "))
             require(fields.get("Package") not in ("oh-no-parent-control", "oh-no-parent-control-dbgsym"),
                     "guest:residue:package")
@@ -640,7 +641,7 @@ def inspect_guest(guestfs, disk, script_digest):
             verify_clean(g, allow_prior_environment=not current_sources)
             if current_sources:
                 from baseline_fixtures import verify_snaps, verify_flatpaks
-                if (guest_contract.vm_config.snap_is_healthy()
+                if (guest_contract.snap_enabled()
                         and marker.get('snap_prepared', True)):
                     verify_snaps(g)
                 verify_flatpaks(g)

@@ -90,6 +90,10 @@ class VMConfig:
         return is_fedora_kde_family(self.family)
 
     @property
+    def mint_cinnamon(self):
+        return self.family in ('mint27-x86_64', 'mint27_x86_64')
+
+    @property
     def selectors(self):
         names = (self.name, *self.aliases)
         return tuple(name.casefold() for name in names) + ((self.id,) if self.id else ())

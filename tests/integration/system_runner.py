@@ -1109,7 +1109,7 @@ class Lease:
             # must not discover the incompatible marker only after restoration.
             require(self.capture.state['script_digest'] == self.capture.script_digest,
                     'baseline:preparation-outdated')
-            require(not baseline.guest_contract.vm_config.snap_is_healthy()
+            require(not baseline.guest_contract.snap_enabled()
                     or self.capture.state['guest'].get('snap_prepared', True),
                     'baseline:snap-not-prepared; run tools/prepare-vm --mode auto')
             log('stage:baseline-verification')
@@ -2236,11 +2236,14 @@ def bootstrap(commands, lease, directory, guestfs, *, observation_only=False,
             require((os_id, version) == (target.distribution, target.version),
                     'guest:configured-build-target-mismatch')
         dependencies = baseline.guest_contract.guest_tools.versions(
-            os_id, snap_prepared=baseline.guest_contract.vm_config.snap_is_healthy(),
+            os_id, snap_prepared=baseline.guest_contract.snap_enabled(),
             fedora_kde=lease.capture.state['guest'].get('fedora_kde', False))
-        if os_id == 'ubuntu':
+        if os_id in ('ubuntu', 'linuxmint'):
             baseline.guest_contract.guest_tools.verify_packages(g.read_file('/var/lib/dpkg/status').decode(),
                 [name + '=' + version for name, version in dependencies.items()])
+        if os_id == 'linuxmint':
+            require(environment_only and observation_only, 'bootstrap:mint-maintenance-only')
+        elif os_id == 'ubuntu':
             from chinese_language_assets import verify as verify_chinese
             verify_chinese(g)
             sources_path = '/etc/apt/sources.list.d/ubuntu.sources'

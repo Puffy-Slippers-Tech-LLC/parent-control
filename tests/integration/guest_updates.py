@@ -20,7 +20,7 @@ def run_package_command(command, timeout=3600):
 
 
 def update_packages(os_id):
-    if os_id == 'ubuntu':
+    if os_id in ('ubuntu', 'linuxmint'):
         upgrade = ['apt-get', '-o', 'DPkg::Lock::Timeout=300',
                    '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
                    '-y', 'dist-upgrade']
@@ -67,7 +67,9 @@ def cleanup_ubuntu_kernels():
 
 def update_guest(os_id, *, snap_is_healthy, username=PROVISIONING_USER):
     update_packages(os_id)
-    if not snap_is_healthy:
+    if os_id == 'linuxmint':
+        print('baseline: [update:snap-skipped] Mint disables Snap', flush=True)
+    elif not snap_is_healthy:
         print('baseline: [update:snap-skipped] snap_is_healthy=false', flush=True)
     elif shutil.which('snap'):
         print('baseline: [update:snap] refreshing installed Snaps', flush=True)
@@ -121,17 +123,21 @@ def account_session(username):
 
 
 def suppress_first_login(username, os_id, version):
-    """Keep GNOME's first-login wizard and Shell tour from opening at login.
+    """Disable the desktop's welcome screen for an individual account.
 
-    Run within account_session(username), before the account's first login.
+    GNOME requires account_session(username) for its Shell settings.
     """
-    config = Path('/home', username, '.config')
-    markers = [config / 'gnome-initial-setup-done']
+    home = Path('/home', username)
+    if os_id == 'linuxmint':
+        # mintwelcome-launcher checks this flag before opening the welcome screen.
+        markers = [home / '.linuxmint/mintwelcome/norun.flag']
+    else:
+        markers = [home / '.config/gnome-initial-setup-done']
     if os_id == 'ubuntu':
         # Ubuntu also opens the wizard once per release, unless this marker exists.
         if not re.fullmatch(r'[0-9]+\.[0-9]{2}', version):
             raise ValueError('Ubuntu release identity is malformed')
-        markers.append(config / 'gnome-initial-setup' / f'upgrade-{version}-done')
+        markers.append(home / '.config/gnome-initial-setup' / f'upgrade-{version}-done')
     # Drop privileges before accessing account-controlled paths, including any
     # symlinks. New directories and markers belong to the account, not root.
     user = ('runuser', '-u', username, '--')
@@ -140,6 +146,8 @@ def suppress_first_login(username, os_id, version):
     subprocess.run([*user, 'touch', '--', *map(str, markers)], **options)
     for path in markers:
         subprocess.run([*user, 'test', '-f', str(path)], **options)
+    if os_id == 'linuxmint':
+        return
     # Shell's tour is independent of initial setup. GNOME's schema documents a
     # future version as the supported suppression value. The account's session
     # bus lets dconf own its persistent database.

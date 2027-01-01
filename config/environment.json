@@ -79,6 +79,7 @@
     "vm_config_general_fk44": { "parent_config": "vm_config_general", "name": "onpc-FedoraKDE44-{id}", "iso": "Fedora-KDE-Desktop-Live-44-*.x86_64.iso", "install_iso": "Fedora-Everything-netinst-x86_64-44-*.iso" },
     "vm_config_general_f45": { "parent_config": "vm_config_general", "name": "onpc-Fedora45-{id}", "iso": "Fedora-Workstation-Live-45-*.x86_64.iso", "install_iso": "Fedora-Everything-netinst-x86_64-45-*.iso" },
     "vm_config_general_fk45": { "parent_config": "vm_config_general", "name": "onpc-FedoraKDE45-{id}", "iso": "Fedora-KDE-Desktop-Live-45-*.x86_64.iso", "install_iso": "Fedora-Everything-netinst-x86_64-45-*.iso" },
+    "vm_config_general_m27": { "parent_config": "vm_config_general", "name": "onpc-Mint27-{id}", "iso": "linuxmint-27-cinnamon-64bit.iso" },
     "vm_config_heavy_u26": { "parent_config": "vm_config_general_u26", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_ku26": { "parent_config": "vm_config_general_ku26", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_ku2610": { "parent_config": "vm_config_general_ku2610", "compute_unit": 9, "vm_tags": "heavy" },
@@ -86,7 +87,8 @@
     "vm_config_heavy_f44": { "parent_config": "vm_config_general_f44", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_fk44": { "parent_config": "vm_config_general_fk44", "compute_unit": 9, "vm_tags": "heavy" },
     "vm_config_heavy_f45": { "parent_config": "vm_config_general_f45", "compute_unit": 9, "vm_tags": "heavy" },
-    "vm_config_heavy_fk45": { "parent_config": "vm_config_general_fk45", "compute_unit": 9, "vm_tags": "heavy" }
+    "vm_config_heavy_fk45": { "parent_config": "vm_config_general_fk45", "compute_unit": 9, "vm_tags": "heavy" },
+    "vm_config_heavy_m27": { "parent_config": "vm_config_general_m27", "compute_unit": 9, "vm_tags": "heavy" }
   },
   "families": [
     {
@@ -253,6 +255,18 @@
         { "id": 808 },
         { "id": 809 },
         { "id": 851, "parent_config": "vm_config_heavy_fk45" }
+      ]
+    },
+    {
+      "family": "mint27-x86_64",
+      "id": "m27",
+      "official_support": false,
+      "parent_config": "vm_config_general_m27",
+      "package_format": "deb",
+      "min_product_version": "3.0",
+      "fixture_path": "common/ubuntu/common",
+      "vms": [
+        { "id": 91, "host": "local" }
       ]
     }
   ]

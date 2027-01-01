@@ -234,6 +234,10 @@ PAM_FILES_TO_SCAN = (
     "/etc/pam.d/password-auth",
     "/etc/pam.d/gdm-password",
     "/etc/pam.d/gdm-autologin",
+    "/etc/pam.d/lightdm",
+    "/etc/pam.d/lightdm-autologin",
+    "/etc/pam.d/lightdm-greeter",
+    "/etc/pam.d/cinnamon",
     "/etc/pam.d/oh-no-parent-control",
 )
 
@@ -322,16 +326,35 @@ def release_identity(release):
 
 
 def administrator_groups(os_id):
-    if os_id == 'ubuntu':
+    if os_id in ('ubuntu', 'linuxmint'):
         return {'adm', 'sudo'}
     if os_id == 'fedora':
         return {'wheel'}
     raise PreparationError('guard:os', 'unsupported administrator group policy')
 
 
-def inspected_release(g, root):
-    """Read the mounted guest identity without an OS compatibility gate."""
-    return release_identity(parse_os_release(g.read_file('/etc/os-release').decode('utf-8')))
+def snap_enabled():
+    """Mint's archive policy excludes snapd even when the store is healthy."""
+    return not (VM and VM.mint_cinnamon) and vm_config.snap_is_healthy()
+
+
+def inspected_release(g, root=None):
+    """Verify the actual guest independently of the package builder."""
+    release = parse_os_release(g.read_file('/etc/os-release').decode('utf-8'))
+    os_id, version = release_identity(release)
+    if (os_id == 'linuxmint') != bool(VM and VM.mint_cinnamon):
+        raise PreparationError('guard:os', 'Mint guest and configured VM family disagree')
+    if os_id == 'linuxmint' and (
+            version != '27' or release.get('UBUNTU_CODENAME') != 'resolute'
+            or (root is not None and g.inspect_get_arch(root) != 'x86_64')
+            or not g.is_file('/etc/linuxmint/info')
+            or b'EDITION="Cinnamon"' not in g.read_file('/etc/linuxmint/info').splitlines()
+            or not g.is_file('/usr/share/xsessions/cinnamon.desktop')
+            or not g.is_file('/usr/share/wayland-sessions/cinnamon-wayland.desktop')
+            or not g.is_symlink('/etc/systemd/system/display-manager.service')
+            or Path(g.readlink('/etc/systemd/system/display-manager.service')).name != 'lightdm.service'):
+        raise PreparationError('guard:os', 'Mint 27 Cinnamon x86_64 with LightDM required')
+    return os_id, version
 
 
 def selinux_policy(contents):
@@ -901,7 +924,9 @@ def reconcile_accounts(
         except ValueError as error:
             raise PreparationError('verify:first-login', str(error)) from error
         # A Plasma guest can carry GNOME as a second desktop.
-        if gnome_desktop or shutil.which('gnome-shell'):
+        if os_id == 'linuxmint':
+            suppress_first_login(identity.username, os_id, version)
+        elif gnome_desktop or shutil.which('gnome-shell'):
             with account_session(identity.username):
                 disable_screensaver(identity.username, runner=runner)
                 if gnome_desktop:
@@ -966,7 +991,8 @@ def validate_marker(document: dict[str, object], *, os_id=None, hostname=None,
         {'os_id', 'version'} if explicit else {'ubuntu_version'})
     if not isinstance(guest, dict) or set(guest) != fields:
         raise PreparationError("marker:schema", "preparation record guest identity is invalid")
-    if (platform not in ('ubuntu', 'fedora')
+    if (platform not in ('ubuntu', 'fedora', 'linuxmint')
+            or (platform == 'linuxmint' and (guest['version'] != '27' or snap_prepared))
             or (document['schema_version'] == 3 and platform != 'fedora')
             or guest['hostname'] != (HOSTNAME if hostname is None else hostname)
             or (os_id is not None and os_id != platform)):
@@ -1040,7 +1066,7 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
     Keep directory services unconfigured. Their supported package reconfiguration
     and identities belong to the selected runtime fixture, after product install.
     """
-    snap_prepared = vm_config.snap_is_healthy()
+    snap_prepared = snap_enabled()
     options = {'snap_prepared': snap_prepared, 'fedora_kde': bool(VM and VM.fedora_kde)}
     dependencies = guest_tools.versions(os_id, **options)
     for path in guest_tools.dormant_paths(os_id):
@@ -1082,16 +1108,17 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
             runner.run(['systemctl', 'disable', unit])
         prepare_ssh(runner=runner, service='sshd.service')
         return
-    if os_id != 'ubuntu':
+    if os_id not in ('ubuntu', 'linuxmint'):
         raise PreparationError('guard:os', 'unsupported guest tool policy')
     from chinese_language_assets import LocalFiles, preflight, verify as verify_chinese
-    preflight(LocalFiles(root))
+    if os_id == 'ubuntu':
+        preflight(LocalFiles(root))
+        sources = _rooted(root, '/etc/apt/sources.list.d/ubuntu.sources')
+        original = sources.read_text()
+        normalized = guest_tools.ubuntu_archive_sources(original)
+        if normalized != original:
+            sources.write_text(normalized)
     status = _rooted(root, '/var/lib/dpkg/status')
-    sources = _rooted(root, '/etc/apt/sources.list.d/ubuntu.sources')
-    original = sources.read_text()
-    normalized = guest_tools.ubuntu_archive_sources(original)
-    if normalized != original:
-        sources.write_text(normalized)
     requirements = [name + '=' + version for name, version in dependencies.items()]
     try:
         guest_tools.verify_packages(status.read_text(), requirements)
@@ -1099,8 +1126,9 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
         if str(error) == 'guest-tools:ambiguous-package-status':
             raise PreparationError('guest-tools:package-status', 'package database is ambiguous') from error
         print('prepare-vm: [stage:dependencies] installing guest test tools', file=sys.stderr)
-        runner.run(['debconf-set-selections'], input_text=
-                   'slapd slapd/no_configuration boolean true\n')
+        if 'slapd' in dependencies:
+            runner.run(['debconf-set-selections'], input_text=
+                       'slapd slapd/no_configuration boolean true\n')
         runner.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], timeout=600)
         runner.run(['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get',
                     '-o', 'DPkg::Lock::Timeout=120', '--no-remove', 'install',
@@ -1109,6 +1137,9 @@ def prepare_test_dependencies(*, runner, root=Path('/'), os_id='ubuntu'):
         guest_tools.verify_packages(status.read_text(), requirements)
     except ValueError as error:
         raise PreparationError('guest-tools:verification', 'required test packages are not configured') from error
+    if os_id == 'linuxmint':
+        prepare_ssh(runner=runner, service='ssh.service')
+        return
     verify_chinese(LocalFiles(root))
     for path in guest_tools.DORMANT_PATHS:
         candidate = _rooted(root, path)
@@ -1215,7 +1246,7 @@ def main(password=None) -> int:
                 target = runner.run(['systemctl', 'get-default']).stdout.strip()
             if target != 'graphical.target':
                 raise PreparationError('verify:graphical-target', 'Fedora test VMs require a graphical boot')
-        snap_prepared = vm_config.snap_is_healthy()
+        snap_prepared = snap_enabled()
         if snap_prepared:
             from baseline_snaps import reconcile as reconcile_snaps
             snaps = reconcile_snaps(digest, runner=runner)
@@ -1224,7 +1255,7 @@ def main(password=None) -> int:
             print('prepare-vm: [stage:snap-fixtures] strict installed mode verified; '
                   'system-support:' + ','.join(support), file=sys.stderr)
         else:
-            print('prepare-vm: Snap preparation disabled by configuration', file=sys.stderr)
+            print('prepare-vm: Snap preparation disabled for this guest', file=sys.stderr)
         from baseline_flatpaks import reconcile as reconcile_flatpaks
         reconcile_flatpaks(digest, runner=runner)
         print('prepare-vm: [stage:flatpak-fixtures] system runtime and A/H/S apps verified',
@@ -1237,11 +1268,15 @@ def main(password=None) -> int:
             'systemctl', 'show', '--property=Id', '--value', 'display-manager.service',
         ]).stdout.strip()
         plasma = display_manager in PLASMA_DISPLAY_MANAGERS
-        plasma_defaults(sddm=display_manager == 'sddm.service')
+        if guest.os_id == 'linuxmint':
+            if display_manager != 'lightdm.service':
+                raise PreparationError('guard:desktop', 'Mint preparation requires LightDM')
+        else:
+            plasma_defaults(sddm=display_manager == 'sddm.service')
         if plasma:
             share_plasma_clipboard(runner=runner, os_id=guest.os_id)
         accounts = reconcile_accounts(existing, password, runner=runner, os_id=guest.os_id,
-                                      version=guest.version, gnome_desktop=not plasma)
+                                      version=guest.version, gnome_desktop=not plasma and guest.os_id != 'linuxmint')
         password = ""
         try:
             pwd.getpwnam(PROVISIONING_USER)
@@ -1251,6 +1286,8 @@ def main(password=None) -> int:
             set_account_icon(runner, _accounts_path(runner, PROVISIONING_USER), PROVISIONING_USER,
                              str(CHECKOUT / PROVISIONING_ICON), "[Provisioning administrator]",
                              os_id=guest.os_id)
+            if guest.os_id == 'linuxmint':
+                suppress_first_login(PROVISIONING_USER, guest.os_id, guest.version)
         ssh = ssh_settings(runner, DIAGNOSTIC_USER)
         if (ssh.get('passwordauthentication') != 'yes'
                 or not {'any', 'password'}.intersection(ssh.get('authenticationmethods', '').split())):

@@ -105,13 +105,16 @@ test('native helper failures retain safe provenance without launching a reportin
     assert.doesNotThrow(() => harness({brokenLogging: true}).record(new Error('PRIVATE'), 'unlock-dispatch'));
 });
 
-test('broker refusals retain reviewed categories without arbitrary remote error names', () => {
+test('broker and service failures retain reviewed categories without arbitrary remote error names', () => {
     const {handler, logs, BusError} = harness();
-    for (const name of ['RebootRequired', 'AccessDenied', 'BackendFailure', 'private.error'])
+    for (const name of ['RebootRequired', 'AccessDenied', 'BackendFailure',
+        'org.freedesktop.DBus.Error.Spawn.ChildExited', 'org.freedesktop.systemd1.UnitMasked',
+        'org.freedesktop.systemd1.NoSuchUnit', 'org.freedesktop.DBus.Error.UnknownMethod', 'private.error'])
         handler.report(new BusError(name.includes('.') ? name
             : `com.puffyslippers.OhNoParentControl1.Error.${name}`), 'language');
     assert.deepEqual(logs.filter(log => log.event === 'child.failure').map(log => log.fields.category),
-        ['reboot-required', 'access-denied', 'backend-failure', 'other']);
+        ['reboot-required', 'access-denied', 'backend-failure', 'activation-failed',
+            'unit-masked', 'unit-missing', 'unknown-method', 'other']);
     assert(!JSON.stringify(logs).includes('private'));
 });
 

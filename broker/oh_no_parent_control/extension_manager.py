@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from common.oh_no_parent_control_ui.diagnostic_events import (
     emit_failure_once, error_code, get_logger, gio_error_category, operation, record_exception,
 )
@@ -823,25 +823,53 @@ class ExtensionManager:
             raise ChildExtensionSessionLost("child GNOME session is unavailable")
         # The CLI's separate Extensions proxy can exit while Shell stays up.
         # Read both values from one reply on the authenticated Shell connection.
+        elapsed_ms = None
+        query_outcome = "other"
+        owner_check = "unverified"
         try:
             with self._live_child_bus(account, address, COMMAND_TIMEOUT_SECONDS) as (connection, _, remaining):
                 identity = self._bus_shell_identity(connection, remaining)
                 if identity is None or (shell_owner is not None and identity != shell_owner):
                     raise ChildExtensionSessionLost("child GNOME session changed")
                 try:
-                    reply = connection.call_sync(identity[1], "/org/gnome/Shell",
-                        "org.gnome.Shell.Extensions", "GetExtensionInfo", GLib.Variant("(s)", (UUID,)),
-                        GLib.VariantType.new("(a{sv})"), Gio.DBusCallFlags.NO_AUTO_START,
-                        max(1, int(remaining() * 1000)), None)
+                    parameters = GLib.Variant("(s)", (UUID,))
+                    reply_type = GLib.VariantType.new("(a{sv})")
+                    timeout_ms = max(1, int(remaining() * 1000))
+                    started_ns = None
+                    with suppress(Exception):
+                        started_ns = time.monotonic_ns()
+                    try:
+                        reply = connection.call_sync(identity[1], "/org/gnome/Shell",
+                            "org.gnome.Shell.Extensions", "GetExtensionInfo", parameters,
+                            reply_type, Gio.DBusCallFlags.NO_AUTO_START, timeout_ms, None)
+                    finally:
+                        if started_ns is not None:
+                            with suppress(Exception):
+                                elapsed_ms = (time.monotonic_ns() - started_ns) // 1_000_000
+                    query_outcome = "reply"
+                except GLib.Error as error:
+                    if elapsed_ms is not None:
+                        query_outcome = gio_error_category(error)
+                    raise
                 finally:
                     # A replaced bus can leave the original connection usable.
                     if self._shell_owner(account, timeout=min(2, remaining())) != identity:
+                        owner_check = "changed"
                         raise ChildExtensionSessionLost("child GNOME session changed")
+                    owner_check = "same"
                 if reply.get_size() > 65536:
                     raise RuntimeError("oversized child extension state")
                 info, = reply.unpack()
         except GLib.Error as error:
             raise RuntimeError("child GNOME interface is unavailable") from error
+        finally:
+            # Emit after the owner recheck and bus cleanup, even if either failed.
+            if elapsed_ms is not None:
+                with suppress(Exception):
+                    LOG.info("extension-manager.runtime-query",
+                             timeout_ms=min(2**31 - 1, timeout_ms),
+                             elapsed_ms=max(0, min(2**31 - 1, elapsed_ms)),
+                             outcome=query_outcome, owner_check=owner_check)
 
         configured, state = info.get("enabled"), info.get("state")
         if info and (info.get("uuid") != UUID or type(configured) is not bool or

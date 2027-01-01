@@ -34,8 +34,9 @@ ordinary sleep alone does not trigger clock divergence.
 An error, invalid grant, clock divergence or unattributed increase over a known
 previous value pins the preceding 40 records per component into the bounded
 latest incident; error context has priority when trimming. A first observation,
-as after a broker restart, is no increase. A Parent broker call refused as
-`Busy` is a warning. Parent retries a busy grant status once on the worker
+as after a broker restart, is no increase. A Parent broker reply of
+`Busy` or `RebootRequired` keeps its warning without pinning an incident.
+Parent retries a busy grant status once on the worker
 before using the window's bounded backoff. Counters expose suppression,
 loss, rotation, invalid input and write/storage failures.
 
@@ -205,8 +206,10 @@ reconstructed or treated as complete.
 Output contains source UTC time, closed producer/role/stage/outcome/reason and
 session/transport/recovery categories, bounded status/errno/source line and
 aggregate counts. Missing status/errno/line use -256/-1/0.
-Observation is complete, partial or unavailable; rejected records, a full tail
-or marker clipping make it partial. Root journal credentials, reviewed executable/
+Observation is complete, partial or unavailable. When collection fails, a
+closed error type distinguishes timeouts from other collection failures.
+The sign-in result remains unknown. Rejected records, a full tail or marker
+clipping make the observation partial. Root journal credentials, reviewed executable/
 unit provenance and PAM-service role agreement are required. Spoofed/unknown
 formats and fields are discarded.
 
@@ -344,6 +347,14 @@ skips separately from child-local unavailable integrations and shared failures.
 Local operation references group child observations without account identifiers.
 Late transaction undo records its result; absent Shell runtime verification remains
 explicitly unobserved rather than a verified runtime restoration.
+
+During activation and verification the broker records the direct Shell
+`GetExtensionInfo` call's timeout, elapsed milliseconds and reply or error
+category. The subsequent owner check is recorded separately as unchanged,
+changed or unverified, even when the call exhausted the remaining budget.
+A reply still needs validation. Child failure records distinguish service
+activation failures, masked or missing units and unknown D-Bus objects,
+interfaces and methods without retaining remote names or messages.
 
 Every feedback export observes all eligible children, including saved-off controls
 and offline sessions. Independent settings probes share eight seconds; an unreadable

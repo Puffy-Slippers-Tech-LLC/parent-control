@@ -51,9 +51,9 @@ class BrokerClient:
             category = gio_error_category(error)
             LOG.warning("parent-client.call-failed", method=method,
                         error_type=error_code(error), category=category)
-            # Busy is an answer: the window says so and asks again. Only a
-            # failure keeps a fault record, which also pins a broker incident.
-            if category != "busy":
+            # The window handles these statuses. Keep the warning without
+            # pinning an incident for a retry or an expected reboot prompt.
+            if category not in {"busy", "reboot-required"}:
                 record_exception(error)
             raise
 

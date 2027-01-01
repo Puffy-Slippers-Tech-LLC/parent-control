@@ -690,6 +690,8 @@ CASES = (
                  'Add the Plasma countdown widget once its missing panel returns'),
     CaseIdentity(333, 'package', 'test_plasma_native_pam_refresh',
                  'Keep child limits on Plasma sign-in and unlock through Fedora’s own system updates'),
+    CaseIdentity(334, 'enforcement', 'test_gnome_lock_at_zero',
+                 'Lock a child’s GNOME desktop again when its lock ends with no time left'),
 )
 
 BY_ID = MappingProxyType({case.numeric_id: case for case in CASES})

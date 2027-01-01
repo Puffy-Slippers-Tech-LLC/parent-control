@@ -336,7 +336,13 @@ class BrokerEvents:
 
     @staticmethod
     def read(component='broker'):
-        from oh_no_parent_control.logs import decode
+        previous_path = sys.path[:]
+        # The installed product first: the payload carries only part of `common`.
+        sys.path[:0] = ['/usr/lib/oh-no-parent-control', '/usr/lib/oh-no-parent-control/broker']
+        try:
+            from oh_no_parent_control.logs import decode
+        finally:
+            sys.path[:] = previous_path
         guest.require(component in {'broker', 'child'}, 'extension:log-component')
         rows = []
         for path in (Path('/var/log/oh-no-parent-control') / component).glob('*.events*'):

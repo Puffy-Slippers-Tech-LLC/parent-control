@@ -156,8 +156,11 @@ stable. See [State](SystemDesign/State.md) for the storage and API contract.
   can relax soft blocks for its
   [soft-app time](SystemDesign/Soft-App-Time.md#soft-app-time) while
   preserving hard blocks.
-- Exhausting total usable time locks the child session. An expired grant alone
-  does not require locking while daily time remains. The end of soft-app time
+- Exhausting total usable time locks the child session. The broker
+  [checks a reopened GNOME desktop](SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time)
+  and requests another lock if the limited child has no verified time.
+  An expired grant alone does not require locking while daily time remains.
+  The end of soft-app time
   locks it, with or without a soft-blocked app open. Expiry does not itself terminate
   applications; app-policy transactions, the soft-app end and session
   reconciliation own that behavior.

@@ -2775,5 +2775,15 @@
       "Remove the product and try both right passwords."
     ],
     "expected": "Completed updates keep the latest native rules behind the child's protection. A missing protection, a local edit, an interrupted refresh or an interrupted setup refuses the child's right password, keeps the edit and the locked desktop, and never affects the parent. Each supported retry opens the child's entry again. Removal puts back the latest native rules, which accept both accounts."
+  },
+  "334": {
+    "summary": "Record what a child's own apps may do to its locked GNOME desktop with no time left, and check that the desktop locks again.",
+    "steps": [
+      "Sign the child in to GNOME with daily time, lock the desktop and set the daily time to zero.",
+      "As the child, ask the kernel for access to the running GNOME Shell next to a control process, send each public unlock request once and read which Shell settings and folders the child may change.",
+      "As root, ask logind to unlock the desktop twice, then clear its locked report. After each, press the overview key on the lock screen.",
+      "Give the child daily time again, return to the same desktop with the password and press the overview key."
+    ],
+    "expected": "The record names the Shell version, the system's process and SELinux rules, and for each route whether the child was allowed and whether the lock ended. Any lock that ends is back within seconds, and the broker records that it noticed a lost lock and confirmed a new one. No key reaches the desktop while it is locked. With time restored the same desktop opens, the key shows the overview and nothing locks it again."
   }
 }

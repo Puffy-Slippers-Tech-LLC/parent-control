@@ -63,15 +63,21 @@ ENFORCEMENT_STARTUP_CASE = 'test_enforcement_startup_failure_recovery'
 FIREFOX_ENTRY_CASE = 'test_firefox_hard_block_at_desktop_entry'
 ENTRY_RETRY_CASE = 'test_broker_retries_app_blocks_after_entry'
 ENTRY_ORDERING_CASE = 'test_desktop_entry_ordering'
-# Both histories use the same native fixture and real child sign-ins.
+GNOME_LOCK_CASE = 'test_gnome_lock_at_zero'
+GNOME_LOCK_FAMILIES = ('ubuntu26.04-x86_64', 'fedora44-x86_64', 'fedora45-x86_64')
+# System 334 sends one key once the guest has shown which of the child's screens takes it.
+GNOME_LOCK_KEYS = {'gnome-lock-first-key': 'locked', 'gnome-lock-second-key': 'locked',
+                   'gnome-lock-report-key': 'locked', 'gnome-lock-open-key': 'open'}
+# These histories use the same native fixture and real child sign-ins.
 ENTRY_PHASE_CASES = {ENTRY_RETRY_CASE: ('retry-child-login', 'retry-child-unlock'),
                      ENTRY_ORDERING_CASE: (
                          'ordering-child-cancelled', 'ordering-child-unobserved', 'ordering-child-renewal',
                          'ordering-child-login', 'ordering-child-expired', 'ordering-child-return',
-                         'ordering-child-zero', 'ordering-child-granted')}
+                         'ordering-child-zero', 'ordering-child-granted'),
+                     GNOME_LOCK_CASE: ('gnome-lock-child-login', 'gnome-lock-child-return', *GNOME_LOCK_KEYS)}
 # Entries that start at a new greeter.
 FRESH_ENTRIES = ('firefox-child-entry', 'retry-child-login', 'ordering-child-cancelled', 'ordering-child-renewal',
-                 'ordering-child-login')
+                 'ordering-child-login', 'gnome-lock-child-login')
 # A Plasma greeter must refuse these right passwords. The value is
 # `fixture_desktop_plan`'s last reading. The guest ends an `interrupted`
 # attempt itself, so nothing is read after its password.
@@ -630,6 +636,12 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     require(not any(identity.case_id in incompatible_histories for identity in identities),
             'selection:history-package-format-mismatch')
     fedora_kde = baseline.guest_contract.vm_config.is_fedora_kde_family(target_family)
+    if target_family is not None and target_family not in GNOME_LOCK_FAMILIES:
+        # System 334 checks the stock policy of these GNOME releases.
+        require(test != GNOME_LOCK_CASE and not any(
+            identity.case_id == GNOME_LOCK_CASE for identity in identities),
+            'selection:gnome-lock-requires-gnome')
+        incompatible_histories.add(GNOME_LOCK_CASE)
     if target_family is not None and target_family != PLASMA_SESSION_FAMILY:
         restricted = tuple(case for case in (*PLASMA_SESSION_CASES, PLASMA_REFRESH_CASE)
                            if not (fedora_kde and case in (*FEDORA_PLASMA_CASES, PLASMA_REFRESH_CASE)))
@@ -3115,6 +3127,15 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
     held_entry_sessions = []
 
     def child_entry(operation):
+        if operation in GNOME_LOCK_KEYS:
+            from graphical_lease import send_vnc_key
+            lease.guard()
+            proof = vm.call(['env', f'ONPC_EXPECTED_RUN={run}', 'PYTHONDONTWRITEBYTECODE=1', '/usr/bin/python3',
+                             '-B', PAYLOAD + '/system_gnome_lock.py', GNOME_LOCK_KEYS[operation]], timeout=60)
+            require(proof.strip() == b'ready', 'gnome-lock:key-target-proof')
+            # GNOME's own key for the overview, which only an open desktop answers.
+            send_vnc_key(lease, 'super')
+            return
         # A Plasma greeter refuses a limited child if a remote login that began
         # after it started has ended. Hold one SSH session open from before the
         # greeter restarts until the child's desktop is ready. A refused entry

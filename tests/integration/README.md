@@ -1757,6 +1757,30 @@ app open and the time, blocks and session unchanged, when:
 
 Customer ordering stays in the E2E histories.
 
+### GNOME lock loss at zero time
+
+System **334** (`test_gnome_lock_at_zero`) uses the same guarded sign-in
+and return on Ubuntu 26.04 and Fedora Workstation 44 and 45. It locks the
+child's desktop and sets the daily limit to zero. Natural expiry has
+[separate coverage](../../docs/Specification.md#3-end-to-end-validation-routes).
+
+The [observation](system_gnome_lock.py) checks the live Shell and an
+ordinary control process as the child, under the release's stock policy.
+It closes granted handles unread. It records the reply and any change
+in the reported lock separately for each public request. It also checks
+whether the child can change the lock and extension settings and write
+to the extension directory. It installs no extension.
+
+The protection check uses the privileged fixture. It requests an unlock
+twice, then clears the lock report even if Shell kept the screen locked.
+Each lost report must return within ten seconds. The broker must log a
+loss and confirm a new lock during this check. Before each Super key the
+runner checks the foreground child session and Shell's lock screen.
+The overview must stay unchanged behind the lock. After time is restored
+and the child authenticates, Super must toggle the overview in the same
+session. The case restores the original policy and signs the child out.
+See the [results and limits](../../docs/SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time).
+
 ### Station route and sign-out on Plasma
 
 System **330** (`session::test_sddm_station_recovery`) runs on Kubuntu and

@@ -23,7 +23,7 @@ from oh_no_parent_control.core import (
     SoftAppsDeadlineRunning, SoftAppsGrantRunning,
     InvalidRequest, RollbackFailure,
     NativeGrantRefused, RecoveryPending, SessionOwnerChanged, SessionReadFailure, SessionState, Stale, UserAccount,
-    TRANSFER_MARGIN_SECONDS, calculate_active_extension_seconds,
+    TRANSFER_MARGIN_SECONDS, USAGE_RECORD_SECONDS, calculate_active_extension_seconds,
     emit_backend_failure,
     seconds_until_local_midnight,
 )
@@ -5754,6 +5754,364 @@ def test_a_desktop_that_stays_locked_at_zero_is_checked_after(plasma, found_afte
     assert state.broker.zero_time_locks_hold() is True
     logind.update(state.path, locked=False)
     assert state.broker.zero_time_locks_hold() is False
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+@pytest.fixture
+def gnome(plasma):
+    """The same child signed in to GNOME through GDM. GNOME Shell counts the use and locks at zero."""
+    plasma.logind.update(plasma.path, service="gdm-password", desktop="ubuntu")
+    return plasma
+
+
+def gnome_locks(state, *, after):
+    state.sleep(after)
+    state.logind.update(state.path, locked=True)
+    assert state.broker.apply_usable_time() is None  # Logind's signal wakes this pass.
+
+
+def test_a_gnome_desktop_opened_at_zero_is_locked_again_every_time(gnome, caplog):
+    state, logind = gnome, gnome.logind
+    caplog.set_level("INFO")
+    state.sleep(120)
+    # Ending the time is GNOME's part. Without a lock to follow, the pass leaves the desktop alone.
+    assert state.broker.apply_usable_time() is None and not logind.sessions[state.path].locked
+    gnome_locks(state, after=0)
+    for _ in range(3):
+        # Logind signals the end of this lock, so nothing is asked in between.
+        assert state.broker.zero_time_locks_hold() is None
+        logind.update(state.path, locked=False)  # The child's own process ends the lock.
+        assert state.broker.apply_usable_time() is None
+        assert logind.sessions[state.path].locked
+        assert state.broker.apply_usable_time() is None  # Logind's signal for the new lock.
+
+    events = (diagnostic_events.decode(record.onpc_payload, component="broker")
+              for record in caplog.records if hasattr(record, "onpc_payload"))
+    logged = [(event["event"], event["fields"]) for event in events
+              if event["event"] in ("core.zero-time-unlock", "core.usable-time-end")]
+    assert logged == [("core.zero-time-unlock", {}), ("core.usable-time-end", {"outcome": "locked"})] * 3
+    # GNOME keeps counting the use, and the child's apps keep running.
+    state.usage.record_usage.assert_not_called()
+    assert logind.sessions[state.path].idle is False and logind.delays == [] and state.running_apps.calls == []
+
+
+@pytest.mark.parametrize("reason", ("time left", "grant", "limits off"))
+def test_a_gnome_desktop_opened_with_time_or_without_limits_stays_open(gnome, reason):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=60 if reason == "time left" else 120)
+    if reason == "grant":
+        state.accounts.extension = (int(state.clock().timestamp()), 300)
+    elif reason == "limits off":
+        state.preferences.values[1001]["parent_control_enabled"] = False
+        state.accounts.limit_type = 0
+    logind.update(state.path, locked=False)
+    delay = state.broker.apply_usable_time()
+    assert not logind.sessions[state.path].locked
+    if reason == "limits off":
+        assert delay is None
+    else:
+        assert delay == USAGE_RECORD_SECONDS
+        state.sleep(delay)
+        assert state.broker.apply_usable_time() is None
+        assert not logind.sessions[state.path].locked
+
+    state.sleep(600)
+    # The time is used up by now. The reopening check is settled, and expiry is GNOME's part.
+    assert state.broker.apply_usable_time() is None
+    assert not logind.sessions[state.path].locked
+
+
+@pytest.mark.parametrize("away", ("switch", "sleep"))
+def test_a_gnome_desktop_opened_at_zero_while_out_of_use_is_locked_on_return(gnome, away):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False, active=away != "switch")
+    logind.stopping = away == "sleep"
+    for _ in range(2):
+        assert state.broker.apply_usable_time() is None
+        assert not logind.sessions[state.path].locked
+
+    logind.update(state.path, active=True)
+    logind.stopping = False
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+def test_a_gnome_desktop_seen_inactive_is_checked_on_return_without_a_signal(gnome):
+    state, logind = gnome, gnome.logind
+    state.sleep(120)
+    logind.update(state.path, active=False)
+    assert state.broker.apply_usable_time() is None
+    assert not logind.sessions[state.path].locked
+
+    logind.update(state.path, active=True)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+def test_a_failed_relock_of_a_gnome_desktop_is_retried(gnome):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False)
+    logind.on_lock = lambda _path: None  # GNOME Shell does not lock.
+    with mock.patch(FAILURE_SINK) as reported:
+        retry = state.broker.apply_usable_time()
+    reported.assert_called_once()
+    assert retry == 1 and not logind.sessions[state.path].locked
+
+    # A pass that cannot read the sessions forgets neither the lock nor the retry.
+    with mock.patch.object(logind, "for_user", side_effect=OSError("logind is unavailable")), \
+            pytest.raises(SessionReadFailure):
+        state.broker.apply_usable_time()
+    logind.on_lock = None
+    state.sleep(retry)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+    # Nor is the new lock forgotten before a pass has seen it.
+    with mock.patch.object(logind, "for_user", side_effect=OSError("logind is unavailable")), \
+            pytest.raises(SessionReadFailure):
+        state.broker.apply_usable_time()
+    logind.update(state.path, locked=False)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+@pytest.mark.parametrize(("new_departure", "config_failure"), (
+    pytest.param(False, False, id="same opening"),
+    pytest.param(True, False, id="new lock and loss"),
+    pytest.param(True, True, id="new lock and loss before config failure"),
+))
+def test_a_gnome_relock_keeps_its_retry_cutoff_until_a_new_departure(gnome, caplog, new_departure, config_failure):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False)
+    logind.on_lock = lambda _path: None
+    with mock.patch(FAILURE_SINK) as reported:
+        retry = state.broker.apply_usable_time()
+    reported.assert_called_once()
+    assert retry == 1 and not logind.sessions[state.path].locked
+    state.sleep(retry)
+
+    logind.on_lock = None
+    if new_departure:
+        logind.update(state.path, locked=True)
+        state.broker.note_session_unavailable(state.path)
+        logind.update(state.path, locked=False)
+
+    def slow_balance(_uid):
+        state.sleep(10)  # The read finishes after the first attempt's retry cutoff.
+        return 0
+
+    if config_failure:
+        other = local_session("other", 1003, service="sddm", desktop="KDE", active=False, idle=True)
+        logind.sessions[other.path] = other
+        failure = BackendFailure("broker configuration is unavailable")
+        with (mock.patch.object(state.broker, "_load_config", side_effect=failure),
+              pytest.raises(BackendFailure, match="broker configuration is unavailable")):
+            state.broker.apply_usable_time(balance=slow_balance, retrying_lock=True)
+        assert not logind.sessions[state.path].locked
+
+    assert state.broker.apply_usable_time(balance=slow_balance, retrying_lock=True) is None
+    assert logind.sessions[state.path].locked == new_departure
+    if config_failure:
+        assert logind.sessions[other.path] == other
+    events = (diagnostic_events.decode(record.onpc_payload, component="broker")
+              for record in caplog.records if hasattr(record, "onpc_payload"))
+    assert sum(event["event"] == "core.zero-time-unlock" for event in events) == (2 if new_departure else 1)
+
+
+def test_a_gnome_lock_that_ends_before_a_pass_reads_it_is_still_checked(gnome):
+    state, logind = gnome, gnome.logind
+    state.sleep(120)
+    assert state.broker.apply_usable_time() is None and not logind.sessions[state.path].locked
+    # GNOME locks at zero and a waiting process of the child ends that lock at
+    # once. Logind signalled the lock, but every pass reads the desktop open.
+    state.broker.note_session_unavailable(state.path)
+    with mock.patch.object(logind, "for_user", side_effect=OSError("logind is unavailable")), \
+            pytest.raises(SessionReadFailure):
+        state.broker.apply_usable_time()
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+@pytest.mark.parametrize("grant_read_delay", (0, USAGE_RECORD_SECONDS + 1), ids=("prompt", "usage arrives during read"))
+def test_time_left_on_a_reopened_gnome_desktop_is_believed_once_its_use_is_recorded(gnome, grant_read_delay):
+    state, logind = gnome, gnome.logind
+    started = int(state.clock().timestamp())
+    gnome_locks(state, after=120)
+    now = int(state.monotonic() * 1_000_000)
+    logind.update(state.path, locked=False)
+    record = (started, started + 120)
+    list_sessions = logind.for_user
+
+    def read_sessions(uid, *, timeout_seconds):
+        if uid is not None:
+            # GNOME starts counting anew between the two logind snapshots.
+            logind.update(state.path, idle=False, idle_since_monotonic=now)
+        return list_sessions(uid, timeout_seconds=timeout_seconds)
+
+    def read_grant(_uid):
+        if grant_read_delay:
+            # The usage query already sampled the missing record when the grant read begins.
+            state.sleep(grant_read_delay)
+            state.records.append(record)
+        return state.accounts.extension
+
+    with (mock.patch.object(logind, "for_user", side_effect=read_sessions),
+          mock.patch.object(state.accounts, "get_extension", side_effect=read_grant)):
+        delay = state.broker.apply_usable_time()
+    assert delay == max(0, USAGE_RECORD_SECONDS - grant_read_delay)
+    assert not logind.sessions[state.path].locked
+
+    if not grant_read_delay:
+        state.records.append(record)
+    state.sleep(delay)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+def test_recent_idle_changes_do_not_delay_a_gnome_reopening_check(gnome):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False)
+    list_sessions = logind.for_user
+    idle_observations = iter((True, True, True, False))
+
+    def read_sessions(uid, *, timeout_seconds):
+        if uid is not None:
+            # Several recent idle hints can otherwise keep the usage reader waiting for records.
+            logind.update(state.path, idle=next(idle_observations, False),
+                          idle_since_monotonic=int(state.monotonic() * 1_000_000))
+        return list_sessions(uid, timeout_seconds=timeout_seconds)
+
+    with mock.patch.object(logind, "for_user", side_effect=read_sessions):
+        assert state.broker.apply_usable_time() == USAGE_RECORD_SECONDS
+        state.usage.query_usage.assert_called_once()
+        assert not logind.sessions[state.path].locked
+        state.sleep(1)
+        assert state.broker.apply_usable_time() == USAGE_RECORD_SECONDS - 1
+        assert state.usage.query_usage.call_count == 2
+        assert not logind.sessions[state.path].locked
+        state.records.append((state.epoch, state.epoch + 120))
+        state.sleep(USAGE_RECORD_SECONDS - 1)
+        assert state.broker.apply_usable_time() is None
+        assert state.usage.query_usage.call_count == 3
+        assert logind.sessions[state.path].locked
+
+
+def test_a_gnome_desktop_opened_with_its_time_unread_is_locked_again(gnome):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=60)
+    assert state.broker._usable_deadlines == {}  # No earlier reading stands in for this one.
+    logind.update(state.path, locked=False)
+    # A process of the child can stop the read of its use. The unlock step refuses then, and so does this.
+    def usage_times_out(*_args, **_bounds):
+        state.sleep(30)
+        raise TimeoutError("the usage read timed out")
+
+    opened = state.monotonic()
+    with mock.patch.object(state.usage, "query_usage", side_effect=usage_times_out) as query:
+        assert state.broker.apply_usable_time() is None
+    query.assert_called_once()
+    assert state.monotonic() == opened + 30
+    assert logind.sessions[state.path].locked
+
+    # Time remains. Once it can be read, the child's next unlock stands.
+    assert state.broker.apply_usable_time() is None
+    logind.update(state.path, locked=False)
+    assert state.broker.apply_usable_time() == USAGE_RECORD_SECONDS
+    assert not logind.sessions[state.path].locked
+    state.sleep(USAGE_RECORD_SECONDS)
+    assert state.broker.apply_usable_time() is None
+    assert not logind.sessions[state.path].locked
+    assert state.broker._usable_deadlines == {}
+
+
+@pytest.mark.parametrize("with_plasma", (False, True), ids=("gnome only", "inactive plasma"))
+def test_a_gnome_desktop_relocks_when_the_local_clock_fails_with_a_cached_grant(gnome, with_plasma):
+    state, logind = gnome, gnome.logind
+    state.accounts.extension = (state.epoch, 300)
+    assert state.broker._usable_seconds(1001) == 300  # Seed the cache used by broker-owned expiry.
+    cached = state.broker._usable_deadlines.copy()
+    gnome_locks(state, after=60)
+    logind.update(state.path, locked=False)
+    if with_plasma:
+        other = local_session("other", 1003, service="sddm", desktop="KDE", active=False, idle=True)
+        logind.sessions[other.path] = other
+
+    with mock.patch.object(state.broker, "_now", side_effect=BackendFailure("local timezone is unavailable")):
+        if with_plasma:
+            with pytest.raises(BackendFailure, match="local timezone is unavailable"):
+                state.broker.apply_usable_time()
+            assert logind.sessions[other.path] == other
+        else:
+            assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+    assert state.broker._usable_deadlines == cached
+
+
+def test_a_plasma_accounting_failure_keeps_gnome_reopening_checks_scheduled(gnome):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False, idle_since_monotonic=int(state.monotonic() * 1_000_000))
+    other = local_session("other", 1003, service="sddm", desktop="KDE", active=False, idle=True)
+    logind.sessions[other.path] = other
+    failure = BackendFailure("desktop use could not be counted")
+
+    with (mock.patch.object(state.broker, "_count_desktop_use", side_effect=failure),
+          mock.patch(FAILURE_SINK) as reported):
+        with state.broker._request_lock:
+            retry = state.broker.apply_usable_time()
+            assert retry == 1
+            assert not logind.sessions[state.path].locked
+        state.sleep(retry)
+
+        # The approval transaction has settled. The earlier usage record is still due.
+        retry = state.broker.apply_usable_time()
+        assert retry == USAGE_RECORD_SECONDS - 1
+        assert not logind.sessions[state.path].locked
+        reported.assert_called()
+
+        state.records.append((state.epoch, state.epoch + 120))
+        state.sleep(retry)
+        with pytest.raises(BackendFailure, match="desktop use could not be counted"):
+            state.broker.apply_usable_time()
+    assert logind.sessions[state.path].locked
+    assert logind.sessions[other.path] == other
+
+
+def test_a_rolled_back_grant_does_not_end_the_gnome_relock_watch(gnome):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False)
+
+    with state.broker._request_lock, mock.patch.object(state.accounts, "get_extension") as read_grant:
+        # Approval has published its grant while it tries to activate the child extension.
+        state.accounts.extension = (int(state.clock().timestamp()), 300)
+        read_grant.return_value = state.accounts.extension
+        retry = state.broker.apply_usable_time()
+        assert not logind.sessions[state.path].locked
+        read_grant.assert_not_called()
+        # Activation fails, so approval restores the previous grant before releasing the lock.
+        state.accounts.extension = (0, 0)
+
+    assert retry == 1
+    state.sleep(retry)
+    assert state.broker.apply_usable_time() is None
+    assert logind.sessions[state.path].locked
+
+
+def test_a_gnome_desktop_opened_with_its_limits_unread_is_checked_on_the_next_pass(gnome):
+    state, logind = gnome, gnome.logind
+    gnome_locks(state, after=120)
+    logind.update(state.path, locked=False)
+    with mock.patch.object(state.broker, "_load_request_preferences", side_effect=BackendFailure("unavailable")), \
+            mock.patch(FAILURE_SINK):
+        assert state.broker.apply_usable_time() is None
+    assert not logind.sessions[state.path].locked  # Its desktop stays as it is until the limits can be read.
+
     assert state.broker.apply_usable_time() is None
     assert logind.sessions[state.path].locked
 

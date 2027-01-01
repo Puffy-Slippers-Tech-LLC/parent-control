@@ -116,7 +116,7 @@ def initialize_rfb(peer):
 
 def send_vnc_key(lease, key):
     """Send one nonprinting key over the same guarded display as generalhw."""
-    keys = {'up': 0xff52, 'return': 0xff0d, 'shift': 0xffe1}
+    keys = {'up': 0xff52, 'return': 0xff0d, 'shift': 0xffe1, 'super': 0xffeb}
     require(key in keys, 'graphics:unsupported-key')
     adapter = Adapter(lease, running=True, maintenance=True)
     try:

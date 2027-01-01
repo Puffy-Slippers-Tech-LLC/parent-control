@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **032 — [Check whether a child's apps can get past the GNOME lock screen, and stop it if they can](Fedora-KDE-Tasks/032.md)**.
+Next task: none.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).
@@ -13,7 +13,9 @@ screen open to the child's own processes, so 031 first added a
 029 then verified. 030 found that a window manager restart could leave a
 desktop without time unlocked for about six seconds. The broker now
 repeats its lock request, and the desktop locks again within seconds.
-At the developer's request, 032 asks the same question of the GNOME lock.
+In task 032, Ubuntu briefly reported GNOME unlocked after requests
+from the child's own apps. The broker now [locks the desktop again](SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time)
+at zero time. The check passed on Ubuntu 26.04 and Fedora Workstation 44 and 45.
 Both `official_support` flags stay off until the owner
 enables them. Publishing is outside this plan.
 Task 001 verified [password sign-in and keyboard input on return](SystemDesign/Plasma.md#fedora-kde-observations)

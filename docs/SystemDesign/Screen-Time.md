@@ -1002,6 +1002,68 @@ changes activate at `process-restart`, and child-extension code at
 saved-data migration is needed for these integration changes. The PAM data
 interface is documented in [pam_systemd](https://github.com/systemd/systemd/blob/main/man/pam_systemd.xml).
 
+### GNOME lock loss at zero time
+
+GNOME Shell still counts use and locks at expiry. The broker independently
+checks a desktop that reopens. It remembers the paired GNOME sessions
+that logind reports locked or switched away, including a lock that ends
+between two reads. A change wakes the broker. When that session is active
+and reported open again, the broker checks the account, limits and usable
+time under the same transaction lock as approvals. A limited child with
+zero or unverifiable time gets another lock request. The broker logs
+`core.zero-time-unlock` without identifying the child, checks the session
+identity and waits for logind to confirm the lock. It leaves the child's
+apps running and other sessions alone.
+
+The broker repeats this check after each loss. If the desktop locks and
+opens again between checks, the new loss gets its own retry window.
+Retries for the same loss keep the original deadline. The broker stops
+when the session ends, limits are off or it verifies time left.
+
+A recent stretch of use can still be missing from GNOME's record.
+If the first reading shows time left, the broker checks again five seconds
+after it first saw the desktop reopen. It releases the transaction lock
+between readings. If another transaction holds the lock, the broker
+checks again in one second. If the broker cannot read the configuration,
+account or limits, the decision can wait until the next regular check.
+
+[System 334](../../tests/integration/README.md#gnome-lock-loss-at-zero-time)
+passed on 2027-01-01 under the stock policies below. As the child, the
+test checked kernel permission to access the live Shell's memory and
+file descriptors, with a successful control on each system. It closed
+the handles unread. Both Fedora systems kept SELinux enforcing.
+
+| System | GNOME Shell | Kernel access (`ptrace_scope`) | Lock after the child's three requests | Lock after two privileged requests | Lock report restored after the fixture cleared it |
+| --- | --- | --- | --- | --- | --- |
+| Ubuntu 26.04 | 50.1 | Denied (1) | Returned in 75, 97 and 79 ms | Returned in 126 and 75 ms | 16 ms |
+| Fedora Workstation 44 | 50.7 | Allowed (0) | Held each time | Held both times | 9 ms |
+| Fedora Workstation 45 | 51.2 | Denied (1) | Held each time | Held both times | 8 ms |
+
+All three accepted the child's logind `Unlock` and `UnlockSession` and
+ScreenSaver `SetActive(false)` requests, in that order. Only Ubuntu
+reported a lock loss. All refused Shell `Eval`. The child could write
+the extension directory and the settings for installing, enabling and
+disabling extensions, development tools and `disable-lock-screen`.
+The test installed no extension and changed none of these settings.
+
+The times measure changes in logind's report. Clearing the report on
+Fedora did not establish that Shell exposed the desktop. On every system
+the broker logged a loss and confirmed a new lock. The guarded Super
+key left the overview unchanged behind each confirmed lock. After time
+was restored and the child authenticated, the key toggled the overview
+in the same session.
+
+The response is [renewed locking](../Specification.md#screen-time-setup-and-enforcement),
+as on [Plasma](Plasma.md#plasma-68-lock-screen). It leaves a gap before
+the lock returns. The input check does not cover that gap. With a
+naturally exhausted allowance the first gap can last about five seconds
+while GNOME records use. That case has unit coverage. System 334 sets a
+zero limit directly. A stalled usage read can delay a lock by 30 seconds.
+The broker still depends on the lock report, which the child can change,
+and on Shell honoring the new request. Restarting the broker loses the
+remembered state. After resume the check can wait for the regular
+30-second pass.
+
 ## Session gate
 
 A child with Malcontent session limits must use the sign-in screen and a

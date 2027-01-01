@@ -47,6 +47,13 @@ def test_desktop_entry_ordering(record_testsuite_property, capfd):
     entry_ordering(record_testsuite_property, _named_entry(record_testsuite_property, capfd, 'entry-ordering'))
 
 
+def test_gnome_lock_at_zero(record_testsuite_property, capfd):
+    """Record what a child's processes may do to its locked GNOME desktop at zero, then end that lock as root."""
+    from system_gnome_lock import verify
+
+    verify(record_testsuite_property, _named_entry(record_testsuite_property, capfd, 'gnome-lock'))
+
+
 def test_firefox_hard_block_at_desktop_entry(record_testsuite_property, capfd):
     """Exercise the stock Ubuntu/Kubuntu browser offline, through a real child sign-in."""
     import json

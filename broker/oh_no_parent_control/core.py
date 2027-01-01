@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 from .config import Configuration, ConfigurationError, UINT32_MAX
 from .desktops import (
-    GDM, broker_manages_use, configured_login_manager, default_requires_child_extension,
+    GDM, configured_login_manager, default_requires_child_extension,
     desktop_pairing, login_manager, needs_logind_protection, paired_session,
 )
 from .display_config import read_monitors_config
@@ -608,11 +608,6 @@ def _live_desktop_pairing(session: SessionState):
     return desktop_pairing(session.service, session.desktop, session.kind)
 
 
-def _broker_expires(session: SessionState) -> bool:
-    pairing = _live_desktop_pairing(session)
-    return pairing is not None and pairing.broker_enforces_expiry
-
-
 def _broker_records(session: SessionState) -> bool:
     pairing = _live_desktop_pairing(session)
     return pairing is not None and pairing.broker_records_use
@@ -683,6 +678,14 @@ class Broker:
         # Desktops the last pass left natively locked with no usable time.
         # The child's own processes can end that lock without a signal.
         self._zero_time_locks: dict[str, SessionState] = {}
+        # Desktops that end usable time themselves, locked or left and not yet
+        # checked open. Logind signals when such a lock ends, so the pass it
+        # wakes is their check. A reopened desktop keeps one deadline for
+        # its previous usage record to settle.
+        self._locked_desktops: dict[str, tuple[SessionState, float | None]] = {}
+        # Locks and switches away that logind signalled since a pass last read
+        # the sessions. A lock can end again before any pass reads it.
+        self._left_desktops: set[str] = set()
         self._request_lock = threading.Lock()
         # Native entry publications whose exact grant revision could not be
         # updated durably. Access is serialized by the request lock.
@@ -1649,6 +1652,7 @@ class Broker:
     def note_session_unavailable(self, path: str) -> None:
         """Retain a trusted lock or switch-away edge until logind is sampled again."""
         with self._entry_desktop_lock:
+            self._left_desktops.add(path)
             if self._open_entry_desktops is not None and (previous := self._open_entry_desktops.get(path)) is not None:
                 self._unavailable_entry_desktops[path] = previous
 
@@ -2137,10 +2141,13 @@ class Broker:
         A handoff with pinned logind may carry only the initially
         watched desktops. Remove them from that watch as they settle.
         Desktops left locked at zero are kept for zero_time_locks_hold().
+        GNOME ends usable time itself. There the pass only remembers each
+        locked desktop, and locks again one that opens with no usable time
+        or with time that cannot be read.
         """
         # A pass that fails leaves nothing to check until the next one succeeds.
         held, self._zero_time_locks = self._zero_time_locks, {}
-        if self._sessions is None or not broker_manages_use():
+        if self._sessions is None:
             self._expiry_lock_retries.clear()
             self._delay_sleep(False)
             if watched is not None:
@@ -2148,17 +2155,24 @@ class Broker:
             return None
         pass_started = self._monotonic()
 
-        def read_balance(uid: int, grant_only: bool) -> int | None:
+        def read_balance(uid: int, grant_only: bool, *, reopening: bool = False) -> int | None:
             if balance is not None:
                 return balance(uid)
-            return self._usable_seconds(uid, grant_only=grant_only)
+            return self._usable_seconds(uid, grant_only=grant_only, reopening=reopening)
+
+        def reopened_balance(uid: int, grant_only: bool) -> int | None:
+            return read_balance(uid, grant_only, reopening=True)
 
         def selected(session: SessionState) -> bool:
             return watched is None or (
                 (original := watched.get(session.path)) is not None and _same_session(session, original))
 
+        left: set[str] = set()
         try:
             if watched is None:
+                # Taken before the read, so the sessions it returns are newer.
+                with self._entry_desktop_lock:
+                    left, self._left_desktops = self._left_desktops, left
                 sessions = self._sessions.for_user(None, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
             else:
                 try:
@@ -2175,38 +2189,105 @@ class Broker:
             stopping = self._sessions.preparing_for_sleep_or_shutdown(
                 timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
         except Exception as error:
+            with self._entry_desktop_lock:
+                self._left_desktops |= left
             raise SessionReadFailure("desktop sessions are unavailable") from error
         # A closing desktop has signed out, so its stretch ends as if it were gone.
         pairings = [(session, pairing) for session in sessions
                     if (pairing := _live_desktop_pairing(session)) is not None]
         counted = tuple(session for session, pairing in pairings if pairing.broker_records_use)
         expiring = tuple(session for session, pairing in pairings if pairing.broker_enforces_expiry)
-        config = self._load_config()
+        # A desktop that ends usable time itself asks the child's password to
+        # unlock. That step refuses at zero and when the time cannot be read.
+        # The child's own processes can still end the lock. So a desktop that
+        # was locked or left and is open again gets the same check as soon as
+        # it is in use. It stays remembered until a check finds no limits or
+        # time left.
+        reopened = {}
+        seen_locked = {}
+        retries = self._expiry_lock_retries
+        if watched is None:
+            seen_locked, self._locked_desktops = self._locked_desktops, {}
+            for session, pairing in pairings:
+                if pairing.broker_enforces_expiry:
+                    continue
+                known = seen_locked.get(session.path)
+                if known is not None and not _same_session(known[0], session):
+                    known = None
+                departed = session.locked or not session.active or session.path in left
+                if departed:
+                    # End the previous retry before any shared reads can fail.
+                    retries.pop(session.path, None)
+                elif known is None:
+                    continue
+                recorded_by = None
+                if session.active and not session.locked and not stopping:
+                    recorded_by = known[1] if known is not None and not departed else None
+                    if recorded_by is None:
+                        recorded_by = self._monotonic() + USAGE_RECORD_SECONDS
+                    reopened[session.path] = (session, recorded_by)
+                self._locked_desktops[session.path] = (session, recorded_by)
+
+        def check_reopenings() -> float | None:
+            upcoming = None
+            for path in seen_locked.keys() - reopened.keys():
+                retry = retries.get(path)
+                if retry is not None and _same_session(retry[0], seen_locked[path][0]):
+                    del retries[path]
+            for path, (session, recorded_by) in reopened.items():
+                retry = retries.get(path)
+                if retry is not None and not _same_session(retry[0], session):
+                    del retries[path]
+                    retry = None
+                cutoff = retry[1] if retry is not None else None
+                bounded = cutoff if cutoff is not None and (pass_started < cutoff or retrying_lock) else None
+                usable, status = self._end_usable_time(session, reopened_balance, check_native_limits=True,
+                                                       retry_until=bounded, on_locked=None, reopened=True)
+                if status == "busy":
+                    next_check = self._monotonic() + EXPIRY_LOCK_RETRY_SECONDS
+                    upcoming = next_check if upcoming is None else min(upcoming, next_check)
+                if status != "checked":
+                    continue
+                retries.pop(path, None)
+                if usable == 0:
+                    self._locked_desktops[path] = (session, None)  # A new lock starts a new watch.
+                    continue
+                # The usage record may arrive after a balance read has started.
+                # Only a read started after the record is due can verify time left.
+                if usable is None or pass_started >= recorded_by:
+                    del self._locked_desktops[path]
+                else:
+                    upcoming = recorded_by if upcoming is None else min(upcoming, recorded_by)
+            return upcoming
+
         limits = {}  # Each child's screen-time switch; other accounts are left alone.
         daily_limits = set()
         expiry_limits = set()
         unavailable_limits = set()
         check_native_limits = watched is not None or self._plasma_policy is not None
-        for uid in {session.uid for session in (*counted, *expiring)}:
-            try:
-                self._target(config, uid, unavailable_is_backend_failure=True)
-                preferences = self._load_request_preferences(uid)
-                limits[uid] = preferences["parent_control_enabled"]
-                if limits[uid] and preferences["daily_time_limit_minutes"]:
-                    daily_limits.add(uid)
-                if limits[uid] or (check_native_limits and self._screen_time_limits_enabled(uid, False)):
-                    expiry_limits.add(uid)
-            except (AccessDenied, InvalidRequest):
-                if watched is not None:
-                    # The live account no longer qualifies. Drop its in-memory
-                    # watch without recording against the changed account.
-                    for session in sessions:
-                        if session.uid == uid:
-                            self._counted_stretches.pop(session.path, None)
-            except BrokerError as error:
-                # The child's desktops stay as they are until the next pass.
-                unavailable_limits.add(uid)
-                self._report_counted_use("limits", error)
+        managed_uids = {session.uid for session in (*counted, *expiring)}
+        if managed_uids:
+            config = self._load_config()
+            for uid in managed_uids:
+                try:
+                    self._target(config, uid, unavailable_is_backend_failure=True)
+                    preferences = self._load_request_preferences(uid)
+                    limits[uid] = preferences["parent_control_enabled"]
+                    if limits[uid] and preferences["daily_time_limit_minutes"]:
+                        daily_limits.add(uid)
+                    if limits[uid] or (check_native_limits and self._screen_time_limits_enabled(uid, False)):
+                        expiry_limits.add(uid)
+                except (AccessDenied, InvalidRequest):
+                    if watched is not None:
+                        # The live account no longer qualifies. Drop its in-memory
+                        # watch without recording against the changed account.
+                        for session in sessions:
+                            if session.uid == uid:
+                                self._counted_stretches.pop(session.path, None)
+                except BrokerError as error:
+                    # The child's desktops stay as they are until the next pass.
+                    unavailable_limits.add(uid)
+                    self._report_counted_use("limits", error)
         if watched is not None:
             tracked_uids = {uid for uid, _, _ in self._counted_stretches.values()}
             limits = {uid: configured for uid, configured in limits.items()
@@ -2215,7 +2296,17 @@ class Broker:
         in_use = {session.path for session in counted
                   if limits.get(session.uid) and session.active and not session.locked and not stopping}
         if self._timer_usage is not None:
-            self._count_desktop_use(counted, limits, in_use)
+            try:
+                self._count_desktop_use(counted, limits, in_use)
+            except Exception as error:
+                # A failure in broker-owned accounting must still let GNOME relock.
+                reopened_deadline = check_reopenings()
+                if reopened_deadline is None:
+                    raise
+                self._report_counted_use("other", error)
+                delay = max(0, reopened_deadline - self._monotonic())
+                retry = self.expiry_lock_retry_delay()
+                return delay if retry is None else min(delay, retry)
 
         def close_on_lock(session: SessionState, configured: bool) -> None:
             pairing = _live_desktop_pairing(session)
@@ -2237,11 +2328,10 @@ class Broker:
         # back to a desktop wakes the pass, which locks it if the time ran out.
         active = {session.path: session for session in expiring
                   if session.active and not session.locked and not stopping}
-        retries = self._expiry_lock_retries
         may_have_limits = expiry_limits | unavailable_limits
         for path, (original, _) in tuple(retries.items()):
-            if (path not in active or not _same_session(active[path], original) or
-                    original.uid not in may_have_limits):
+            if path not in reopened and (path not in active or not _same_session(active[path], original) or
+                                         original.uid not in may_have_limits):
                 del retries[path]
 
         upcoming = None
@@ -2258,8 +2348,7 @@ class Broker:
                     checked_at = self._monotonic()
                     lost = held.get(path)
                     if lost is not None and _same_session(lost, session):
-                        # Locked at zero, then opened without the broker's
-                        # approval. The retry window starts at this loss.
+                        # The retry window starts when we observe the loss.
                         LOG.warning("core.zero-time-unlock")
                         expired_at = checked_at
                     else:
@@ -2277,13 +2366,13 @@ class Broker:
                     # Later regular passes still enforce expiry.
                     short_pass = pass_started < retry_until or retrying_lock
                 bounded = retry_until if short_pass else None
-                usable, failed = self._end_usable_time(
+                usable, status = self._end_usable_time(
                     session, read_balance, check_native_limits=check_native_limits, retry_until=bounded,
                     on_locked=close_on_lock if watched is not None else None)
-                if failed:
+                if status != "checked":
                     retries[path] = (session, retry_until)
                     continue
-                if usable is None:
+                if usable in (None, 0):
                     retries.pop(path, None)
                     continue
             if usable is not None:
@@ -2298,6 +2387,9 @@ class Broker:
                 deadline = None if usable is None else self._monotonic() + usable
             if deadline is not None:
                 upcoming = deadline if upcoming is None else min(upcoming, deadline)
+        reopened_deadline = check_reopenings()
+        if reopened_deadline is not None:
+            upcoming = reopened_deadline if upcoming is None else min(upcoming, reopened_deadline)
         if watched is None and not stopping:
             # Keep each desktop that stays locked at zero, also across a
             # failed read. A switch, a sign-out or restored time drops it.
@@ -2327,6 +2419,7 @@ class Broker:
         approval and withhold logind's signal. The periodic pass therefore
         asks every ZERO_TIME_LOCK_CHECK_SECONDS while it waits and runs at once
         on False. It alone rechecks the time and locks the desktop again.
+        A GNOME desktop the broker locked again is asked only until the next pass.
         """
         if not self._zero_time_locks:
             return None
@@ -2334,7 +2427,7 @@ class Broker:
             for session in self._zero_time_locks.values():
                 current = self._sessions.get(session.path, timeout_seconds=SESSION_LOCK_TIMEOUT_SECONDS)
                 if not (_same_session(current, session) and current.active and current.locked
-                        and _broker_expires(current)):
+                        and _live_desktop_pairing(current) is not None):
                     return False
         except Exception:
             return False  # Signed out or unreadable: the pass reads every session afresh.
@@ -2353,6 +2446,9 @@ class Broker:
         stretch is recorded first. A child without limits keeps the hint set,
         so enabling them starts a fresh stretch.
         """
+        if not sessions and not self._counted_stretches:
+            self._delay_sleep(False)
+            return
         if in_use:
             self._delay_sleep(True)
         now = int(self._now().timestamp())
@@ -2451,12 +2547,12 @@ class Broker:
         # were since enabled. A still-running grant can justify a future wake.
         return grant_deadline if grant_deadline is not None and grant_deadline > monotonic else None
 
-    def _usable_seconds(self, uid: int, *, grant_only: bool = False) -> int | None:
+    def _usable_seconds(self, uid: int, *, grant_only: bool = False, reopening: bool = False) -> int | None:
         """Read the child's usable time, the larger of daily time and the running grant.
 
-        A failed read keeps the last verified deadline, as the GNOME countdown
-        does: once it passes, the time counts as used up. Return None while
-        the time is unknown.
+        Broker-owned expiry keeps the last verified deadline after a failed read.
+        Reopening takes one sample and relies on the current balance. Return
+        None while the time is unknown.
         """
         try:
             if grant_only:
@@ -2466,16 +2562,20 @@ class Broker:
                 deadline = _UsableDeadline(None, sum(live) if live[1] and live[0] <= now else None)
                 daily = 0
             else:
-                daily, running, deadline = self._read_time_balance(uid, allow_unavailable_usage=True)
+                daily, running, deadline = self._read_time_balance(uid, allow_unavailable_usage=True,
+                                                                   wait_for_record=not reopening)
         except (BrokerError, ValueError) as error:
             record_exception(error)
         else:
-            previous = self._usable_deadlines.get(uid)
-            if daily is None and previous is not None:
-                deadline = replace(deadline, daily_monotonic=previous.daily_monotonic)
-            self._usable_deadlines[uid] = deadline
+            if not reopening:
+                previous = self._usable_deadlines.get(uid)
+                if daily is None and previous is not None:
+                    deadline = replace(deadline, daily_monotonic=previous.daily_monotonic)
+                self._usable_deadlines[uid] = deadline
             if daily is not None or running:
                 return max(daily or 0, running)
+        if reopening:
+            return None
         expires_at = self._project_usable_deadline(uid, grant_only=grant_only)
         if expires_at is not None and self._monotonic() >= expires_at:
             return 0
@@ -2485,17 +2585,19 @@ class Broker:
 
     def _end_usable_time(self, session: SessionState, balance: Callable[[int, bool], int | None], *,
                          check_native_limits: bool, retry_until: float | None,
-                         on_locked: Callable[[SessionState, bool], None] | None) -> tuple[int | None, bool]:
-        """Lock this desktop after rechecking the child's current usable time.
+                         on_locked: Callable[[SessionState, bool], None] | None,
+                         reopened: bool = False) -> tuple[int | None, Literal["checked", "busy", "failed"]]:
+        """Check current time and lock an exhausted desktop, including after it reopens.
 
         The recheck runs under the transaction lock, so an approval, a renewed
         allowance or turning limits off wins. The native lock is the only
         action: the desktop and its apps keep running, and other accounts'
-        sessions are untouched. Return the rechecked balance if positive and
-        whether enforcement should try again.
+        sessions are untouched. Return the checked balance and whether the
+        check and any lock succeeded. A reopened desktop requires verified
+        time just as it does at unlock.
         """
         if not self._acquire_request_lock("usable-time-end"):
-            return None, True
+            return None, "busy"
         uid = session.uid
         outcome = "failed"
         try:
@@ -2505,13 +2607,20 @@ class Broker:
             enabled = configured or (check_native_limits and self._screen_time_limits_enabled(uid, False))
             grant_only = not configured or not preferences["daily_time_limit_minutes"]
             usable = balance(uid, grant_only) if enabled else None
+            if enabled and reopened and usable is None:
+                usable = 0
             if usable != 0:
-                outcome = "superseded"
-                return usable, enabled and usable is None
-            deadline = self._monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
+                outcome = None if reopened else "superseded"
+                return usable, "failed" if enabled and usable is None else "checked"
+            checked_at = self._monotonic()
+            if reopened and session.path not in self._expiry_lock_retries:
+                # Give the first lock its budget after the balance read completes.
+                LOG.warning("core.zero-time-unlock")
+                self._expiry_lock_retries[session.path] = (session, checked_at + EXPIRY_LOCK_WINDOW_SECONDS)
+            deadline = checked_at + SESSION_LOCK_TIMEOUT_SECONDS
             if retry_until is not None:
-                if self._monotonic() >= retry_until:
-                    return None, True
+                if checked_at >= retry_until:
+                    return None, "failed"
                 deadline = min(deadline, retry_until)
             if on_locked is not None:
                 self._sessions.verify_owner(timeout_seconds=self._lock_time_remaining(deadline))
@@ -2522,18 +2631,19 @@ class Broker:
                 if on_locked is not None:
                     on_locked(locked, configured)
             outcome = "locked" if locked is not None else "superseded"
-            return None, False
+            return 0, "checked"
         except (AccessDenied, InvalidRequest):
-            outcome = "superseded"  # No longer an eligible child.
-            return None, False
+            outcome = None if reopened else "superseded"  # No longer an eligible child.
+            return None, "checked"
         except Exception as error:
             emit_backend_failure(error if isinstance(error, BrokerError) else
                                  BackendFailure("usable time could not be ended"), original=error)
             record_exception(error)
-            return None, True
+            return None, "failed"
         finally:
             self._release_request_lock()
-            LOG.info("core.usable-time-end", outcome=outcome)
+            if outcome is not None:
+                LOG.info("core.usable-time-end", outcome=outcome)
 
     def _wait_for_active_pause(self, caller_uid: int) -> bool:
         # Keep one session-entry worker for the same child across pause
@@ -2938,8 +3048,8 @@ class Broker:
         return TimeStatus(daily, running, additional_seconds,
                           calculate_active_extension_seconds(daily, running, additional_seconds))
 
-    def _read_time_balance(self, target_uid: int, *, allow_unavailable_usage: bool = False
-                           ) -> tuple[int | None, int, _UsableDeadline]:
+    def _read_time_balance(self, target_uid: int, *, allow_unavailable_usage: bool = False,
+                           wait_for_record: bool = True) -> tuple[int | None, int, _UsableDeadline]:
         if self._preferences is None or self._timer_usage is None:
             raise BackendFailure("remaining-time status is unavailable")
         stage = "preferences"
@@ -2947,7 +3057,7 @@ class Broker:
             preferences = self._preferences.load(target_uid)
             stage = "usage"
             try:
-                use = self._read_daily_use(target_uid)
+                use = self._read_daily_use(target_uid, wait_for_record=wait_for_record)
             except Exception as error:
                 if not allow_unavailable_usage:
                     raise
@@ -2975,13 +3085,15 @@ class Broker:
         grant_end = sum(grant) if grant[1] and grant[0] <= epoch_second else None
         return daily, running, _UsableDeadline(daily_deadline, grant_end)
 
-    def _read_daily_use(self, uid: int, *, query: Callable[[], UsageIntervals] | None = None) -> DailyUse:
+    def _read_daily_use(self, uid: int, *, query: Callable[[], UsageIntervals] | None = None,
+                        wait_for_record: bool = True) -> DailyUse:
         """Read GNOME's counting state and Malcontent's record of completed use.
 
         The sessions come first: a stretch that ends between the two reads is
         then in the record, and its end bounds the part still counted as open.
         Stretches the broker has not recorded yet after a sign-out count too.
         They are read before the record, which has any that are gone by then.
+        On reopening, return one sample and let the expiry pass recheck later.
         """
         while True:
             try:
@@ -2992,7 +3104,8 @@ class Broker:
                                if owner == uid and end is not None)
             recorded = self._completed_usage(uid, query)
             settled = ended_at is None or any(end >= ended_at - 2 for _, end in recorded)
-            if open_since is not None or settled or self._now().timestamp() - ended_at >= USAGE_RECORD_SECONDS:
+            if (not wait_for_record or open_since is not None or settled or
+                    self._now().timestamp() - ended_at >= USAGE_RECORD_SECONDS):
                 return DailyUse(recorded + unrecorded, open_since, counted_by_broker)
             self._sleep(ALLOWANCE_CHECK_INTERVAL)
 
@@ -4656,7 +4769,7 @@ class Broker:
         try:
             if verify_expiry:
                 current = self._read_lock_session(session, deadline)
-                if not current.active or not _broker_expires(current):
+                if not current.active or _live_desktop_pairing(current) is None:
                     outcome = "superseded"
                     return None
                 if current.locked:
@@ -4676,7 +4789,7 @@ class Broker:
                 if (current := self._read_lock_session(session, deadline)).locked:
                     break
                 self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
-            if verify_expiry and not _broker_expires(current):
+            if verify_expiry and _live_desktop_pairing(current) is None:
                 raise BackendFailure("desktop pairing changed during locking")
             outcome = "locked"
             return current

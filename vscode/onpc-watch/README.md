@@ -251,6 +251,8 @@ the session transcript and chat. The Status tab places its bold **Status:** labe
 in the scrolling body immediately below the pinned one-line run summary. The title
 and both content status fields use one shared color palette; titles stay brief,
 while the content fields share the same explanatory text and formatting.
+In execution plans, unfinished task links open the brief. Completed task links
+open the matching row in the plan's queue, where the result is recorded.
 For `fix-tests`, the pinned summary retains the runner's selection-wide case
 counts during repair, including after reconnecting. Tests launched inside the
 repair session publish live progress without replacing those totals. The VM

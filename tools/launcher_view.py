@@ -7,6 +7,12 @@ def plan_counts(tasks, active=None):
     return completed, len(tasks) - completed, len(tasks)
 
 
+def observed_plan(root, projection):
+    from execution_plan import Plan
+    path, queue = projection['plan'], projection.get('queue')
+    return Plan(root, path, queue) if queue is not None else Plan.load(root, path)
+
+
 def observed_plan_totals(root, run, reader):
     """Count the whole active queue, independent of run limits and pointer edits."""
     try:
@@ -22,9 +28,8 @@ def observed_plan_totals(root, run, reader):
             # Their retained queue still supplies totals until reattachment.
             return plan_counts(state['queue_before'], active)
         return None
-    from execution_plan import Plan, queue_state
-    path, queue = projection['plan'], projection.get('queue')
-    plan = Plan(root, path, queue) if queue is not None else Plan.load(root, path)
+    from execution_plan import queue_state
+    plan = observed_plan(root, projection)
     _, tasks = queue_state(plan.root, plan.path, plan.queue, validate_pointer=False)
     return plan_counts(tasks, active)
 

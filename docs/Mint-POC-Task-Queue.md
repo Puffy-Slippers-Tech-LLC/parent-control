@@ -5,7 +5,7 @@
 | Done | ID | Task | Requires | Scope | Estimate |
 | --- | --- | --- | --- | --- | --- |
 | [x] | 001 | Confirm the Mint test machines are ready | Baseline | Prove a clean, repeatable Mint 27 maintenance run | VM 91 passed twice |
-| [ ] | 002 | [Find the smallest set of packages Mint needs](Mint-POC-Tasks/002.md) | 001 | Resolve the DEB on Mint and exercise its native dependencies | 2–4 h |
+| [x] | 002 | Find the smallest set of packages Mint needs | 001 | Resolve the DEB on Mint and exercise its native dependencies | 27 additions. Mint checks passed. |
 | [ ] | 003 | [Follow a child from sign-in back to the same work](Mint-POC-Tasks/003.md) | 001 | Stock sign-in, lock, return, authentication and safe observation | 2–4 h |
 | [ ] | 004 | [Start the right desktop without asking the child to choose](Mint-POC-Tasks/004.md) | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | 4–8 h |
 | [ ] | 005 | [Check that the lock protects open work](Mint-POC-Tasks/005.md) | 003 | Native lock confirmation, direct authentication and recovery | 4–8 h |
@@ -81,3 +81,81 @@ into the new plan so it stands alone.
   returned to the active greeter. Each `stop` passed the baseline restoration
   audit, and `status` confirmed the guest was off. This establishes stock Mint
   maintenance readiness for the investigation.
+
+### 002 — Native package closure on Mint 27 Cinnamon
+
+Use the existing Ubuntu 26.04 DEB's [relationships](../debian/control) with
+these changes for the Mint pairing. Replace `gdm3 | sddm` with `lightdm`,
+and `gnome-shell | plasma-session-wayland` with
+`cinnamon, cinnamon-session, slick-greeter`. Omit the Qt Layer Shell
+alternative and both Ubuntu notifier packages for this pairing. Depend on
+`mate-polkit`, which already supplies
+`/usr/libexec/polkit-mate-authentication-agent-1` on Mint. The current
+station service invokes that executable directly, and
+`mate-polkit-bin` only adds a launcher wrapper. Cinnamon supplies its own
+desktop agent. Keep GNOME Kiosk and both GNOME Session packages for the
+dedicated station, plus the remaining shared dependencies. Preserve the
+other pairings' requirements in the implementation.
+
+| APT transaction on the prepared baseline | New packages | Archive / added disk |
+| --- | ---: | ---: |
+| Current Ubuntu 26.04 DEB relationships, with recommendations | 147 | 126.58 / 315.31 MB |
+| Current relationships with SDDM and Plasma selected, with recommendations | 602 | 375.15 / 1,330.03 MB |
+| Mint candidate, with recommendations | 34 | 37.90 / 146.07 MB |
+| Mint candidate, required packages only | 27 | 37.58 / 143.80 MB |
+
+- All four simulations had zero removals and upgrades. The current DEB
+  selected GDM, GNOME Shell and Ubuntu Session. Choosing SDDM and Plasma
+  selected Qt Layer Shell and the KDE Polkit agent. The Mint candidate kept
+  the stock greeter and desktop. Its seven optional additions were the two
+  GNOME Kiosk sample sessions, GNOME Text Editor and its three libraries,
+  and `systemd-oomd`. Keeping `update-notifier-common` alone added ten
+  packages with recommendations, including Ubuntu's release-upgrade tools.
+  The native DEB payload audit found no overlapping files.
+- On VM 91, `apt-get -s satisfy` resolved the exact binary relationships.
+  Use `apt-get --download-only --no-install-recommends --no-remove satisfy`
+  with the candidate relationships in an owned maintenance guest, then
+  `apt-get --no-download --no-install-recommends --no-remove satisfy` for
+  the reviewed transaction. This used signed Mint Adrien and Ubuntu Resolute
+  archives under the guest's existing pins. The live install added the 27
+  packages and the wrapper as a comparison, then removed the wrapper and
+  retested. A fresh restored baseline reproduced the 27-package closure.
+- `cinnamon-common` owns the X11 and Wayland entries. `cinnamon` owns their
+  wrapper, and `cinnamon-session` supplies the session binary. LightDM
+  loaded Slick Greeter on the active X11 VT after reboot. Its native session
+  catalogue still contained both Cinnamon choices, the configured default
+  was `cinnamon`, and the account provider listed the same five local
+  accounts. The `sudo` group agreed with AccountsService administrator
+  flags. eCryptfs was available in the kernel and its PAM hooks remained
+  intact. The prepared accounts used ordinary ext4 homes, so encrypted
+  home unlock remains unmeasured.
+- Resolute's GNOME Kiosk `50.0-1` and GNOME Session `50.1-0ubuntu0.2`
+  supplied the compositor, session executable and user targets. GJS
+  `1.88.0-1` and Python GI imported GTK, Adwaita, GStreamer, Malcontent
+  and WebKit. A GTK/WebKit sample mapped on the headless Kiosk Wayland
+  display after reboot without the wrapper. This exercised the libraries
+  and compositor. The dedicated station's greeter handoff and authentication
+  remain checks for task 008.
+- Malcontent `0.14.0-0ubuntu1.2` initially lost its bus names. Reloading
+  the system bus after its service users existed and starting the timer,
+  extension agent and web service brought all three up. They exit cleanly
+  when idle and activate on demand. AccountsService `23.13.9-8ubuntu5.2`
+  exposed the packaged extensions. LightDM's PAM account check allowed the
+  unrestricted standard account. A timer query allowed self and administrator
+  reads and refused a different standard account, including after reboot.
+  Resolute's fapolicyd `1.3.6-1` shipped disabled, with sample rules but no
+  active rule directory. Compile rules before starting it, and wait for a
+  real decision after the daemon builds its trust database. A disposable
+  UID-scoped rule denied one account's execution and allowed the same file
+  for another. This passed again after reboot. Follow the existing
+  [activation ordering](../packaging/lifecycle/postinst.in).
+- Mint Update Manager `7.1.14` uses Mint's APTKit `1.1.9`. Its restart
+  banner follows its kernel and NVIDIA update rules. For the future Mint
+  DEB, have the [package lifecycle](../packaging/ubuntu.inc) write the
+  standard `/run/reboot-required` and `/run/reboot-required.pkgs` markers
+  directly when the Ubuntu helper is absent. Keep the product's transaction
+  notice and verify presentation through Mint's update route in task 011.
+  Ubuntu still lists the measured Malcontent version as affected by
+  CVE-2026-44931. Apply the
+  [supported-package review policy](Threat-Model.md#supported-claims-limitations-and-release-blockers).
+  [Ubuntu advisory](https://github.com/canonical/ubuntu-security-notices/blob/main/osv/cve/2026/UBUNTU-CVE-2026-44931.json)

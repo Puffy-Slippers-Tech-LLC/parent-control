@@ -1,7 +1,7 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **029 — [Check that a child's apps cannot approve an unlock](Fedora-KDE-Tasks/029.md)**.
+Next task: **030 — [Check that the screen locks again when KDE's window manager restarts](Fedora-KDE-Tasks/030.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).
@@ -10,7 +10,7 @@ Tasks 029 and 030 cover the two [lock checks](SystemDesign/Plasma.md#plasma-68-l
 left open by 011. Each needs an installed pass on both releases before
 the plan can close. 029 found the lock screen open to the child's own
 processes, so 031 first added a [product protection](SystemDesign/Plasma.md#plasma-68-lock-screen)
-that 029 then verifies.
+that 029 then verified on both releases. 030 is still open.
 At the developer's request, 032 asks the same question of the GNOME lock.
 Both `official_support` flags stay off until the owner
 enables them. Publishing is outside this plan.

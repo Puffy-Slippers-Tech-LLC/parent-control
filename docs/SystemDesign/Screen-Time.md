@@ -521,7 +521,8 @@ owns commit and undo. Daily renewal adds no fixed credit.
 
 **Pause timer** for a one-time grant first locks the child's unlocked graphical
 sessions through logind's `LockSession` and waits up to five seconds each for
-`LockedHint`. From the overlay this includes the caller's own session. The
+`LockedHint`, repeating an unconfirmed request once a second. From the overlay
+this includes the caller's own session. The
 station refuses while the child's desktop is active and unlocked, so there it
 only locks a session that a raw VT switch left unlocked. The broker then reads
 daily use. GNOME [can still be counting behind the lock](#native-usage-after-switch-user),

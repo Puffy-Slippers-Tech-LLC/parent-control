@@ -64,6 +64,9 @@ TRANSACTION_WAIT_SECONDS = 30
 TIME_STATUS_RETRY_TRANSACTIONS = frozenset({"plasma-policy", "snap-policy"})
 SESSION_LOCK_TIMEOUT_SECONDS = 5
 SESSION_LOCK_POLL_SECONDS = 0.05
+# A request that reaches a Plasma lock screen still starting ends that process.
+# Repeat only an unconfirmed request, and no faster than this.
+SESSION_LOCK_REPEAT_SECONDS = 1
 EXPIRY_LOCK_WINDOW_SECONDS = 15
 EXPIRY_LOCK_RETRY_SECONDS = 1
 ZERO_TIME_LOCK_CHECK_SECONDS = 1
@@ -4659,12 +4662,19 @@ class Broker:
                 if current.locked:
                     outcome = "locked"
                     return current
-            try:
-                self._sessions.lock(session.session_id, timeout_seconds=self._lock_time_remaining(deadline))
-            except Exception as error:
-                raise BackendFailure("could not lock desktop session") from error
-            outcome = "lock-unconfirmed"
-            while not (current := self._read_lock_session(session, deadline)).locked:
+            repeat_at = None
+            while True:
+                # Logind hands a request to the running lock screen only. A
+                # compositor that is restarting never hears it, so ask again.
+                if repeat_at is None or self._monotonic() >= repeat_at:
+                    try:
+                        self._sessions.lock(session.session_id, timeout_seconds=self._lock_time_remaining(deadline))
+                    except Exception as error:
+                        raise BackendFailure("could not lock desktop session") from error
+                    outcome = "lock-unconfirmed"
+                    repeat_at = self._monotonic() + SESSION_LOCK_REPEAT_SECONDS
+                if (current := self._read_lock_session(session, deadline)).locked:
+                    break
                 self._sleep(min(SESSION_LOCK_POLL_SECONDS, self._lock_time_remaining(deadline)))
             if verify_expiry and not _broker_expires(current):
                 raise BackendFailure("desktop pairing changed during locking")

@@ -9,7 +9,7 @@ verify a sign-in. The distribution determines how to install the hooks.
 | Target | Sign-in and desktop | Package | Status |
 | --- | --- | --- | --- |
 | [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | [Qualified](#kubuntu-qualification-result) on x86_64; not yet marked officially supported |
-| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | [Qualified](#fedora-kde-qualification-result) on x86_64, with one lock check still open; not yet marked officially supported |
+| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | [Qualified](#fedora-kde-qualification-result) on x86_64; not yet marked officially supported |
 
 The [Fedora RPM](../Fedora-Packaging.md) activates each complete desktop
 pair without changing the default login manager. Released GNOME installations
@@ -544,16 +544,41 @@ with the same result and kept these times. The desktop stayed locked
 during the check. With time available the child's password then reopened
 the same desktop.
 
+**Compositor restart.** KWin owns the lock screen, and the child can
+restart KWin over the session bus. The lock screen ends with it. Running Qt
+programs reconnect to the new KWin and GTK programs close. Logind's hint
+keeps its value across the restart. With the hint still true,
+[the new KWin locks by itself](https://invent.kde.org/plasma/kscreenlocker/-/blob/v6.8.4/ksldapp.cpp)
+as it starts. Once the child has cleared the hint, only the check at zero
+brings the lock back. Its first request can go out while no KWin is
+listening, so the broker
+[repeats an unconfirmed request](#usage-expiry-and-recovery).
+
+On 2027-01-01 system 326 restarted KWin twice from the child's account at
+zero on Fedora KDE 44, Fedora KDE 45 and Kubuntu 26.04: once under the true
+hint and once after the child had cleared it. Each time the compositor
+changed, the session stayed the same and the native lock was back within
+the check's five-second limit. After the cleared hint the broker logged
+the loss and confirmed the new lock by itself. Typed input stayed blocked
+until time was restored. The child then used new work in the same session,
+because the restart had closed the GTK test window. Probes on a Fedora
+KDE 45 guest that day gave the times. Under the true hint the lock
+returned 0.5–0.65 seconds after each of nine restarts. After a cleared
+hint, four of eight restarts left the desktop without a lock for 6.2–6.6
+seconds before the broker repeated its request. With the repeat, ten of
+ten relocked in 0.6–1.5 seconds. Many restarts in a row exhaust systemd's
+restart limit for the Plasma shell, which leaves the session without its
+panels.
+
 Treat logind's [`LockedHint`](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
 as a wake-up only. Writing the hint from the broker cannot guarantee
 notification of a later unlock. The user can change it again and a
 repeated value need not produce a signal.
 Retain [native confirmation, deadlines and retries](#usage-expiry-and-recovery).
 The [installed expiry check](../../tests/integration/system_plasma_expiry.py)
-passed on both guests with a false locked report from the child and with the
-broker stopped across the deadline. **Open before support:** loss of lock
-after a compositor restart with a stale hint. A periodic pass alone gives no
-guarantee of prompt relocking.
+passed on both guests with a false locked report from the child, with the
+broker stopped across the deadline and across a compositor restart with a
+stale hint.
 
 Avoid a system-wide poll or ptrace policy change. A usable desktop at zero
 [blocks support](../Threat-Model.md#supported-claims-limitations-and-release-blockers).
@@ -594,7 +619,12 @@ At the deadline, recheck usable time and session identity. At zero the
 adapter locks the retained desktop, keeps its apps open and leaves other
 users' sessions usable. Reuse what the broker does at a soft-app end: the
 usable-time deadline joins the pass that already wakes for that end, and the
-lock goes through logind and waits for [native confirmation](#direct-plasma-unlock). Logind lock,
+lock goes through logind and waits for [native confirmation](#direct-plasma-unlock). Logind
+hands a lock request only to a lock screen service that is running. The
+broker repeats an unconfirmed request once a second within its five-second
+wait, so a compositor that was restarting hears the next one. It repeats no
+faster and only while no lock is confirmed, because a request that reaches a
+lock screen process still starting [ends that process](#fedora-kde-observations). Logind lock,
 switch, session, sleep and shutdown signals also wake the pass, which applies
 deadlines before its policy sync. A deadline runs only
 while the desktop is in use; switching back rechecks it. Confirm the native
@@ -1429,10 +1459,7 @@ The qualification has these limits:
 - The lock screen is [not isolated](#plasma-68-lock-screen) from the
   child's other processes under the stock `ptrace_scope=0`. The broker
   instead locks a desktop without time again each time its lock ends
-  without approval.
-- One [lock check](#plasma-68-lock-screen) was not run and stays required
-  before official support: loss of lock after a compositor restart with a
-  stale hint.
+  without approval, including when the child restarts KWin.
 - Binding the graphics device to the selected login is
   [open](#fedora-kde-observations).
 - Whether KWin's emergency screen counts as locked is undecided. Recovery
@@ -1522,7 +1549,7 @@ deadline, suspend and usage charged once. Two parts of
 isolation of the lock screen's authentication worker under the stock
 `ptrace_scope=0`, and loss of lock after a compositor restart with a stale
 hint. The first was checked on 31 December 2026 and 1 January 2027. The
-second stays required before support.
+second [passed on 1 January 2027](#plasma-68-lock-screen) on both guests.
 
 **Station checks.** On 26 December 2026 installed check 267 and E2E case
 286 passed on both guests. With Plasma or GNOME selected, the tile opened

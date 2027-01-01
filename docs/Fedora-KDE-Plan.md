@@ -1,16 +1,18 @@
 # Fedora KDE Plasma Desktop 44 and 45
 
 Task queue: [Ordered task queue](Fedora-KDE-Task-Queue.md).
-Next task: **030 — [Check that the screen locks again when KDE's window manager restarts](Fedora-KDE-Tasks/030.md)**.
+Next task: **032 — [Check whether a child's apps can get past the GNOME lock screen, and stop it if they can](Fedora-KDE-Tasks/032.md)**.
 
 Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 [KDE Plasma on Wayland with Plasma Login Manager](SystemDesign/Plasma.md#fedora-kde-44-and-45).
 Task 019 recorded both releases as [qualified with limits](SystemDesign/Plasma.md#fedora-kde-qualification-result).
-Tasks 029 and 030 cover the two [lock checks](SystemDesign/Plasma.md#plasma-68-lock-screen)
-left open by 011. Each needs an installed pass on both releases before
-the plan can close. 029 found the lock screen open to the child's own
-processes, so 031 first added a [product protection](SystemDesign/Plasma.md#plasma-68-lock-screen)
-that 029 then verified on both releases. 030 is still open.
+Tasks 029 and 030 covered the two [lock checks](SystemDesign/Plasma.md#plasma-68-lock-screen)
+left open by 011, and both passed on both releases. 029 found the lock
+screen open to the child's own processes, so 031 first added a
+[product protection](SystemDesign/Plasma.md#plasma-68-lock-screen) that
+029 then verified. 030 found that a window manager restart could leave a
+desktop without time unlocked for about six seconds. The broker now
+repeats its lock request, and the desktop locks again within seconds.
 At the developer's request, 032 asks the same question of the GNOME lock.
 Both `official_support` flags stay off until the owner
 enables them. Publishing is outside this plan.

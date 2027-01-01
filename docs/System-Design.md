@@ -21,7 +21,7 @@ Package dependencies and native integration checks still apply.
 Each [Fedora 44 and 45 RPM](Fedora-Packaging.md) includes GDM with GNOME
 and Plasma Login Manager with Plasma Wayland. The Plasma pairing is
 [qualified](SystemDesign/Plasma.md#fedora-kde-qualification-result) on both
-releases, with one lock check still open, but not yet marked officially supported.
+releases but not yet marked officially supported.
 Both package formats share the payload map, lifecycle templates and activation
 classifier.
 The specification owns customer actions and results. This design describes the

@@ -3170,6 +3170,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-suspend-return': ('child', 'child'),
             'plasma-expiry-untrusted-report-return': ('child', 'child'),
             'plasma-expiry-confirmation-retry-return': ('child', 'child'),
+            'plasma-expiry-compositor-restart-return': ('child', 'child'),
         })
         keys = ({
             'plasma-policy-baseline-key': 'child',
@@ -3185,6 +3186,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-reader-lock': 'child',
             'plasma-expiry-untrusted-report-lock': 'child',
             'plasma-expiry-confirmation-retry-lock': 'child',
+            'plasma-expiry-compositor-restart-lock': 'child',
         })
         suspend = ('plasma-expiry-suspend',) if case == PLASMA_EXPIRY_CASE else ()
         # On Fedora KDE system 325 twice wakes the child's lock screen once it

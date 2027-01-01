@@ -5449,6 +5449,28 @@ def test_an_unconfirmed_lock_is_reported_and_retried_within_the_original_window(
         ("core.usable-time-end", {"outcome": "locked"}))
 
 
+def test_a_lock_request_that_nothing_heard_is_repeated_until_the_desktop_locks(plasma, saved_time_events):
+    state, logind = plasma, plasma.logind
+    state.sleep(state.broker.apply_usable_time())
+    requests = []
+
+    def restarting_compositor(path):
+        # Logind hands a request to the running lock screen only.
+        requests.append(state.monotonic())
+        if len(requests) == 3:
+            logind.update(path, locked=True)
+
+    logind.on_lock = restarting_compositor
+    started = state.monotonic()
+    with mock.patch(FAILURE_SINK) as reported:
+        assert state.broker.apply_usable_time() is None
+    reported.assert_not_called()
+    assert logind.sessions[state.path].locked
+    assert [round(request - started) for request in requests] == [0, 1, 2]
+    saved_time_events(("grant.lock", {"operation": "usable-time-end", "surface": "other", "outcome": "locked"}),
+                      ("core.usable-time-end", {"outcome": "locked"}))
+
+
 @pytest.mark.parametrize("history", ("daily deadline", "cold grant", "cold daily and grant"))
 def test_unconfirmed_locks_do_not_extend_the_original_retry_window(plasma, history):
     state, logind = plasma, plasma.logind
@@ -5486,6 +5508,7 @@ def test_a_slow_retry_pass_does_not_request_a_late_lock(plasma, delay_in):
     lock = mock.Mock()
     logind.on_lock = lock
     state.sleep(state.broker.apply_usable_time())
+    asked = lock.call_count  # The first attempt went unconfirmed.
     read = state.usage.query_usage.side_effect
 
     def slow_read(*args, **options):
@@ -5498,7 +5521,7 @@ def test_a_slow_retry_pass_does_not_request_a_late_lock(plasma, delay_in):
     else:
         state.sleep(10)
         assert state.broker.apply_usable_time(retrying_lock=True) is None
-    lock.assert_called_once_with(state.path)
+    assert asked and lock.call_count == asked
     assert not logind.sessions[state.path].locked
 
     # Ordinary enforcement can still protect the retained desktop after the outage.
@@ -5556,7 +5579,7 @@ def test_a_fractional_daily_read_does_not_move_the_original_lock_deadline(plasma
 
     # There is time for the first confirmation deadline, then less than a second remains.
     assert state.broker.apply_usable_time() is None
-    logind.on_lock.assert_called_once_with(state.path)
+    assert logind.on_lock.call_args_list == [mock.call(state.path)] * 5  # One request each second.
     assert not logind.sessions[state.path].locked
 
 
@@ -5574,7 +5597,7 @@ def test_a_slow_read_crossing_expiry_still_leaves_time_for_a_lock_retry(plasma):
     state.usage.query_usage.side_effect = slow_first_read
     first_lock = logind.on_lock = mock.Mock()
     retry = state.broker.apply_usable_time()
-    first_lock.assert_called_once_with(state.path)
+    first_lock.assert_called_with(state.path)
     assert not logind.sessions[state.path].locked
 
     assert retry is not None
@@ -5594,6 +5617,7 @@ def test_renewing_time_during_a_lock_retry_keeps_the_desktop_open(plasma, daily_
     lock = mock.Mock()
     logind.on_lock = lock
     state.sleep(state.broker.apply_usable_time())
+    asked = lock.call_count  # The first attempt went unconfirmed.
     acquire = state.broker._acquire_request_lock
     state.usage.query_usage.side_effect = OSError("completed use is unavailable")
 
@@ -5604,7 +5628,7 @@ def test_renewing_time_during_a_lock_retry_keeps_the_desktop_open(plasma, daily_
     with mock.patch.object(state.broker, "_acquire_request_lock", side_effect=renew_before_recheck):
         assert state.broker.apply_usable_time() == 300
 
-    lock.assert_called_once_with(state.path)
+    assert asked and lock.call_count == asked
     assert not logind.sessions[state.path].locked
 
 
@@ -6440,7 +6464,8 @@ def test_pause_bounds_its_wait_for_the_lock(pause_transaction, failure, saved_ti
     state.sessions.lock.side_effect = OSError(PRIVATE_DIAGNOSTIC_INPUT) if failure == "request-failed" else None
     with pytest.raises(BackendFailure):
         state.pause(before.revision, caller=1001)
-    state.sessions.lock.assert_called_once()
+    # A request that stays unconfirmed is repeated each second of the wait.
+    assert state.sessions.lock.call_count == (1 if failure == "request-failed" else 5)
     assert state.elapsed() == pytest.approx(0 if failure == "request-failed" else 5)
     assert state.record() == before and state.writes == []
     saved_time_events(

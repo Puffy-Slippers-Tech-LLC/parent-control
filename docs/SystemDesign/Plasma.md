@@ -9,7 +9,7 @@ verify a sign-in. The distribution determines how to install the hooks.
 | Target | Sign-in and desktop | Package | Status |
 | --- | --- | --- | --- |
 | [Kubuntu 26.04 LTS](#kubuntu-2604-lts) | SDDM and Plasma Wayland | Ubuntu DEB, shared with GNOME | [Qualified](#kubuntu-qualification-result) on x86_64; not yet marked officially supported |
-| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | [Qualified](#fedora-kde-qualification-result) on x86_64, with two lock checks still open; not yet marked officially supported |
+| [Fedora KDE 44 and 45](#fedora-kde-44-and-45) | Plasma Login Manager and Plasma Wayland | Fedora Workstation RPM for that release | [Qualified](#fedora-kde-qualification-result) on x86_64, with one lock check still open; not yet marked officially supported |
 
 The [Fedora RPM](../Fedora-Packaging.md) activates each complete desktop
 pair without changing the default login manager. Released GNOME installations
@@ -492,7 +492,7 @@ Keep the same kernel peer, greeter parentage, KWin, seat and device
 checks before and after authentication. Only the current attempt on the
 same locked session may reach `EnterLockedDesktop`.
 
-**Open before support.** The lock screen is not isolated from the child's
+**Not isolated.** The lock screen is not isolated from the child's
 other processes under the stock `ptrace_scope=0`. On 2026-12-31
 [system 325](../../tests/integration/system_plasma_session_policy.py)
 checked both Fedora KDE guests with SELinux enforcing during a live
@@ -505,9 +505,9 @@ The greeter also kept accepting connections where it
 after the workers had connected. The check measured access only and
 attempted no unlock. An ordinary child process is
 [in scope](../Threat-Model.md#scope-and-attacker) even when the defect lies
-in a native service. The product must therefore keep a child without time
-out of the desktop when the lock screen opens without the broker's
-approval.
+in a native service. The product therefore does not rely on this
+isolation. It keeps a child without time out of the desktop when the lock
+screen opens without the broker's approval.
 
 **Lock loss at zero.** Each pass keeps the desktops it leaves natively
 locked with no usable time. While it waits for the next pass, the broker
@@ -538,6 +538,11 @@ desktop. Locking again after every loss is the designed response, as
 decided on 2027-01-01. A program that repeats the unlock is locked out
 again each time. The broker adds no sign-out, frozen session or other
 barrier.
+
+A later run that day on each Fedora KDE guest repeated the access check
+with the same result and kept these times. The desktop stayed locked
+during the check. With time available the child's password then reopened
+the same desktop.
 
 Treat logind's [`LockedHint`](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
 as a wake-up only. Writing the hint from the broker cannot guarantee
@@ -1421,10 +1426,13 @@ owner enables them, so the Parent App still shows its experimental notice.
 
 The qualification has these limits:
 
-- Two [lock checks](#plasma-68-lock-screen) were not run and stay required
-  before official support. They are same-user isolation of the lock screen's
-  authentication worker under the stock `ptrace_scope=0`, and loss of lock
-  after a compositor restart with a stale hint.
+- The lock screen is [not isolated](#plasma-68-lock-screen) from the
+  child's other processes under the stock `ptrace_scope=0`. The broker
+  instead locks a desktop without time again each time its lock ends
+  without approval.
+- One [lock check](#plasma-68-lock-screen) was not run and stays required
+  before official support: loss of lock after a compositor restart with a
+  stale hint.
 - Binding the graphics device to the selected login is
   [open](#fedora-kde-observations).
 - Whether KWin's emergency screen counts as locked is undecided. Recovery
@@ -1452,7 +1460,7 @@ These are observations, with no minor-version check in the design.
 | --- | --- |
 | `display-manager.service` resolves to `plasmalogin.service`. The Wayland greeter ran as `plasmalogin` on `seat0` with service `plasmalogin-greeter`. The daemon exports `org.freedesktop.DisplayManager.Seats`. | Use the public display-manager and logind interfaces. The daemon's [call order](#shared-greeter-checks) settles observation ordering. |
 | The fresh session leader was `plasmalogin-helper` with `--start` and the vendor command `/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland`. KWin inherited `DESKTOP_SESSION=/usr/share/wayland-sessions/plasma.desktop`. logind reported `plasmalogin`, `wayland` and `KDE`. | Check the effective entry again after gate sync. Confirm the path at PAM session open. The desktop environment alone cannot establish what PAM saw. |
-| On lock, KWin launched `kscreenlocker_greet` with a live `WAYLAND_SOCKET` and no `--ksldfd`. Its children included `kscreenlocker_worker` for `kde` and `kde-fingerprint`. | The [existing locker checks](#direct-plasma-unlock) cover this process layout. Worker isolation [stays open](#plasma-68-lock-screen). |
+| On lock, KWin launched `kscreenlocker_greet` with a live `WAYLAND_SOCKET` and no `--ksldfd`. Its children included `kscreenlocker_worker` for `kde` and `kde-fingerprint`. | The [existing locker checks](#direct-plasma-unlock) cover this process layout. The product does [not rely](#plasma-68-lock-screen) on worker isolation. |
 | The login and locker PAM files matched across releases. Both use authselect `local` with `with-silent-lastlog` and `with-mdns4`. The login services live under `/usr/lib/pam.d`. | Use one Fedora adapter. Validate the effective includes and controls, including the profile's selected features. |
 | `plasma-workspace` owns `/etc/pam.d/kde`, `kde-fingerprint` and `kde-smartcard` as `%config(noreplace)`. Neither guest supplies `kde-face` or `kde-u2f`. | Keep all five locker hooks. Track the owner of the actual PAM files during updates. |
 | dbus-broker 37 runs with targeted SELinux policy. The default label for the Plasma runtime directory and files is `var_run_t`. | Check creation, replacement and reload under [enforcing SELinux](#selinux-and-the-system-bus). |
@@ -1510,10 +1518,11 @@ removed. The same installed check found no related SELinux denial.
 rules on open and new connections, immediate authentication despite
 conflicting user settings, false locked reports, a broker stop across the
 deadline, suspend and usage charged once. Two parts of
-[lock integrity](#plasma-68-lock-screen) were left unchecked and stay
-required before support: same-user isolation of the lock screen's
-authentication worker under the stock `ptrace_scope=0`, and loss of lock
-after a compositor restart with a stale hint.
+[lock integrity](#plasma-68-lock-screen) were left unchecked: same-user
+isolation of the lock screen's authentication worker under the stock
+`ptrace_scope=0`, and loss of lock after a compositor restart with a stale
+hint. The first was checked on 31 December 2026 and 1 January 2027. The
+second stays required before support.
 
 **Station checks.** On 26 December 2026 installed check 267 and E2E case
 286 passed on both guests. With Plasma or GNOME selected, the tile opened

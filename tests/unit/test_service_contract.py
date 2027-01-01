@@ -976,6 +976,7 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     service._policy_pass_wake = mock.Mock(wait=mock.Mock(side_effect=wait))
     service.accounts = mock.Mock()
     service.broker = mock.Mock()
+    service.broker.zero_time_locks_hold.return_value = None  # No desktop is locked at zero.
     elapsed = 0
 
     def sync():
@@ -1014,7 +1015,8 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     if plasma_policy:
         first_wake.append("broker.reconcile_plasma_policy")
     first_wake.extend(("accounts.sync_execution_policy", "broker.observe_grants"))
-    actions = [name for name, *_ in order.mock_calls if name != "broker.expiry_lock_retry_delay"]
+    actions = [name for name, *_ in order.mock_calls
+               if name not in ("broker.expiry_lock_retry_delay", "broker.zero_time_locks_hold")]
     assert actions[:len(first_wake)] == first_wake
     assert service.broker.reconcile_plasma_policy.call_count == (3 - deferred if plasma_policy else 0)
     assert waits == [12.5, expected_wait, 30, 30]
@@ -1025,6 +1027,35 @@ def test_the_policy_pass_applies_deadlines_first_and_wakes_for_the_next_one(
     ]
     assert service.broker.retry_session_entries.call_count == 4 - deferred
     assert service.accounts.sync_execution_policy.call_count == service.broker.observe_grants.call_count == 3 - deferred
+
+
+@pytest.mark.parametrize("ending, checks, expected_waits", (
+    ("nothing is locked at zero", (None,), [30]),
+    ("the lock is gone", (True, True, False), [1, 1]),
+    ("logind or a grant wakes the pass", (True, True), [1, 1]),
+    ("the next pass is due", (True, True, True), [1, 1, 0.5]),
+))
+def test_the_wait_between_passes_checks_a_desktop_locked_at_zero_every_second(ending, checks, expected_waits):
+    service = Service.__new__(Service)
+    service.broker = mock.Mock()
+    service.broker.zero_time_locks_hold.side_effect = checks
+    elapsed = 0
+    waits = []
+
+    def wait(timeout):
+        nonlocal elapsed
+        waits.append(timeout)
+        elapsed += timeout
+        return ending == "logind or a grant wakes the pass" and len(waits) == 2
+
+    service._policy_pass_wake = mock.Mock(wait=mock.Mock(side_effect=wait))
+    with mock.patch("oh_no_parent_control.service.time.monotonic", side_effect=lambda: elapsed):
+        service._wait_for_pass(30 if ending == "nothing is locked at zero" else 2.5)
+
+    # A lost lock runs the pass at once; it rechecks the time and locks again.
+    assert waits == expected_waits
+    assert service.broker.zero_time_locks_hold.call_count == len(checks)
+    service._policy_pass_wake.clear.assert_called_once_with()
 
 
 def test_session_disappearance_gets_one_fast_recheck_and_records_recovery(caplog):

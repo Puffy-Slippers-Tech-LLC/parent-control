@@ -2613,8 +2613,11 @@ class HistoryObservation:
 
 def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                           *, role='child', operation='fixture-desktop-entry', greeter='gdm', retained=False,
-                          refused=None, station=None, plasma=None, actions=None):
-    """Enter a fixture desktop, or take one request-station or Plasma step, under the installed runner's live lease."""
+                          refused=None, station=None, plasma=None, actions=None, stop_before=None):
+    """Enter a fixture desktop, or take one request-station or Plasma step, under the installed runner's live lease.
+
+    `stop_before` ends the step when its plan reaches that stage, keeping the stages completed before it.
+    """
     sys.path.insert(0, str(ROOT / 'tests/e2e'))
     from desktop_session import fixture_desktop_plan, fixture_plasma_plan, fixture_station_plan, run_attached
     from provenance import VerifiedInputs
@@ -2637,7 +2640,7 @@ def enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture
     with ledger.measure('test', operation=operation):
         result = run_attached(output, lease, vm, ledger, plan,
             expected_inputs=verified.source_files, verified=verified, actions=actions,
-            stop_before=plan.stages[-1] if interrupted else None,
+            stop_before=plan.stages[-1] if interrupted else stop_before,
             progress=lambda stage, observed: log('stage:' + operation + '-' + stage))
     (output / 'result.json').write_bytes(baseline.encode(result))
     return result
@@ -3150,6 +3153,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-policy-child-protected': ('child', None),
             'plasma-policy-child-grant': ('child', 'child'),
             'plasma-policy-child-after-soft-end': ('child', 'child'),
+            'plasma-policy-child-last-minutes': ('child', 'child'),
+            'plasma-policy-child-after-relock': ('child', 'child'),
         } if policy else {
             'sddm-station-child-initial': ('child', None),
             'sddm-station-child-next': ('child', None),
@@ -3171,6 +3176,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-policy-live-key': 'child',
             'plasma-policy-peer-key': 'other',
             'plasma-policy-fresh-key': 'child',
+            # One key after each lock that system 325's zero-time stage ends as root.
+            **{f'plasma-policy-relock-{attempt}-key': 'child'
+               for attempt in ('first', 'second', 'third', 'stale-report')},
         } if policy else {} if station else {
             'plasma-expiry-lock-outage': 'child',
             'plasma-expiry-lock-restarted': 'child',
@@ -3179,6 +3187,11 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             'plasma-expiry-confirmation-retry-lock': 'child',
         })
         suspend = ('plasma-expiry-suspend',) if case == PLASMA_EXPIRY_CASE else ()
+        # On Fedora KDE system 325 twice wakes the child's lock screen once it
+        # is ready, stopping after the wake keys, and later answers another one.
+        unlocks = {'plasma-policy-worker-wake': 'child-woken',
+                   'plasma-policy-worker-debug-wake': 'child-woken',
+                   'plasma-policy-worker-unlock': None} if policy else {}
         if case == PLASMA_REPLACEMENT_CASE:
             # System 331 opens no desktop; its root caller stands in for the login manager's helpers.
             entries, keys = {}, {}
@@ -3209,6 +3222,11 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                             'plasma-expiry:locked-input-proof')
                 send_vnc_key(lease, 'shift')
                 return
+            if operation in unlocks:
+                enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
+                                      operation=operation, greeter=provider, plasma='unlock',
+                                      stop_before=unlocks[operation])
+                return
             if operation in stations:
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                       operation=operation, greeter=provider, station=stations[operation])
@@ -3229,7 +3247,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         # Keep one SSH session through Plasma entry and the expiry history's suspend.
         with vm.persistent_session(across_suspend=bool(suspend)):
             vm.call(guest_command(run, 'prepare-activation-greeter'), timeout=180)
-            request = fixture_desktop_request(vm, run, enter, *entries, *keys, *suspend, *stations, named=True)
+            request = fixture_desktop_request(vm, run, enter, *entries, *keys, *suspend, *stations, *unlocks,
+                                              named=True)
             run_phase('session', on_output=request)
 
     run = lease.state['run']

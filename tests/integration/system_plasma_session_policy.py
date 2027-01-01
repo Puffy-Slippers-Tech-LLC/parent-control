@@ -21,10 +21,11 @@ from system_caller import PersistentCaller, TextAgent, drop_identity
 from system_enforcement import native_paths, observe_launch, provision_native
 from system_entry_retry import desktop_session, owned_file, reload_bus
 from system_graphical_expiry import wait_for
-from system_kiosk_confinement import user_command
-from system_plasma_expiry import installed_adapters, original_desktop
+from system_kiosk_confinement import exited, user_command
+from system_plasma_expiry import installed_adapters, original_desktop, same_desktop, write_reported_lock
 from system_product_failures import allow_product_fault
 from system_saved_time_lock import grant_status, temporary_password, timer_unavailable
+from system_sddm_station import session_control
 from system_session_expiry import LIMITS, identities
 from system_usage_checkpoint import Trace, bus_identity, is_reply, values
 
@@ -53,6 +54,65 @@ LockGrace[en_US][$i]=600
 Lock[en_US][$i]=false
 '''
 LOCKER_PATHS = ('system.kdeglobals', 'kdeglobals', 'kscreenlockerrc')
+LOCKER_HELPER = 'oh-no-parent-control-plasma-locker-auth'
+LOCKER_CHECK = b'/usr/libexec/oh-no-parent-control-plasma-locker-check'
+# KScreenLocker 6.8 leaves its greeter and worker traceable while their debug
+# output is on, which Qt also reads from this file of the user's.
+QT_LOGGING = '.config/QtProject/qtlogging.ini'
+DEBUG_LOGGING = b'[Rules]\nkscreenlocker*.debug=true\n'
+OPEN = {'memory': 'allowed', 'descriptors': ['allowed']}
+CLOSED = {'memory': 'denied', 'descriptors': ['denied']}
+# The broker checks a lock at zero every second and confirms a new lock within
+# five. Without that check its regular pass would take up to 30 seconds.
+RELOCK_SECONDS = 10
+RELOCK_ATTEMPTS = ('first', 'second', 'third', 'stale-report')
+OPEN_SECONDS = 5  # Several of those checks, once time is restored
+# Runs as the child. Each request only asks the kernel for permission: a
+# granted one is closed unread, so no memory, prompt or answer is ever read.
+# The control is an ordinary process of the same account holding one socket.
+ACCESS_PROBE = r'''
+import ctypes, json, os, signal, socket, sys
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def access(request):
+    try:
+        os.close(request())
+    except PermissionError:
+        return 'denied'
+    return 'allowed'
+
+
+def duplicate(pidfd, number):
+    descriptor = libc.pidfd_getfd(pidfd, number, 0)
+    if descriptor < 0:
+        raise OSError(ctypes.get_errno(), 'pidfd_getfd')
+    return descriptor
+
+
+def probe(pid, descriptors):
+    pidfd = os.pidfd_open(pid)
+    try:
+        return {'memory': access(lambda: os.open(f'/proc/{pid}/mem', os.O_RDWR)),
+                'descriptors': sorted({access(lambda: duplicate(pidfd, number)) for number in descriptors})}
+    finally:
+        os.close(pidfd)
+
+
+held = socket.socketpair()
+control = os.fork()
+if not control:
+    signal.pause()
+try:
+    results = {name: probe(*target) for name, target in json.loads(sys.argv[1]).items()}
+    results['control'] = probe(control, [held[0].fileno()])
+finally:
+    os.kill(control, signal.SIGKILL)
+    os.waitpid(control, 0)
+with open('/proc/self/attr/current') as label:
+    print(json.dumps({'uid': os.getuid(), 'label': label.read().rstrip('\0\n'), 'results': results}))
+'''
 PROTECTED = ('Unlock', 'UnlockSession', 'UnlockSessions', 'SetIdleHint')
 CALLS = {
     'Unlock': (SESSION, '()', ()),
@@ -218,6 +278,22 @@ def native_locker(uid, identity):
     return current.locked
 
 
+def owned_processes(uid, program):
+    """Each live `program` running as `uid`, as its PID and status text."""
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            if (process / 'exe').readlink().name != program:
+                continue
+            status = (process / 'status').read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        # A nondumpable process's directory belongs to root; its status names the owner.
+        owner = re.search(r'^Uid:((?:\t\d+){4})$', status, re.M)
+        require(owner is not None, 'lock-screen-process-state')
+        if owner[1].split() == [str(uid)] * 4:
+            yield int(process.name), status
+
+
 def lock_screen_started(uid):
     """Whether the one lock screen process of `uid` survives a repeated lock request.
 
@@ -227,19 +303,10 @@ def lock_screen_started(uid):
     after the fourth.
     """
     started = []
-    for process in Path('/proc').glob('[0-9]*'):
-        try:
-            if (process / 'exe').readlink().name != 'kscreenlocker_greet':
-                continue
-            status = (process / 'status').read_text()
-        except (FileNotFoundError, ProcessLookupError):
-            continue
-        # A nondumpable process's directory belongs to root; its status names the owner.
-        owner = re.search(r'^Uid:\t(\d+)\t', status, re.M)
+    for _pid, status in owned_processes(uid, 'kscreenlocker_greet'):
         caught = re.search(r'^SigCgt:\t([0-9a-f]+)$', status, re.M)
-        require(owner is not None and caught is not None, 'lock-screen-process-state')
-        if int(owner[1]) == uid:
-            started.append(bool(int(caught[1], 16) >> signal.SIGUSR1 - 1 & 1))
+        require(caught is not None, 'lock-screen-process-state')
+        started.append(bool(int(caught[1], 16) >> signal.SIGUSR1 - 1 & 1))
     return started == [True]
 
 
@@ -284,8 +351,10 @@ def sign_out(uid, identity):
             kde_call(uid, 'org.kde.Shutdown', '/Shutdown', 'org.kde.Shutdown', 'logout')
         else:
             guest.run(['loginctl', 'terminate-session', identity[0]], timeout=30)
+    # Fedora 45 starts `oo7-daemon-login` in the login at sign-in. It keeps a
+    # signed-out login listed as closing until two minutes after that sign-in.
     wait_for(lambda: logind.find(current.path, timeout_seconds=5) is None,
-             'plasma-policy:session-not-signed-out')
+             'plasma-policy:session-not-signed-out', timeout=150)
     logind.verify_owner(timeout_seconds=5)
 
 
@@ -617,6 +686,225 @@ def station_approval(enter, bus, root, parent, caller, accounts, child, session,
     }, sort_keys=True))
 
 
+def arguments(pid):
+    return Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')[:-1]
+
+
+def lock_screen(uid):
+    """The child's lock screen and its password worker during a password attempt, or None without one.
+
+    KScreenLocker 6.8 runs PAM in `kscreenlocker_worker`, a direct child of the
+    greeter that runs as the child. The product's root helper must be serving
+    that worker. The helper authenticates for a limited child once the lock
+    screen wakes, and names the worker's kernel-supplied PID to its session
+    check. The attempt then waits for the password.
+    """
+    try:
+        greeter, = (pid for pid, _status in owned_processes(uid, 'kscreenlocker_greet'))
+        worker, = (pid for pid, status in owned_processes(uid, 'kscreenlocker_worker')
+                   if f'\nPPid:\t{greeter}\n' in status and arguments(pid)[1:2] == [b'kde'])
+        check = [LOCKER_CHECK, str(uid).encode(), str(worker).encode(), b'kde']
+        _helper, = (pid for pid, _status in owned_processes(0, LOCKER_HELPER)
+                    if any(arguments(child)[-4:] == check for child in
+                           Path(f'/proc/{pid}/task/{pid}/children').read_text().split()))
+    except (ValueError, FileNotFoundError, ProcessLookupError):
+        return None
+    return greeter, worker
+
+
+def sockets(pid):
+    """The process's open sockets: each descriptor number and its kernel inode."""
+    found = {}
+    for entry in Path(f'/proc/{pid}/fd').iterdir():
+        try:
+            link = os.readlink(entry)
+        except FileNotFoundError:
+            continue
+        if link.startswith('socket:['):
+            found[int(entry.name)] = link[8:-1]
+    return found
+
+
+def serving(inodes):
+    """The addresses where the holder of these Unix sockets took a connection and still accepts more.
+
+    A connection it accepted carries its listener's address. KWin's own
+    listening sockets, which the greeter inherits, have none here.
+    """
+    rows = (row.split(maxsplit=7) for row in Path('/proc/net/unix').read_text().splitlines()[1:])
+    held = [(int(row[3], 16) & 0x10000, ''.join(row[7:])) for row in rows if row[6] in inodes]
+    accepted = {address for listening, address in held if address and not listening}
+    return sorted(address for listening, address in held if listening and address in accepted)
+
+
+def lock_screen_access(account, session):
+    """Ask, as an ordinary process of the child, for control of its lock screen during a password attempt.
+
+    Both lock screen processes hold the authentication exchange. The greeter
+    serves a private bus to its worker, and the worker also holds the
+    connection to the product's root helper. Both stay pinned, so each answer
+    is about a live process on the locked desktop.
+    """
+    uid = account.pw_uid
+    greeter, worker = wait_for(lambda: lock_screen(uid),
+                               'plasma-policy:worker-isolation:lock-screen-worker-missing')
+    with ExitStack() as pinned:
+        pins = [os.pidfd_open(pid) for pid in (greeter, worker)]
+        for pin in pins:
+            pinned.callback(os.close, pin)
+        logind, _usage = installed_adapters()
+        bound = logind.locker_session(uid, worker, timeout_seconds=5)
+        require((bound.session_id, str(bound.started_monotonic)) == session, 'worker-isolation:worker-desktop')
+        held = {'greeter': (greeter, sockets(greeter)), 'worker': (worker, sockets(worker))}
+        labels = {Path(f'/proc/{pid}/attr/current').read_text().rstrip('\0\n') for pid in (greeter, worker)}
+        targets = {name: (pid, list(found)) for name, (pid, found) in held.items()}
+        reply = json.loads(user_command(account, ['/usr/bin/python3', '-I', '-c', ACCESS_PROBE,
+                                                  json.dumps(targets)], timeout=30))
+        require(reply['uid'] == uid and not any(exited(pin) for pin in pins), 'worker-isolation:target-not-live')
+    require(native_locker(uid, session), 'worker-isolation:check-released-lock')
+    return {'same_security_label': labels == {reply['label']},
+            'listening_exchanges': serving(set(held['greeter'][1].values())), 'access': reply['results']}
+
+
+@contextmanager
+def debug_logging(account):
+    """Turn on the lock screen's debug output the way the child can: in its own Qt settings."""
+    rules = Path(account.pw_dir) / QT_LOGGING
+    kept = os.path.lexists(rules.parent)
+    require(not os.path.lexists(rules), 'worker-isolation:logging-rules-exist')
+    if not kept:
+        user_command(account, ['/usr/bin/mkdir', str(rules.parent)])
+    try:
+        # `dd` copies the input it inherits. The child may not open it by name.
+        user_command(account, ['/usr/bin/dd', 'status=none', 'of=' + str(rules)], input=DEBUG_LOGGING)
+        yield
+    finally:
+        user_command(account, ['/usr/bin/rm', '-f', str(rules)])
+        if not kept:
+            user_command(account, ['/usr/bin/rmdir', str(rules.parent)])
+
+
+def worker_isolation(enter, root, uid, session, record):
+    """Fedora lets a user's processes trace each other. Record whether the child's lock screen is closed to them.
+
+    A process that controls the greeter, its password worker or their exchange
+    can report a password as accepted. Check the live processes of one real
+    password attempt, then of another on a lock screen started with the
+    child's own debug settings. A control shows that the same requests succeed
+    against an ordinary process of the child. A stricter system would prove
+    nothing here. The product does not depend on the answer: `zero_time_relock`
+    checks what it does when a lock ends without its approval.
+
+    Root clears each checked lock screen. A woken password box hides again by
+    itself and further keys do not keep it shown, so the child's password
+    then answers a lock screen that nothing has woken.
+    """
+    account = pwd.getpwuid(uid)
+    observed = {'ptrace_scope': Path('/proc/sys/kernel/yama/ptrace_scope').read_text().strip(),
+                'selinux': guest.run(['getenforce'])}
+    require(observed == {'ptrace_scope': '0', 'selinux': 'Enforcing'}, 'worker-isolation:system-policy-not-stock')
+
+    def observe(configuration, wake):
+        lock(root, uid, session)
+        # Waking the lock screen starts its password attempt.
+        locker_input(enter, wake, uid, session, remains_locked=True)
+        observed[configuration] = lock_screen_access(account, session)
+        print(json.dumps({'event': 'plasma-policy-worker-isolation', 'configuration': configuration,
+                          **observed[configuration]}, sort_keys=True), file=sys.stderr, flush=True)
+        recover(root, uid, session, 'name')
+
+    def returned():
+        return desktop(uid, session)[2:] == ('no', 'yes') and not native_locker(uid, session)
+
+    observe('stock', 'plasma-policy-worker-wake')
+    with debug_logging(account):
+        observe('debug-logging', 'plasma-policy-worker-debug-wake')
+    # After both checks the child's own lock still opens for its password, with time available.
+    wait_for(returned, 'plasma-policy:worker-isolation:desktop-not-unlocked')
+    session_control('child-plasma-lock')
+    wait_locked(uid, session)
+    enter('plasma-policy-worker-unlock')
+    wait_for(returned, 'plasma-policy:worker-isolation:password-did-not-return-desktop')
+
+    configurations = [observed[name] for name in ('stock', 'debug-logging')]
+    for current in configurations:
+        current['isolated'] = (not current['listening_exchanges'] and
+                               all(current['access'][target] == CLOSED for target in ('worker', 'greeter')))
+    record('onpc.plasma-policy.worker-isolation', json.dumps(observed, sort_keys=True))
+    # An open lock screen is a recorded result. Only a check that could not tell fails.
+    require(all(current['same_security_label'] and current['access']['control'] == OPEN
+                for current in configurations), 'worker-isolation:control-unavailable')
+
+
+def observed_at(predicate, category):
+    """When `predicate` first held, sampled far more often than the broker relocks."""
+    deadline = time.monotonic() + RELOCK_SECONDS
+    while time.monotonic() < deadline:
+        if predicate():
+            return time.monotonic()
+        time.sleep(0.02)
+    raise guest.GuestError('plasma-policy:zero-time-relock:' + category)
+
+
+def zero_time_relock(enter, root, parent, accounts, uid, session, record):
+    """A child without time gets its lock back each time it ends without the broker's approval.
+
+    Root ends the native lock through logind, which the bus policy denies the
+    child. That stands in for anything the child's own processes might do to
+    their lock screen, without doing it. Before the last loss the child
+    reports the desktop as unlocked. Logind then has no change to signal, so
+    the broker must notice the loss by itself. Its regular pass alone would
+    take up to 30 seconds.
+    """
+    logind, _usage = installed_adapters()
+    original = original_desktop(logind, uid, locked=True)
+    require((original.session_id, str(original.started_monotonic)) == session, 'desktop-identity-changed')
+
+    def time_left():
+        return parent_request(parent, uid, 'GetTimeStatus', '(uu)', 0)
+
+    def reopened(category, *, unreported):
+        """Seconds the desktop stayed open after root ended its lock."""
+        if unreported:
+            write_reported_lock(original, False)
+        require(root.logind('name', session[0], 'UnlockSession') == ('logind', None), 'root-unlock-failed')
+        lost = observed_at(lambda: not same_desktop(logind, original).locked, category + ':lock-not-lost')
+        return observed_at(lambda: same_desktop(logind, original).locked, category + ':lock-not-restored') - lost
+
+    # Reach zero the usual way: the last minutes of a daily limit run out in the open desktop.
+    parent_request(parent, uid, 'RevokeOneTimeGrant', '(u)')
+    parent_control(parent, uid, True)
+    used = DAILY_MINUTES * 60 - time_left()[0]
+    parent_control(parent, uid, True, used // 60 + 3)
+    daily, grant = time_left()[:2]
+    require(120 < daily <= 180 and grant == 0, 'zero-time-relock:daily-time-not-prepared')
+    entry(enter, 'plasma-policy-child-last-minutes', uid, retained=session)
+    wait_for(lambda: same_desktop(logind, original).locked,
+             'plasma-policy:zero-time-relock:daily-limit-did-not-lock', timeout=daily + 35)
+    require(time_left() == [0, 0, 0, 0], 'zero-time-relock:time-left')
+
+    seconds = {}
+    for attempt in RELOCK_ATTEMPTS:
+        wait_locked(uid, session)
+        seconds[attempt] = round(reopened(attempt, unreported=attempt == 'stale-report'), 3)
+        # The restored lock demands the password again: a key leaves it locked.
+        wait_locked(uid, session)
+        locker_input(enter, f'plasma-policy-relock-{attempt}-key', uid, session, remains_locked=True)
+    print(json.dumps({'event': 'plasma-policy-zero-time-relock', **seconds}, sort_keys=True),
+          file=sys.stderr, flush=True)
+    record('onpc.plasma-policy.zero-time-relock', json.dumps(seconds, sort_keys=True))
+
+    # With time restored the child's password opens the same desktop, and it stays open.
+    kiosk = json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid']
+    with PersistentCaller(kiosk) as station:
+        approve(station, accounts, ADDITIONAL_SECONDS, False)
+    entry(enter, 'plasma-policy-child-after-relock', uid, retained=session)
+    opened = time.monotonic()
+    while time.monotonic() < opened + OPEN_SECONDS:
+        require(not same_desktop(logind, original).locked, 'zero-time-relock:locked-with-time')
+        time.sleep(0.25)
+
+
 def verify(record, enter):
     guest.guard()
     guest.plasma_login_service()
@@ -628,6 +916,7 @@ def verify(record, enter):
     owner = bus_identity(system, 'GetNameOwner', LOGIN)
     require(Gio.dbus_is_unique_name(owner), 'logind-owner')
     baseline = account_states((child, other))
+    fedora = guest.os_release().get('ID') == 'fedora'
 
     def stage(name):
         return validation_stage('plasma-policy', name, record=record)
@@ -673,11 +962,18 @@ def verify(record, enter):
                     wait_locked(child, session)
                     locker_input(enter, 'plasma-policy-fresh-key', child, session, remains_locked=True)
                     recover(root, child, session, 'owner')
-                parent_control(parent, child, False)
+
+            if fedora:
+                with stage('worker-isolation'):
+                    worker_isolation(enter, root, child, session, record)
+            parent_control(parent, child, False)
 
             with stage('station-grant-only'):
                 with LogindCaller(child, owner) as caller:
                     station_approval(enter, system, root, parent, caller, accounts, child, session, record)
+            # The expired grant left the child's desktop natively locked.
+            with stage('zero-time-relock'):
+                zero_time_relock(enter, root, parent, accounts, child, session, record)
             require(bus_identity(system, 'GetNameOwner', LOGIN) == owner, 'logind-owner-changed')
         finally:
             with stage('restore-policy'):
@@ -689,7 +985,7 @@ def verify(record, enter):
                 restored = account_states((child, other))
                 require(all(restored[uid][1:] == baseline[uid][1:] for uid in restored),
                         'native-policy-not-restored')
-    if guest.os_release().get('ID') == 'fedora':
+    if fedora:
         audit = guest.access_audit(related_only=True, since=started)
         print(json.dumps({'event': 'plasma-policy-selinux-audit', **audit}, sort_keys=True),
               file=sys.stderr, flush=True)

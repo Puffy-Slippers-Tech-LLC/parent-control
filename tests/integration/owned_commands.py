@@ -176,7 +176,8 @@ class Commands:
         self.watch_command = None
 
     def run(self, args, *, timeout=120, check=True, input=None, merge_stderr=True,
-            on_output=None, terminal=False, diagnostic_stdout=None, pass_fds=()):
+            on_output=None, on_tick=None, terminal=False, diagnostic_stdout=None, pass_fds=()):
+        """Run one owned command. on_tick runs on every poll, also while the command is silent."""
         # The guest payload also uses this module without host spectator code.
         try:
             import watch_activity
@@ -192,7 +193,7 @@ class Commands:
             if observer is not None:
                 observer(dict(record, phase='start', exit_status=None))
             return self._run(args, timeout=timeout, check=check, input=input,
-                             merge_stderr=merge_stderr, on_output=on_output,
+                             merge_stderr=merge_stderr, on_output=on_output, on_tick=on_tick,
                              terminal=terminal, watch=watch,
                              diagnostic_stdout=diagnostic_stdout, pass_fds=pass_fds)
         except BaseException as caught:
@@ -210,7 +211,7 @@ class Commands:
                 if watch is not None:
                     watch.finish(self.last_returncode)
 
-    def _run(self, args, *, timeout, check, input, merge_stderr, on_output, terminal, watch,
+    def _run(self, args, *, timeout, check, input, merge_stderr, on_output, on_tick, terminal, watch,
              diagnostic_stdout, pass_fds):
         # Guest payloads have no host queue. Host children retain and borrow
         # their controller's admitted slot through the existing owned command.
@@ -296,7 +297,8 @@ class Commands:
             progress_failed = False
             try:
                 try:
-                    if self.progress is None and watch is None and on_output is None and not terminal:
+                    if (self.progress is None and watch is None and on_output is None and on_tick is None
+                            and not terminal):
                         child.communicate(input=input, timeout=timeout)
                     else:
                         # Keep raw command diagnostics private. The caller's
@@ -319,6 +321,8 @@ class Commands:
                                     os.fstat(errors.fileno()).st_size - error_offset, error_offset)
                                 error_offset += len(error_data)
                                 forward(error_data, 'stderr')
+                            if on_tick is not None:
+                                on_tick()
                             if data and self.progress is not None:
                                 try:
                                     self.progress(data)

@@ -8,7 +8,11 @@ Fedora 44 and 45 each have one x86_64 RPM for Workstation and
 Task 019 recorded both releases as [qualified with limits](SystemDesign/Plasma.md#fedora-kde-qualification-result).
 Tasks 029 and 030 cover the two [lock checks](SystemDesign/Plasma.md#plasma-68-lock-screen)
 left open by 011. Each needs an installed pass on both releases before
-the plan can close. Both `official_support` flags stay off until the owner
+the plan can close. 029 found the lock screen open to the child's own
+processes, so 031 first added a [product protection](SystemDesign/Plasma.md#plasma-68-lock-screen)
+that 029 then verifies.
+At the developer's request, 032 asks the same question of the GNOME lock.
+Both `official_support` flags stay off until the owner
 enables them. Publishing is outside this plan.
 Task 001 verified [password sign-in and keyboard input on return](SystemDesign/Plasma.md#fedora-kde-observations)
 before product installation on guests that also had GNOME.
@@ -27,8 +31,10 @@ and preserve existing GNOME installations and upgrades.
 | 014–016 | Recover the same work after expiry, check limits with and without the widget, then verify [native updates](SystemDesign/Plasma.md#native-pam-updates), removal and reinstall. |
 | 017 | Switch managers on mixed desktops. GDM lists the [station session](SystemDesign/Kiosk-Confinement.md#graphical-session-selection) and preselects GNOME again after refusing a limited child's Wayland choice. |
 | 018 | Check Workstation upgrades and [automatic setup when Plasma Login Manager is added later](SystemDesign/Plasma.md#shared-plasma-installation). GDM must stay selected until the administrator switches managers. |
-| 029 | Verify that the lock screen's authentication worker is isolated from other processes running as the child under stock Fedora policy. |
+| 031 | Keep a child without time out of the desktop when the lock screen opens without the broker's approval, including on Kubuntu. |
+| 029 | Record whether the lock screen's authentication worker is isolated from other processes running as the child under stock Fedora policy. Verify that 031's protection holds where it is not. |
 | 030 | Verify that the desktop locks again at zero time after KWin restarts while logind still reports it locked. |
+| 032 | Record whether a process running as the child can get past the GNOME lock at zero time on Ubuntu and Fedora Workstation. Protect the desktop if it can. |
 
 For 029 and 030, make the new observation mandatory in the installed
 case on each Fedora KDE release. Report each target's actual result.

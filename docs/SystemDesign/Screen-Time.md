@@ -409,10 +409,12 @@ approval, pause, **Use saved time** and session entry:
    earliest of those sessions' last idle change, or at the session's start when
    it has never been idle. Logind's monotonic timestamps place it on the clock,
    so time asleep or a clock change adds no use.
-2. Then read Malcontent's records. If a stretch just ended, its record can still
-   be on the way. The broker reads again every 0.2 seconds until a record ends
-   within two seconds of the stretch, or until five seconds after the stretch
-   ended.
+2. Then read Malcontent's records. If a stretch just ended on a desktop with
+   its own recorder, its record can still be on the way. The broker reads
+   again every 0.2 seconds until a record ends within two seconds of the
+   stretch, or until five seconds after the stretch ended. On a desktop the
+   broker counts there is nothing to wait for: the broker records a stretch
+   before it sets the hint.
 3. The open part runs from the latest of the stretch start, the end of the last
    record and local midnight until now. On a desktop the broker counts, records
    never shorten the open part, because the broker records only finished

@@ -13,11 +13,8 @@ Stop there. This investigation grants no product or release acceptance.
 
 Start with [Mint 27 Cinnamon](https://www.linuxmint.com/rel_adrien_cinnamon_whatsnew.php)
 on x86_64, the shipped LightDM greeter and Cinnamon's built-in locker.
-Investigate the default X11 experience and Cinnamon Wayland. The candidate
-policy admits limited children only to Cinnamon Wayland, leaves other users'
-choices alone and keeps the station in a dedicated Wayland session. Resolve
-what happens to a child already using X11 when limits turn on. Preserve
-the [sign-in rules](Specification.md#screen-time-setup-and-enforcement),
+Compare stock X11 and Cinnamon Wayland. Keep the station in a dedicated
+Wayland session. Preserve the [sign-in rules](Specification.md#screen-time-setup-and-enforcement),
 [station requirements](Specification.md#request-station) and
 [threat model](Threat-Model.md#scope-and-attacker). Obtain a decision for
 any required behavior change. “27+” starts with the measured 27 baseline
@@ -31,6 +28,28 @@ with an optional Cinnamon applet. Check those assumptions against the
 installed packages, version-matched source and [current design](System-Design.md).
 Investigate an alternative where a control fails. Do not port GNOME or
 KDE internals by assumption.
+
+## Automatic Wayland for children with screen-time limits
+
+The parent turns on screen-time limits and the child signs in normally.
+The product must provide, select and enforce Cinnamon Wayland for that
+child from the first eligible sign-in. Neither person may be required to
+install extras, enable Wayland, edit settings or pick a session, even once.
+Keep normal authentication mandatory. Leave the system default, parents
+and children without screen-time limits alone.
+
+Even if Mint remembers X11, the first ordinary sign-in with valid credentials
+and time must open Cinnamon Wayland. Refuse a deliberate incompatible choice
+and recover automatically on the next ordinary sign-in. Check the actual
+destination on entry, return and unlock. Never fall back to X11 if Wayland
+is unavailable.
+
+Under ONPC-CORE-TIME-013 a child already using X11 keeps that desktop
+until normal sign-out. Prove how limits protect that work and how the
+next fresh sign-in switches automatically without a forced logout.
+
+Require a live demonstration on `m27` before writing the implementation
+plan. If the only route requires family intervention, keep feasibility open.
 
 ## Documentation-only commits
 

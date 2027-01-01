@@ -7,7 +7,7 @@
 | [ ] | 001 | [Confirm the Mint test machines are ready](Mint-POC-Tasks/001.md) | Baseline | Prove a clean, repeatable Mint 27 maintenance run | 1–3 h |
 | [ ] | 002 | [Find the smallest set of packages Mint needs](Mint-POC-Tasks/002.md) | 001 | Resolve the DEB on Mint and exercise its native dependencies | 2–4 h |
 | [ ] | 003 | [Follow a child from sign-in back to the same work](Mint-POC-Tasks/003.md) | 001 | Stock sign-in, lock, return, authentication and safe observation | 2–4 h |
-| [ ] | 004 | [Keep limited children on the intended desktop](Mint-POC-Tasks/004.md) | 002, 003 | Fresh LightDM entry, alternate choices and automatic sign-in | 3–6 h |
+| [ ] | 004 | [Start the right desktop without asking the child to choose](Mint-POC-Tasks/004.md) | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | 4–8 h |
 | [ ] | 005 | [Check that the lock protects open work](Mint-POC-Tasks/005.md) | 003 | Native lock confirmation, direct authentication and recovery | 4–8 h |
 | [ ] | 006 | [Check who can return through the sign-in screen](Mint-POC-Tasks/006.md) | 004, 005 | Retained session identity, cancellation and changes during entry | 3–6 h |
 | [ ] | 007 | [Measure how much time a child actually uses](Mint-POC-Tasks/007.md) | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | 3–6 h |

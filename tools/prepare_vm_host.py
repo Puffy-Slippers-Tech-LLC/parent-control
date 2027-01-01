@@ -183,6 +183,8 @@ def install_apps(vm, source, capture, *, keep_running):
 
 
 def prepare(mode, assume_yes, vm, caller, *, installapps=False, keep_running=False, baseline_only=False):
+    if vm.mint_cinnamon and not baseline_only:
+        raise ValueError('Mint 27 supports maintenance preparation only; use --baseline-only')
     import libvirt
     import prepare_baseline as baseline
     import test_retention
@@ -209,7 +211,7 @@ def prepare(mode, assume_yes, vm, caller, *, installapps=False, keep_running=Fal
                     finally:
                         source.close()
                     status = baseline.main(['--mode', 'manual', *(['--y'] if assume_yes else []),
-                                            '--vm', vm.name])
+                                            '--vm', vm.name], fixtures_only=baseline_only)
                     if status:
                         return status
                 if mode == 'auto':

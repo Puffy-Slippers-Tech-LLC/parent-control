@@ -105,6 +105,9 @@ def from_family(family, package_format=None):
             # Kubuntu uses the Ubuntu archive and the same DEB build.
             if re.fullmatch(r'kubuntu[1-9][0-9]*\.[0-9]{2}', name):
                 name = name[1:]
+            # Mint 27 uses the Resolute DEB. Its installer and OS identity are Mint's.
+            if name == 'mint27':
+                name = 'ubuntu26.04'
             # Fedora KDE uses the same RPM build as Workstation.
             if separator == '-' and TARGET_PATTERNS['fedora'][0].fullmatch(name):
                 architecture = architecture.removeprefix('kde-')

@@ -19,7 +19,16 @@ filesystem on the BIOS VM's blank virtio disk, with a 4 GiB `/swap.img` like
 an Ubuntu install. Kubuntu keeps the base Plasma
 desktop, Firefox and the small KDE apps Kate, KCalc, KCharSelect and Gwenview,
 and removes LibreOffice and the other bundled document, media,
-utility, communication, and game apps. Fedora uses the release-matched
+utility, communication, and game apps.
+
+For Linux Mint 27 Cinnamon (`m27`), use `vm_config_general_m27` or
+`vm_config_heavy_m27` with `linuxmint-27-cinnamon-64bit.iso`. Mint shares
+Kubuntu's Casper disk installation and swap setup. The installer checks the
+Mint edition, removes the live packages listed on the ISO, and keeps Mint's
+APT sources and package preferences. Disk boots check LightDM and the
+Cinnamon X11 and Wayland session entries.
+
+Fedora uses the release-matched
 Everything netinstall ISO with Kickstart. The resolved family selects Workstation
 or KDE Plasma Desktop. For Fedora KDE 44 and 45 (`fk44` and `fk45`), use
 `vm_config_general_fk44`, `vm_config_general_fk45`, `vm_config_heavy_fk44`, or
@@ -45,7 +54,7 @@ After confirmed installer shutdown, the launcher ejects the installation media
 and boots from the new disk. That boot uses the same update routine as auto
 preparation for native packages, installed Snaps, system Flatpaks and Flatpaks
 installed by the provisioning account. It follows the
-[Snap health setting](#reusable-preparation-ownership). Ubuntu and Kubuntu then boot again and remove
+[Snap health setting](#reusable-preparation-ownership). Ubuntu, Kubuntu and Mint then boot again and remove
 unused kernels after the upgraded kernel can take effect. The final update
 boot verifies the installed release and shuts down. For Ubuntu GNOME and Fedora
 Workstation it creates the provisioning account's GNOME Initial Setup first-login
@@ -56,8 +65,9 @@ and suppress Plasma's Welcome Center for the provisioning account.
 The launcher then runs
 [manual preparation](#reusable-preparation-ownership). Ubuntu GNOME and Fedora
 Workstation use `--installapps` to install [tagged apps](#tagged-third-party-apps)
-and capture the baseline and current app snapshot. Kubuntu and Fedora KDE use
-`--baseline-only` for a product-free baseline. Use auto preparation for
+and capture the baseline and current app snapshot. Kubuntu, Fedora KDE and Mint use
+`--baseline-only` for a [product-free baseline](#baseline-only-maintenance).
+On Kubuntu and Fedora KDE, use auto preparation for
 installed checks that need the current app snapshot. On Fedora KDE, clean
 installation checks require a baseline with Plasma Login Manager selected and
 both GDM and GNOME Shell absent. Keep `--installapps` out of this preparation
@@ -493,9 +503,11 @@ target, `make prepare-baseline` alias and `./setup.sh --prepare-baseline` mode
 have been removed.
 
 Preparation and test runners read `/etc/os-release` to select distribution-specific
-operations and record guest identity, without checking an OS version or Workstation variant.
-This does not establish compatibility with other guests; dependency and package
-installation checks still apply.
+operations and record guest identity. Ubuntu and Fedora preparation does not
+require a particular OS version or Workstation variant. The
+[Mint maintenance baseline](#baseline-only-maintenance) requires Mint 27 Cinnamon
+on x86_64 with the Resolute package base. Dependency and package installation
+checks still apply.
 
 The required `--mode` accepts only `auto` or `manual`, with no default. Missing
 options or values print help and examples. Help and the red warnings reuse the
@@ -647,6 +659,17 @@ Use `tools/test-vm --vm NAME start` and `exec` for owned guest investigation,
 then `stop` to restore the baseline.
 [Maintenance commands](../../docs/Approval-Tools.md#the-configured-test-vms)
 
+Mint 27 supports only `--baseline-only` in both modes. Its marker records
+`linuxmint` version `27`. The family reuses the Ubuntu 26.04 DEB build and
+`common/ubuntu/common` fixture selection. Neither determines the guest OS.
+Preparation verifies the four test accounts, SSH, SPICE guest agent, Flatpak
+fixtures and the shipped Cinnamon and LightDM packages. It sets Mint's
+`~/.linuxmint/mintwelcome/norun.flag` for each test account and the provisioning
+administrator to suppress the welcome window at login. It leaves Mint's
+Snap restriction in place and skips the native fapolicyd test backend,
+alternate desktops and app snapshots. Use this baseline with `tools/test-vm`
+for maintenance. It does not qualify Mint for installed-product tests.
+
 ### Kubuntu sign-in testing
 
 Use `tools/prepare-vm --vm NAME --mode auto` on the powered-off Kubuntu VM
@@ -746,7 +769,7 @@ still require shared environment preparation before use.
 | Input | Owner and lifetime |
 | --- | --- |
 | Fixed accounts, guest dependencies, welcome/idle settings | Baseline account/tool reconciliation |
-| NumLock on and no idle blanking in Plasma, NumLock at SDDM | `prepare_vm.plasma_defaults` writes the system-wide Plasma defaults `/etc/xdg/kcminputrc`, `/etc/xdg/powerdevilrc` (no idle dimming or display power-off) and `/etc/xdg/kscreenlockerrc` (no idle locking) on every VM, and `/etc/sddm.conf.d/30-onpc-numlock.conf` on SDDM guests. An account's own Plasma setting still wins. GNOME remembers NumLock itself; its idle delay is zero, also where GNOME is a Plasma guest's second desktop. Explicit locking remains; KWin swallows the key that wakes a display it turned off. |
+| NumLock on and no idle blanking in Plasma, NumLock at SDDM | On Ubuntu and Fedora guests, `prepare_vm.plasma_defaults` writes the system-wide Plasma defaults `/etc/xdg/kcminputrc`, `/etc/xdg/powerdevilrc` (no idle dimming or display power-off) and `/etc/xdg/kscreenlockerrc` (no idle locking). It also writes `/etc/sddm.conf.d/30-onpc-numlock.conf` on SDDM guests. An account's own Plasma setting still wins. GNOME remembers NumLock itself and its idle delay is zero, also where GNOME is a Plasma guest's second desktop. Explicit locking remains. KWin swallows the key that wakes a display it turned off. |
 | Fedora graphical boot | Baseline preparation changes `multi-user.target` to `graphical.target` and verifies the result so boot pulls in the configured display manager and its policy readiness gate. Other defaults require operator resolution. |
 | Fedora GNOME Classic | Baseline package reconciliation supplies `gnome-classic-session`. The [automatic E2E coverage](../e2e/README.md#gnome-classic-coverage) owns per-attempt child routing. |
 | Fedora Workstation terminal shortcut | `prepare_vm.configure_terminal_shortcut` gives each fixed test account a permanent Ctrl+Alt+T custom binding to `/usr/bin/ptyxis --new-window`, with readback; other custom bindings are preserved. The shared guest dependency inventory supplies Ptyxis. Ubuntu retains its existing shortcut. Qualification only exercises the prepared binding and never configures it. |

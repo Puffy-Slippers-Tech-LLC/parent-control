@@ -48,7 +48,14 @@ def main(distribution, version, desktop, hostname, attempt, snap_health):
                 or not Path('/usr/share/wayland-sessions/plasma.desktop').is_file()):
             raise ValueError('Plasma installation requires SDDM or Plasma Login Manager and a Plasma Wayland session')
 
-    if distribution == 'ubuntu' and KERNEL_CLEANUP.exists():
+    if desktop == 'cinnamon':
+        if (Path('/etc/systemd/system/display-manager.service').resolve().name != 'lightdm.service'
+                or not Path('/usr/share/xsessions/cinnamon.desktop').is_file()
+                or not Path('/usr/share/wayland-sessions/cinnamon-wayland.desktop').is_file()):
+            raise ValueError('Mint installation requires LightDM and both Cinnamon sessions')
+
+    cleanup_kernels = distribution in ('ubuntu', 'linuxmint')
+    if cleanup_kernels and KERNEL_CLEANUP.exists():
         previous_boot = KERNEL_CLEANUP.read_text()
         if not previous_boot or previous_boot == BOOT_ID.read_text():
             raise ValueError('Kernel cleanup requires a fresh boot')
@@ -60,7 +67,7 @@ def main(distribution, version, desktop, hostname, attempt, snap_health):
         update_guest(distribution, snap_is_healthy=snap_health == 'true', username=PROVISIONING_USER)
         if release() != expected_release:
             raise ValueError('The installed OS release changed during updates')
-        if distribution == 'ubuntu':
+        if cleanup_kernels:
             KERNEL_CLEANUP.write_text(BOOT_ID.read_text())
             run('systemctl', 'enable', SERVICE)
             report('ONPC-NEWVM-UPDATES-APPLIED', attempt)

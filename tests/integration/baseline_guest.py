@@ -507,7 +507,7 @@ def prepare(capture, guestfs, password, *, mode='manual', restored_marker_sha256
             fixture_root = artifacts / manifest['artifacts']['fixtures']['path']
         hashes = json.loads((fixture_root / 'SHA256SUMS.json').read_bytes())['files']
         payload = ({name: (fixture_root / name).read_bytes() for name in snap_assets.packages()}
-                   if prepare_vm.vm_config.snap_is_healthy() else {})
+                   if prepare_vm.snap_enabled() else {})
         require(all(hashlib.sha256(data).hexdigest() == hashes[name]
                     for name, data in payload.items()), 'guest:snap-input-digest')
         flatpak_payload = {name: (fixture_root / name).read_bytes()
@@ -530,6 +530,7 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
         from baseline_console import reconcile as reconcile_console
         from baseline_fixtures import (
             RECORD, PURPOSE, reconcile_clean, _retirement_plan, refresh_clean_compiled, regular)
+        os_id, _ = prepare_vm.inspected_release(g)
         reject_retired_kde_login(g)
         retire_staged_kde_login_source(g)
         marker_path = str(prepare_vm.MARKER)
@@ -548,8 +549,6 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
         reconcile_console(g)
         directory(g, STAGE)
         require(g.lstatns(STAGE)['st_mode'] & 0o077 == 0, 'guest:preparation-private')
-        os_id, _ = prepare_vm.release_identity(prepare_vm.parse_os_release(
-            g.read_file('/etc/os-release').decode()))
         if legacy:
             # Compiler outputs can archive fixture admissions. Refuse ambiguous
             # policy before retiring even the copied preparation sources.
@@ -606,7 +605,7 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
             g.ln_s(UNIT, LINK)
         label_preparation(g)
         from tests.fixtures import snap_assets
-        expected_snaps = set(snap_assets.packages()) if prepare_vm.vm_config.snap_is_healthy() else set()
+        expected_snaps = set(snap_assets.packages()) if prepare_vm.snap_enabled() else set()
         require(set(snap_payload) == expected_snaps, 'guest:snap-input-manifest')
         for name, data in snap_payload.items():
             write(g, STAGE + '/snap-inputs/' + name, data)
@@ -648,7 +647,7 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
                 g, attempt=capture.state.get('operation')))
         require(not g.exists(STAGE + '/password'), 'guest:preparation-secret-retained')
         from baseline_fixtures import verify_snaps, verify_flatpaks, regular
-        if prepare_vm.vm_config.snap_is_healthy():
+        if prepare_vm.snap_enabled():
             verify_snaps(g)
         verify_flatpaks(g)
         for name, data in snap_payload.items():
@@ -684,6 +683,11 @@ def prepare_with_snaps(capture, guestfs, password, *, mode, snap_payload, flatpa
         require(g.is_symlink(LINK) and g.readlink(LINK) == UNIT, 'guest:preparation-unit')
         g.rm(LINK)
         g.rm(UNIT)
+        if os_id == 'linuxmint':
+            # Maintenance uses stock Mint without the native policy test backend.
+            reconcile_clean(g)
+            recover_source_staging(g)
+            verify_clean_sources(g)
     if os_id in ('ubuntu', 'fedora'):
         with mounted(guestfs, capture) as g:
             from baseline_fixtures import (

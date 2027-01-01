@@ -36,6 +36,11 @@ PACKAGES = (
     *CHINESE_PACKAGES,
 )
 VERSIONS = dict(package.split('=', 1) for package in PACKAGES)
+# Mint's maintenance baseline keeps the shipped Cinnamon and LightDM stack.
+# Product dependencies and policy experiments belong to disposable guests.
+MINT_VERSIONS = {name: VERSIONS[name] for name in (
+    'openssh-server', 'spice-vdagent', 'flatpak', 'make', 'python3-gi')}
+MINT_VERSIONS.update(dict.fromkeys(('accountsservice', 'cinnamon', 'lightdm', 'slick-greeter'), '0'))
 # Qualified minimum versions. Security and maintenance updates may be newer.
 DORMANT_PATHS = ('/etc/ldap/slapd.d', '/etc/ldap/slapd.conf', '/etc/sssd/sssd.conf')
 FEDORA_REMOTE_VERSIONS = {'openldap-servers': '2.6.10', 'openldap-clients': '2.6.10',
@@ -79,7 +84,7 @@ def verify_pam_compatibility(root):
 
 
 def dormant_paths(os_id):
-    if os_id == 'ubuntu':
+    if os_id in ('ubuntu', 'linuxmint'):
         return DORMANT_PATHS
     if os_id == 'fedora':
         return FEDORA_DORMANT_PATHS
@@ -89,6 +94,8 @@ def dormant_paths(os_id):
 def versions(os_id, *, snap_prepared=True, fedora_kde=False):
     if os_id == 'ubuntu':
         expected = VERSIONS
+    elif os_id == 'linuxmint':
+        expected = MINT_VERSIONS
     elif os_id == 'fedora':
         expected = (FEDORA_VERSIONS if fedora_kde else
                     FEDORA_VERSIONS | FEDORA_WORKSTATION_VERSIONS)
@@ -137,11 +144,12 @@ def verify_fedora_packages(packages, expected=None):
 
 def verify_installed(os_id, *, runner, root, snap_prepared=True, fedora_kde=False):
     expected = versions(os_id, snap_prepared=snap_prepared, fedora_kde=fedora_kde)
-    if os_id == 'ubuntu':
+    if os_id in ('ubuntu', 'linuxmint'):
         found = verify_packages((root / 'var/lib/dpkg/status').read_text(),
                                 [name + '=' + version for name, version in expected.items()])
-        from chinese_language_assets import LocalFiles, verify
-        verify(LocalFiles(root))
+        if os_id == 'ubuntu':
+            from chinese_language_assets import LocalFiles, verify
+            verify(LocalFiles(root))
         return found
     if os_id != 'fedora':
         raise ValueError('guest-tools:unsupported-os')

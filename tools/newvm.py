@@ -430,7 +430,7 @@ def install_and_prepare(root, vm, identifier):
         with operation('Installing and updating the guest OS'):
             newvm_install.install(vm, identifier)
         _, _, desktop = newvm_install.install_target(vm)
-        preparation = ['--baseline-only'] if desktop == 'plasma' else ['--installapps']
+        preparation = ['--installapps'] if desktop == 'gnome' else ['--baseline-only']
         print(f'newvm: preparing the baseline for {vm.name}', flush=True)
         with test_source.reader(root), subprocess.Popen(
                 ['/usr/bin/pkexec', '--disable-internal-agent', '--keep-cwd', newvm_install.SETUP,

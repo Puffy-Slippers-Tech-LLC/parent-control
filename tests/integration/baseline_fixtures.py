@@ -100,6 +100,8 @@ UBUNTU_RELEASE_NOTIFIER_PATH = '/etc/systemd/user/update-notifier-release.path'
 def environment_files(identities, os_id='ubuntu'):
     from tests.fixtures.baseline_environment import (
         desktop_settings_files, automatic_update_files, native_policy_files, software_policy_files)
+    if os_id == 'linuxmint':
+        return desktop_settings_files(identities)
     files = (desktop_settings_files(identities) | automatic_update_files(os_id)
              | native_policy_files(os_id) | software_policy_files(os_id))
     if os_id == 'ubuntu':
@@ -112,13 +114,13 @@ def _clean_declaration(g):
     identities = fixture_accounts(g)
     os_id, _ = prepare_vm.release_identity(prepare_vm.parse_os_release(
         g.read_file('/etc/os-release').decode()))
-    return identities, environment_files(identities, os_id)
+    return os_id, identities, environment_files(identities, os_id)
 
 
 def movable_files(g):
     # Absence checks and interrupted retirement cannot depend on hashes in a
     # legacy receipt which has already been replaced by the clean record.
-    identities, environment = _clean_declaration(g)
+    _, identities, environment = _clean_declaration(g)
     movable = {path: value for path, value in
                declared_files(g, identities, include_native_policy=False).items()
                if path not in environment}
@@ -413,7 +415,7 @@ def _prior_environment_files(declaration):
 def reconcile_clean(g, script_digest=None):
     """Environment reconciliation and resumable exact legacy retirement."""
     from tests.fixtures.baseline_environment import FEDORA_FLATPAK_METADATA_RULE, FEDORA_SOFTWARE_MASK
-    identities, declaration = _clean_declaration(g)
+    os_id, identities, declaration = _clean_declaration(g)
     previous = None
     if _present(g, RECORD):
         regular(g, RECORD, 0, 0, 0o600)
@@ -472,7 +474,8 @@ def reconcile_clean(g, script_digest=None):
                 require(g.read_file(temporary) == data, 'environment-staging-collision')
     # Backend configuration is environment-owned; retire only exact fixture
     # admissions and retain the native file backend and its recovery receipt.
-    reconcile_backend(g)
+    if os_id != 'linuxmint':
+        reconcile_backend(g)
     final = {'purpose': CLEAN_PURPOSE, 'files': desired, 'pending': None}
     if previous != final:
         # The finite desired identities own partially placed environment files
@@ -506,7 +509,7 @@ def reconcile_clean(g, script_digest=None):
 def verify_clean(g, *, compiled=True, allow_prior_environment=False):
     """Read-only proof of persistent settings and complete movable absence."""
     from tests.fixtures.baseline_environment import FEDORA_FLATPAK_METADATA_RULE, FEDORA_SOFTWARE_MASK
-    identities, declaration = _clean_declaration(g)
+    os_id, identities, declaration = _clean_declaration(g)
     regular(g, RECORD, 0, 0, 0o600)
     record = json.loads(g.read_file(RECORD))
     # Owned restoration can inspect prior captures. New execution and capture
@@ -537,6 +540,12 @@ def verify_clean(g, *, compiled=True, allow_prior_environment=False):
                      *(path + '.onpc-baseline-new' for path in declaration),
                      *(path + '.onpc-baseline-new' for path in movable_files(g)))),
             'clean-fixture-present')
+    if os_id == 'linuxmint':
+        from tests.fixtures.baseline_environment import NATIVE_POLICY_FILES
+        require(not any(_present(g, path) for path in (
+            '/etc/fapolicyd', BACKEND_RECORD, NATIVE_RULES_RECORD, *NATIVE_POLICY_FILES)),
+            'unexpected-native-policy')
+        return
     verify_native_policy_sources(g, identities, include_native_policy=False)
     if compiled:
         verify_native_compiled(g, identities)

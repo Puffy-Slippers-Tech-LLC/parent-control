@@ -1,7 +1,7 @@
 # Can Oh No! Parent Control support Linux Mint 27 Cinnamon?
 
 Task queue: [Ordered task queue](Mint-POC-Task-Queue.md).
-Next task: **001 — [Confirm the Mint test machines are ready](Mint-POC-Tasks/001.md)**.
+Next task: **002 — [Find the smallest set of packages Mint needs](Mint-POC-Tasks/002.md)**.
 
 Find out whether a child can use their time, leave work open at expiry,
 request more time from the sign-in screen and return safely to that work.

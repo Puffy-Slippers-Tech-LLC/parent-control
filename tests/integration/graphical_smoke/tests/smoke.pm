@@ -1593,10 +1593,12 @@ sub run {
         onpc_confinement_usability::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
-    if ($ready->{mate_prompt}) {
+    if ($ready->{mate_prompt} || $ready->{plasmalogin_mate_prompt}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_request_flow::run(\&exchange, 'mate');
+        my @plasma = $ready->{plasmalogin_mate_prompt}
+            ? ($ready->{invocations}, $ready->{challenge_bindings}, 'plasmalogin') : ();
+        onpc_request_flow::run(\&exchange, 'mate', @plasma);
         return;
     }
     if ($ready->{multiple_case}) {

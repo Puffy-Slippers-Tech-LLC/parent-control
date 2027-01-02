@@ -19,9 +19,10 @@ from attachment_composition import DiagnosticExportJourney, diagnostic_export
 from desktop_choice_case import install_sway
 from feedback_composition import text_fragment
 from installed_journey import JourneyPlan
-from journey_blocks import (native_activity_entry, native_activity_resume, parent_management,
+from journey_blocks import (PARENT_COMMANDS, native_activity_entry, native_activity_resume, parent_management,
                             plasma_locker_unlock, prefixed_stages, sddm_challenges, sddm_sign_in,
                             sddm_station_entry)
+from journey_blocks import plasma_invocations as invoked
 from journey_checks import AllowanceJourney
 from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
@@ -34,10 +35,6 @@ from saved_time_kiosk_pause_reuse import SavedTimeKioskPauseReuseJourney
 from saved_time_retained_unlock import SECONDS_MARGIN, check_game_time
 from synthetic_files import diagnostic_export_actions
 from ui_observations import SettingsObservation
-
-
-# Each greeter's Plasma session opens Parent under its own login service.
-PARENT_COMMANDS = {'sddm': 'ui:plasma-parent-command-launch', 'plasmalogin': 'ui:plasmalogin-parent-command-launch'}
 
 
 # Parent signs in and gives the child the declared daily minutes.
@@ -69,13 +66,6 @@ def visit(name, allowance, session=None, provider='sddm'):
         f'{name}-allowance-configured': allowance,
         f'{name}-saved-settings': 'ui:parent-selected',
     }
-
-
-def invoked(stage_tags):
-    """Greeter, Plasma lock screen and keyboard draft stages; the shared kiosk approval observes the station's return."""
-    return tuple(stage for stage, tag in stage_tags.items()
-                 if tag.startswith(('ui:sddm-', 'ui:plasmalogin-', 'ui:plasma-locker-', 'ui:native-draft-'))
-                 and not tag.endswith('-station-returned') and tag != PARENT_COMMANDS['plasmalogin'])
 
 
 def first_limits(minutes):

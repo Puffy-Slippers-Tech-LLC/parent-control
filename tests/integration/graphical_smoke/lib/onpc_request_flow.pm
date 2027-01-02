@@ -12,6 +12,8 @@ use onpc_app_rows ();
 use onpc_request_exit ();
 use onpc_about ();
 use onpc_allowance_boundaries ();
+use onpc_plasma_lifecycle ();
+use onpc_sddm ();
 use testapi ();
 
 sub overlay_license {
@@ -2229,10 +2231,14 @@ sub daily_station_entry {
     onpc_progress::operation('Saving daily time and entering the request station');
     my ($journey) = @_;
     die 'request-flow:station-entry' unless @_ == 1 && ref($journey) eq 'onpc_journey';
-    for my $stage ('limit-enabled', 'save-enabled', 'allowance-15-select',
-                   'allowance-15-read', 'time-explanation-read', 'switch-user', 'gdm-switched') {
+    for my $stage (qw(limit-enabled save-enabled allowance-15-select allowance-15-read time-explanation-read)) {
         $journey->consume_observation($stage, $journey->seen($stage));
     }
+    if (($journey->{provider} // 'gdm') eq 'plasmalogin') {
+        onpc_plasma_lifecycle::leave($journey, 'setup-parent');
+        return onpc_sddm::enter_station($journey->scope('setup'));
+    }
+    $journey->consume_observation($_, $journey->seen($_)) for qw(switch-user gdm-switched);
     return onpc_gdm::enter_station($journey, '');
 }
 
@@ -2262,8 +2268,10 @@ sub auth_pause {
 
 sub run {
     onpc_progress::operation('Qualifying open and fresh kiosk request composition');
-    my ($exchange, $mate, $declared, $challenges) = @_;
+    my ($exchange, $mate, $declared, $challenges, $provider) = @_;
+    my $plasma = @_ == 5 && $mate eq 'mate' && $provider eq 'plasmalogin';
     die 'request-flow:arguments' unless (@_ == 1 || @_ == 4 && $mate eq 'approval'
+        || $plasma
         || @_ == 2 && ($mate eq 'mate' || $mate eq 'rejection' || $mate eq 'immediate' || $mate eq 'approved-flow' || $mate eq 'flow-rejection' || $mate eq 'flow-cancel'))
         && ref($exchange) eq 'CODE';
     my $journey = onpc_journey->new(exchange => $exchange,
@@ -2271,13 +2279,19 @@ sub run {
             $mate && ($mate eq 'immediate' || $mate eq 'approved-flow') ? 'kiosk-approval' :
             $mate && $mate eq 'rejection' ? 'kiosk-rejection' :
             $mate && $mate eq 'approval' ? 'kiosk-approval' : $mate ? 'mate-prompt' : 'request-flow', review => 0);
-    if ($mate && $mate eq 'approval') {
+    if ($plasma || $mate && $mate eq 'approval') {
         $journey->declare_invocations($declared);
         $journey->declare_challenges($challenges);
     }
     onpc_gdm::reattach_functional();
-    my $selected = onpc_parent::open_for_child($journey, 'gdm', 'fresh', 'new', 'child');
-    $journey->consume_observation('parent-selected', $selected);
+    if ($plasma) {
+        $journey->{provider} = $provider;
+        $journey->seen('parent-entry-guard');
+        onpc_plasma_lifecycle::parent_window($journey, 'child');
+    } else {
+        my $selected = onpc_parent::open_for_child($journey, 'gdm', 'fresh', 'new', 'child');
+        $journey->consume_observation('parent-selected', $selected);
+    }
     for my $stage ('wrong-entry', 'valid-wrong-entry', ($mate ? ('mate-wrong-entry') : ())) {
         $journey->consume_observation($stage, $journey->seen($stage));
     }
@@ -2297,7 +2311,11 @@ sub run {
     my $entry = 'new';
     if (($mate // '') eq 'mate') {
         # The remaining daily allowance opens Approved time on reentry.
-        onpc_gdm::enter_station($journey, 'cancel-');
+        if ($plasma) {
+            onpc_sddm::enter_station($journey->scope('cancel'));
+        } else {
+            onpc_gdm::enter_station($journey, 'cancel-');
+        }
         $journey->seen('new-request-tab');
         $entry = 'open';
     }

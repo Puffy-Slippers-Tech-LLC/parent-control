@@ -1,31 +1,15 @@
 """Short public entry/rejection/Cancel/approval/reentry confinement gate."""
 from approval_flow import rejected_request
 from installed_journey import JourneyPlan
-from journey_blocks import (desktop_entry, fresh_desktop, parent_management, plasma_leave,
+from journey_blocks import (desktop_entry, plasma_invocations, plasma_leave,
                             prefixed_stages, retained_parent_entry, sddm_challenges, sddm_desktop,
                             sddm_entries, sddm_station_entry, station_entry)
 from kiosk_approval import KioskApprovalJourney
 from kiosk_approved_flow import approved_request
-from kubuntu_sddm_sign_in import PARENT_COMMANDS, invoked
 from private_artifacts import require
-from request_flow import (CHOICES, continued_request, daily_station_entry, kiosk_choices,
+from request_flow import (CHOICES, continued_request, daily_station_setup, kiosk_choices,
                           prepared_request)
 from ui_observations import SettingsObservation
-
-
-def daily_station_setup(provider):
-    """Set the daily allowance in Parent and enter through the active greeter."""
-    setup = daily_station_entry()
-    if provider == 'gdm':
-        return {**fresh_desktop('parent'), **parent_management(), **setup}
-    allowance = {stage: setup[stage] for stage in (
-        'limit-enabled', 'save-enabled', 'allowance-15-select', 'allowance-15-read', 'time-explanation-read')}
-    return {
-        **sddm_desktop('parent', 'parent', 'fresh', provider=provider),
-        **parent_management(), 'parent-command': PARENT_COMMANDS[provider],
-        **allowance, **plasma_leave('parent', 'setup-parent'),
-        **prefixed_stages('setup', sddm_station_entry(provider=provider)),
-    }
 
 
 def plan(provider):
@@ -96,7 +80,7 @@ def plan(provider):
         kiosk_request=kiosk_choices(**CHOICES),
         phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1'),
                 next(iter(screens)): 'start'},
-        invocations=invoked(screens) if plasma else tuple(
+        invocations=plasma_invocations(screens) if plasma else tuple(
             stage for stage in screens if stage in entry_stages and screens[stage].startswith('ui:')),
         challenges=sddm_challenges(sddm_entries(screens)) if plasma else {
             prefix: ('parent', prefix + '-recipient-qualified', prefix + '-recipient-rechecked')

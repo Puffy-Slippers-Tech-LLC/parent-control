@@ -4,7 +4,8 @@ The enabled target and earlier public balance are supplied by the caller.
 This flow neither changes policy nor submits a request.
 """
 from installed_journey import JourneyPlan
-from journey_blocks import fresh_desktop, parent_management, station_entry, overlay_entry
+from journey_blocks import (PARENT_COMMANDS, fresh_desktop, overlay_entry, parent_management, plasma_leave,
+                            prefixed_stages, sddm_desktop, sddm_station_entry, station_entry)
 from request_composition import KioskRequestJourney
 from private_artifacts import require
 
@@ -188,6 +189,21 @@ def daily_station_entry():
         'switch-user': 'system:parent-switch-user',
         'gdm-switched': 'ui:gdm-returned',
         **station_entry(),
+    }
+
+
+def daily_station_setup(provider):
+    """Set the daily allowance in Parent and enter through the active greeter."""
+    setup = daily_station_entry()
+    if provider == 'gdm':
+        return {**fresh_desktop('parent'), **parent_management(), **setup}
+    allowance = {stage: setup[stage] for stage in (
+        'limit-enabled', 'save-enabled', 'allowance-15-select', 'allowance-15-read', 'time-explanation-read')}
+    return {
+        **sddm_desktop('parent', 'parent', 'fresh', provider=provider),
+        **parent_management(), 'parent-command': PARENT_COMMANDS[provider],
+        **allowance, **plasma_leave('parent', 'setup-parent'),
+        **prefixed_stages('setup', sddm_station_entry(provider=provider)),
     }
 
 

@@ -1,7 +1,7 @@
 # Can Oh No! Parent Control support Linux Mint 27 Cinnamon?
 
 Task queue: [Ordered task queue](Mint-POC-Task-Queue.md).
-Next task: **005 — [Check that the lock protects open work](Mint-POC-Tasks/005.md)**.
+Next task: **006 — [Check who can return through the sign-in screen](Mint-POC-Tasks/006.md)**.
 
 Find out whether a child can use their time, leave work open at expiry,
 request more time from the sign-in screen and return safely to that work.

@@ -5,53 +5,91 @@ use onpc_progress ();
 use onpc_journey ();
 use onpc_gdm ();
 use onpc_parent ();
+use onpc_plasma_lifecycle ();
 use onpc_request_flow ();
+use onpc_sddm ();
 use onpc_desktop_session ();
 
 sub parent_return {
     my ($journey, $prefix) = @_;
-    onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', "$prefix-parent");
+    if (($journey->{provider} // 'gdm') eq 'gdm') {
+        onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', "$prefix-parent");
+    } else {
+        onpc_plasma_lifecycle::enter($journey, 'parent', "$prefix-parent");
+    }
     $journey->consume_observation("$prefix-supplied-parent-retained", onpc_parent::open_for_child(
         $journey, 'desktop', 'same-user', 'retained', 'child', "$prefix-supplied", 0));
 }
 
-sub read_remembered_request {
+sub enter_request_tab {
     my ($journey, $prefix) = @_;
-    onpc_gdm::enter_station($journey, 'cancel-');
-    $journey->seen("$prefix-$_") for qw(request-tab estimate);
+    if (($journey->{provider} // 'gdm') eq 'gdm') {
+        onpc_gdm::enter_station($journey, 'cancel-');
+    } else {
+        onpc_sddm::enter_station($journey);
+    }
+    $journey->seen("$prefix-request-tab");
+}
+
+sub leave_parent {
+    my ($journey, $prefix) = @_;
+    if ($journey->{provider} eq 'gdm') {
+        $journey->seen("$prefix-$_") for qw(switch greeter);
+    } else {
+        onpc_plasma_lifecycle::leave($journey, "$prefix-leave");
+    }
 }
 
 sub run {
     onpc_progress::operation('Checking passwordless requests, denial, approval and fresh reentry');
-    my ($exchange, $declared, $challenges) = @_;
-    die 'confinement-usability:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
+    my ($exchange, $declared, $challenges, $provider) = @_;
+    die 'confinement-usability:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH' && $provider =~ /\A(?:gdm|sddm|plasmalogin)\z/;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'confinement-usability', review => 0);
+    $journey->{provider} = $provider;
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
-        $journey, 'gdm', 'fresh', 'new', 'child'));
-    onpc_request_flow::daily_station_entry($journey);
+    if ($provider eq 'gdm') {
+        $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
+            $journey, 'gdm', 'fresh', 'new', 'child'));
+        onpc_request_flow::daily_station_entry($journey);
+    } else {
+        $journey->seen('parent-entry-guard');
+        onpc_plasma_lifecycle::parent_window($journey, 'child');
+        $journey->seen($_) for qw(limit-enabled save-enabled allowance-15-select allowance-15-read time-explanation-read);
+        onpc_plasma_lifecycle::leave($journey, 'setup-parent');
+        onpc_sddm::enter_station($journey->scope('setup'));
+    }
     for my $outcome ('rejection', 'cancel') {
         my $request = $journey->scope($outcome);
         if ($outcome eq 'rejection') {
             onpc_request_flow::prepare($request, 'open', 'open', 'default', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
         } else {
-            read_remembered_request($request, 'open');
+            enter_request_tab($request, 'open');
+            $request->seen('open-estimate');
         }
         onpc_request_flow::reject($request, $outcome, 'fixture-child', 'fixture-parent', 75, 1);
         $request->seen($_) for qw(exit returned);
         parent_return($journey, $outcome);
-        $journey->seen("$outcome-$_") for qw(balance switch greeter);
+        $journey->seen("$outcome-balance");
+        leave_parent($journey, $outcome);
     }
-    read_remembered_request($journey, 'new');
-    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
+    enter_request_tab($journey, 'new');
+    my $seconds = 75;
+    if ($provider eq 'gdm') {
+        $journey->seen('new-estimate');
+    } else {
+        $seconds = 1200;
+        onpc_request_flow::continued_request($journey, 'kiosk', 75, $seconds);
+    }
+    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', $seconds, 1, 'automatic');
     parent_return($journey, 'approved');
-    $journey->seen($_) for qw(approved-balance approved-switch approved-greeter);
+    $journey->seen('approved-balance');
+    leave_parent($journey, 'approved');
     my $reentry = $journey->scope('reentry');
-    read_remembered_request($reentry, 'open');
-    $reentry->seen($_) for qw(exit returned);
+    enter_request_tab($reentry, 'open');
+    $reentry->seen($_) for qw(open-estimate exit returned);
     parent_return($journey, 'restore');
     $journey->seen($_) for qw(revoke-open revoke-warning revoke-confirm revoked-balance
         restore-allowance restore-disabled restore-saved restore-settings restore-balance);
@@ -75,8 +113,8 @@ sub optional_artwork {
     parent_return($journey, 'approved');
     $journey->seen($_) for qw(approved-balance approved-switch approved-greeter);
     my $reentry = $journey->scope('reentry');
-    read_remembered_request($reentry, 'open');
-    $reentry->seen($_) for qw(exit returned);
+    enter_request_tab($reentry, 'open');
+    $reentry->seen($_) for qw(open-estimate exit returned);
     $journey->finish();
 }
 

@@ -1580,10 +1580,12 @@ sub run {
         onpc_confinement_usability::service_recovery(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
-    if ($ready->{confinement_usability}) {
+    for my $provider (qw(gdm sddm plasmalogin)) {
+        my $mode = $provider eq 'gdm' ? 'confinement_usability' : "${provider}_confinement_usability";
+        next unless $ready->{$mode};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_confinement_usability::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_confinement_usability::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
     if ($ready->{mate_prompt}) {

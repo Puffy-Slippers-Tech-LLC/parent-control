@@ -2,6 +2,7 @@
 
 import json
 import os
+from contextlib import ExitStack
 from types import SimpleNamespace
 
 import check_graphical_smoke as smoke
@@ -590,8 +591,15 @@ class KioskLeaseVariationQualification(ConfinementUsabilityQualification):
     lease_expectation = 'recovery'
 
     def journey(self, context, progress):
+        from confinement_usability import ConfinementUsabilityJourney, plan
         from kiosk_lease_variation import qualify
-        journey = ConfinementUsabilityQualification.journey(context, progress)
+        if context.verified.environment == 'fedora-kde':
+            from kubuntu_sddm_sign_in import sddm_actions
+            history = plan('plasmalogin')
+            journey = ConfinementUsabilityJourney(
+                context, progress, history, actions=sddm_actions(history, self.connection))
+        else:
+            journey = ConfinementUsabilityJourney(context, progress)
         check_settings = journey.check_settings
 
         def check(stage, observed):
@@ -607,7 +615,8 @@ class KioskLeaseVariationQualification(ConfinementUsabilityQualification):
     def execute(self, lease, guestfs):
         # ParentJourneyQualification uses an explicit 1800-second worker
         # deadline for both these controls and the restored public history.
-        super().execute(lease, guestfs)
+        with ExitStack() as self.connection:
+            super().execute(lease, guestfs)
         smoke.require(self.result['lease_variation'].get('qualified') is True,
                       'kiosk-lease:qualification-incomplete')
 

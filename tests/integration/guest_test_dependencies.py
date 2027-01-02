@@ -53,6 +53,8 @@ FEDORA_VERSIONS = {'openssh-server': '10.2p1', 'python3-pytest': '8.4.2',
                    **FEDORA_REMOTE_VERSIONS,
                    **dict.fromkeys(FEDORA_CHINESE_PACKAGES, '0')}
 FEDORA_WORKSTATION_VERSIONS = {'ptyxis': '0', 'gnome-classic-session': '0'}
+# The installed station check must select a real X11 session on Plasma Login Manager.
+FEDORA_KDE_VERSIONS = {'xfce4-session': '0', 'xorg-x11-server-Xorg': '0'}
 # Fedora's RPM generates its own default slapd.d. The fixture uses separate
 # configuration/database paths and leaves those package defaults untouched.
 FEDORA_DORMANT_PATHS = ('/etc/sssd/sssd.conf',
@@ -97,8 +99,7 @@ def versions(os_id, *, snap_prepared=True, fedora_kde=False):
     elif os_id == 'linuxmint':
         expected = MINT_VERSIONS
     elif os_id == 'fedora':
-        expected = (FEDORA_VERSIONS if fedora_kde else
-                    FEDORA_VERSIONS | FEDORA_WORKSTATION_VERSIONS)
+        expected = FEDORA_VERSIONS | (FEDORA_KDE_VERSIONS if fedora_kde else FEDORA_WORKSTATION_VERSIONS)
     else:
         raise ValueError('guest-tools:unsupported-os')
     return {name: version for name, version in expected.items()

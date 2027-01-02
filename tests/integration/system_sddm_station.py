@@ -18,9 +18,8 @@ import re
 import time
 
 import system_guest as guest
-from system_assertions import accepted, account_property, call, counting_daily_allowance, validation_stage
+from system_assertions import accepted, account_property, call, counting_daily_balance, validation_stage
 from system_caller import PersistentCaller, TextAgent
-from system_enforcement import sign_out
 from system_entry_ordering import journal_cursor, journal_lines
 from system_entry_retry import desktop_session
 from system_graphical_expiry import wait_for
@@ -124,7 +123,6 @@ def stable_daily(station, child):
 def verify(record, enter):
     accounts = identities()
     child, parent = accounts['child'], accounts['parent']
-    account = pwd.getpwuid(child)
     station = pwd.getpwuid(json.loads(Path('/etc/oh-no-parent-control/config.json').read_text())['kiosk_uid'])
     service = guest.plasma_login_service()
     settings = json.loads(accepted(call(parent, 'GetPreferences', '(u)', (child,)))[0])
@@ -145,8 +143,8 @@ def verify(record, enter):
             original = desktop_session(child, plasma=True)
             require(original is not None and original[2:] == ('no', 'yes'), 'child-desktop')
             # No fixed grant runs, so only the daily allowance ticks.
-            wait_for(lambda: counting_daily_allowance(parent, child), 'sddm-station:daily-not-ticking', timeout=60)
-            ticking = accepted(call(parent, 'GetGrantStatus', '(uu)', (child, 0)))[2]
+            ticking = wait_for(lambda: counting_daily_balance(parent, child),
+                               'sddm-station:daily-not-ticking', timeout=60)
             session_control('child-plasma-lock')
             session_control('child-plasma-return-greeter')
             require(greeter_in_front() and desktop_session(child, plasma=True) == (*original[:2], 'yes', 'no'),
@@ -233,7 +231,7 @@ def verify(record, enter):
                 remaining = desktop_session(child, plasma=True)
                 if remaining is not None:
                     if remaining[2:] == ('no', 'yes'):
-                        sign_out(account, plasma=True)
+                        session_control('child-plasma-logout')
                     else:
                         guest.run(['loginctl', 'terminate-session', remaining[0]], timeout=30)
                     wait_for(lambda: desktop_session(child, plasma=True) is None,

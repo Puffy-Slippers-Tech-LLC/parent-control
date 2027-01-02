@@ -70,8 +70,10 @@ and capture the baseline and current app snapshot. Kubuntu, Fedora KDE and Mint 
 On Kubuntu and Fedora KDE, use auto preparation for
 installed checks that need the current app snapshot. On Fedora KDE, clean
 installation checks require a baseline with Plasma Login Manager selected and
-both GDM and GNOME Shell absent. Keep `--installapps` out of this preparation
-because the general desktop fixtures include alternate desktops. If an earlier
+both GDM and GNOME Shell absent. Baseline preparation supplies the Xfce session
+and Xorg packages so the installed station check can exercise refusal of a
+selected X11 session. Keep `--installapps` out of this preparation because the
+general desktop fixtures include GNOME Shell. If an earlier
 baseline includes either GNOME package, use the authorized
 [registered VM replacement](#recreating-registered-vms)
 route for a clean installation. A preparation refresh keeps packages that are

@@ -592,9 +592,11 @@ def reconfiguration_recovery():
     original_boot = boot()
     saved = account_identity()
     ordinary = ordinary_state()
+    display = display_service()
     require(passwordless(), 'reconfiguration-original-password-not-empty')
-    ordinary_controls(record, 'reconfiguration-before', services=('gdm-password',))
-    empty_authentication_probe(0, 'reconfiguration.before.empty-authentication', record)
+    ordinary_controls(record, 'reconfiguration-before', services=(display,))
+    if display == 'gdm-password':
+        empty_authentication_probe(0, 'reconfiguration.before.empty-authentication', record)
     if guest.package_path().suffix == '.deb':
         # APT/Apport records our deliberate postinst failure. Never consume a
         # report that predates this exact owned interruption.
@@ -614,14 +616,19 @@ def reconfiguration_recovery():
         quarantine = identity(QUARANTINE)
         # U05 covers the station and its user manager. The separate fresh
         # installation history retains its terminal/SSH service matrix.
-        verify_quarantine(record, 'pam-ready', services=('gdm-password',))
+        verify_quarantine(record, 'pam-ready', services=(display,))
         # The known healthy start, exact fault and untouched journal establish
         # this finite history. Expiry day 1 alone never proves its writer.
         require(identity(QUARANTINE) == quarantine, 'reconfiguration-journal-changed')
-        verify_account_identity(saved, 'during-reconfiguration', record)
+        interrupted_identity = saved
+        if display == 'plasmalogin':
+            # Configuration sets native nologin. Plasma restores the greeter
+            # link only after the bus reload that this fault prevents.
+            interrupted_identity = {**saved, 'account': [*saved['account'][:-1], '/usr/sbin/nologin']}
+        verify_account_identity(interrupted_identity, 'during-reconfiguration', record)
         require(passwordless(), 'reconfiguration-changed-password')
         verify_visibility()
-        verify_loaded_confinement()
+        verify_loaded_confinement(ready=display not in PLASMA_SERVICES)
         verify_ordinary(ordinary)
         require(boot() == original_boot and guest.reboot_cleared(),
                 'reconfiguration-interruption-changed-activation')
@@ -640,8 +647,9 @@ def reconfiguration_recovery():
     require(passwordless(), 'reconfiguration-retry-password-not-empty')
     verify_visibility()
     verify_loaded_confinement()
-    empty_authentication_probe(0, 'reconfiguration.restored.empty-authentication', record)
-    ordinary_controls(record, 'reconfiguration-restored', services=('gdm-password',))
+    if display == 'gdm-password':
+        empty_authentication_probe(0, 'reconfiguration.restored.empty-authentication', record)
+    ordinary_controls(record, 'reconfiguration-restored', services=(display,))
     verify_ordinary(ordinary)
     wait_kiosk_inactive(pwd.getpwnam(PRODUCT))
     acknowledge_injected_package_report(record)

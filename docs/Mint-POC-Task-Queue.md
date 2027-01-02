@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [x] | 001 | Confirm the Mint test machines are ready | Baseline | Prove a clean, repeatable Mint 27 maintenance run | VM 91 passed twice |
 | [x] | 002 | Find the smallest set of packages Mint needs | 001 | Resolve the DEB on Mint and exercise its native dependencies | 27 additions. Mint checks passed. |
-| [ ] | 003 | [Follow a child from sign-in back to the same work](Mint-POC-Tasks/003.md) | 001 | Stock sign-in, lock, return, authentication and safe observation | 2–4 h |
+| [x] | 003 | Follow a child from sign-in back to the same work | 001 | Stock sign-in, lock, return, authentication and safe observation | Stock paths observed on VM 91. Worker bindings open. |
 | [ ] | 004 | [Start the right desktop without asking the child to choose](Mint-POC-Tasks/004.md) | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | 4–8 h |
 | [ ] | 005 | [Check that the lock protects open work](Mint-POC-Tasks/005.md) | 003 | Native lock confirmation, direct authentication and recovery | 4–8 h |
 | [ ] | 006 | [Check who can return through the sign-in screen](Mint-POC-Tasks/006.md) | 004, 005 | Retained session identity, cancellation and changes during entry | 3–6 h |
@@ -159,3 +159,192 @@ other pairings' requirements in the implementation.
   CVE-2026-44931. Apply the
   [supported-package review policy](Threat-Model.md#supported-claims-limitations-and-release-blockers).
   [Ubuntu advisory](https://github.com/canonical/ubuntu-security-notices/blob/main/osv/cve/2026/UBUNTU-CVE-2026-44931.json)
+
+### 003 — Stock sign-in, lock and return
+
+Results are live on VM 91, on one boot from the restored baseline, unless
+marked temporary, source or open. Builds: Slick Greeter `2.2.15+mint27`,
+LightDM `1.32.0+mint1+mint27`, Cinnamon `6.8.7+mint27`, Cinnamon Session
+`6.8.1+mint27`, polkitd `127+mint3+mint27` and MATE Polkit
+`1.26.1+mint2+mint27`. The repository has no LightDM, Slick Greeter or
+Cinnamon prompt adapter, so the protected worker could not drive these
+prompts. The probes used guest-only fixture passwords under the developer's
+[temporary-password permission](Mint-POC-Plan.md#live-investigation). This
+gives no installed worker qualification.
+
+#### Prompt owners and bindings
+
+| Prompt | Owner and stack | Accessible recipient | Challenge and independent result |
+| --- | --- | --- | --- |
+| Sign-in and return | `/usr/sbin/slick-greeter` as `lightdm` in a logind `greeter` session, always X11. PAM `lightdm`: `common-auth`, `common-account`, optional keyring. | App `slick-greeter`, frame “Login Screen”. One focused `password text` named “Enter password for DISPLAY NAME”, beside the selected account's label. | LightDM log: `Greeter start authentication for USER`, then `Session pid=N: Started with service 'lightdm', username 'USER'`. Bind N and its start time. Result: `Authenticate result for user USER`, `Greeter requests session NAME`, then a logind session led by N. |
+| Direct unlock | The `cinnamon` process, which owns `org.cinnamon.ScreenSaver`. Its child `/usr/libexec/cinnamon/cinnamon-screensaver-pam-helper` runs as the session user. PAM `cinnamon`: `common-auth` and optional keyring, with no account stack. | App `cinnamon`. The session owner's display name above one unnamed, focused `password text`. | Session ID, `GetActive` true, logind `LockedHint=yes`, and the helper's PID and start time. Result: `GetActive` false, `LockedHint=no`, helper exit, same session timestamp and leader. |
+| Administrator approval | Cinnamon's built-in agent in the same `cinnamon` process. polkitd starts a `polkit-agent-helper@….service` unit that names the agent process and user. PAM `polkit-1`: `common-auth`, `common-account`. | App `cinnamon`. “Authentication Required”, the action message, a button naming the account, one focused `password text`, Cancel and Authenticate. | Helper unit instance and the shown account. Nothing outside the dialog names the account before input. Result: the requesting unit's exit status and the `pkexec` journal line. polkitd logged no success line. |
+
+- Read each prompt from its owner's own accessibility bus. Run as the owner
+  with `XDG_RUNTIME_DIR=/run/user/UID` and
+  `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/UID/bus`, using `Atspi` 2.0
+  through Python GI. Only the character count of a masked field was read.
+  A root uinput keyboard delivered keys to the X11 greeter and to Wayland
+  Cinnamon. Each delivery took two matching checks of account, challenge and
+  focused empty field, one delivery from a root-only file, a count check,
+  then Enter.
+- Each prompt refused with nothing typed when the shown account differed
+  from the intended one, and when the challenge changed between the two
+  checks. The change was a new selection or Escape at the greeter, and
+  Escape at the locker and the approval dialog. The same route then passed
+  the positive control on each prompt.
+- Greeter limits: Up and Down change the selection. Every selection change,
+  Escape and failed attempt ends the challenge and starts a new PID, so an
+  earlier observation is void. Escape also clears typed text. A wrong entry
+  logged `Authentication failure`, showed “Invalid password, please try
+  again” and opened a new challenge with no session. The greeter's
+  `last-user` state follows the selection, not the last sign-in. One greeter
+  crash restarted LightDM in the first attempt and did not recur. Reacquire
+  the seat, greeter owner and challenge after any restart.
+- Locker limits: the dialog and helper exist only after a wake.
+  `SimulateUserActivity` woke it, but once the seat had been idle for 30
+  seconds the dialog hid again at once and the helper logged
+  `conversation failed`. A first printable key lands in the field, so wake
+  with one non-printing key. The dialog hides after 30 idle seconds and
+  cancels the helper. A wrong entry kept the lock, cleared the field, showed
+  “Incorrect password.” and logged `pam_unix(cinnamon:auth): authentication
+  failure`, and the same helper kept prompting. Hidden warning labels still
+  report as showing. The dialog's buttons expose no accessible action.
+- Approval limits: `pkexec /usr/bin/true` from the standard fixture resolved
+  `unix-session:N`. Stock `49-ubuntu-admin.rules` offers members of `sudo`,
+  and the dialog preselected the provisioning administrator, not a parent
+  fixture. Its account button has no accessible action, so the stock prompt
+  could not be pointed at the intended parent and input was refused. Escape
+  gave `pkexec` exit 126 and polkitd's “FAILED to authenticate”. Temporary
+  change: a rule naming one parent fixture as the only administrator made the
+  prompt show that parent. A wrong entry then showed “Sorry, that didn't
+  work. Please try again.”, logged `pam_unix(polkit-1:auth): authentication
+  failure` for that parent and started a new helper instance. The correct
+  entry ran the command. The rule was removed.
+- MATE Polkit's `/usr/libexec/polkit-mate-authentication-agent-1` autostarts
+  only in MATE and ran in neither Cinnamon session. Task 008 owns its live
+  qualification.
+
+#### Session choice
+
+- Entries are `cinnamon` (“Cinnamon”), `lightdm-xsession` (“Default
+  Xsession”) and `cinnamon-wayland` (“Cinnamon (Wayland)”). The greeter's
+  “Session Options” button accepts an accessible click and lists “Cinnamon
+  (Default)”, “Cinnamon (Wayland)”, “Default Xsession” and “Back”. A choice
+  stays in the greeter until success and does not restart the challenge. The
+  button is disabled for an account with a retained session.
+- A never-used standard fixture had no `.dmrc` and an empty `XSession`. An
+  untouched sign-in logged `Greeter requests session cinnamon` and ran
+  `lightdm-session cinnamon-session-cinnamon` on the greeter's X server.
+  Logind showed service `lightdm`, desktop `cinnamon`, type `x11`, `seat0`,
+  VT 7 and a leader equal to the challenge PID.
+- Choosing “Cinnamon (Wayland)” logged `Greeter requests session
+  cinnamon-wayland` and `Creating display server of type wayland` on a new
+  VT, and ran the same command with `--wayland`. Logind showed desktop
+  `cinnamon-wayland` and type `wayland`. The session had
+  `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY=wayland-0`, rootless Xwayland
+  on `:0` and `XDG_CURRENT_DESKTOP=X-Cinnamon`. The greeter's X server stopped.
+- On success LightDM wrote the choice to the home `.dmrc`,
+  `/var/cache/lightdm/dmrc/USER.dmrc` and AccountsService `XSession`.
+  `Session` stayed empty. After a normal sign-out the chooser focused
+  “Cinnamon (Wayland)”, and an untouched sign-in requested `cinnamon-wayland`
+  again with a new session ID, timestamp and leader. The second standard
+  fixture, never signed in, still got `cinnamon` on X11. The choice is per
+  account.
+- Temporary changes on the signed-out account: setting only `XSession`
+  through `org.freedesktop.Accounts.User.SetXSession` moved the greeter's
+  default. Changing only both `.dmrc` files did not. With all three records
+  naming a missing entry, the chooser focused “Cinnamon (Default)”, the
+  sign-in requested `cinnamon`, X11 started and all three were rewritten to
+  `cinnamon`.
+- For 004: `XSession` is the per-account preselection, and it is only a
+  hint. The chooser overrides it. A missing entry silently becomes X11 and
+  the Wayland choice is forgotten. Enforce on the actual logind type and
+  desktop. Open: whether the child can rewrite their own `XSession`.
+
+#### Lock, switch and return on Wayland
+
+- The draft was `xed --new-window` (xed `3.9.5`) in a transient user unit,
+  identified by PID, start time and Cinnamon window sequence. Text went in
+  only after two focus checks.
+- `cinnamon-screensaver-command --lock` set `GetActive` true and
+  `LockedHint=yes`. A direct unlock kept the session timestamp, leader and
+  draft. New text reached the same draft.
+- After a lock, `dm-tool switch-to-greeter` with
+  `XDG_SEAT_PATH=/org/freedesktop/DisplayManager/Seat0` made LightDM log
+  `Locking login1 session N` and start a new X greeter on a free VT. The
+  session stayed `online` and locked. Source: Cinnamon's Switch User locks,
+  then calls `org.freedesktop.DisplayManager.Seat.SwitchToGreeter`.
+- On return through the greeter LightDM logged `Returning to existing user
+  session`, `Unlocking login1 session N` and `Activating VT 8`. `LockedHint`
+  and `GetActive` cleared at once. **Cinnamon did not ask again.** Source:
+  the [locker](https://github.com/linuxmint/cinnamon/blob/6.8.7/js/ui/screensaver/screenShield.js)
+  unlocks on logind's `Unlock` signal without a password. The session
+  timestamp and leader and the draft's PID, start time and window were
+  unchanged on two separate returns, and new text reached the draft each
+  time. On the second, Mint's Update Manager window had focus and the typing
+  guard refused until the draft was refocused.
+- Cancel: Escape at the return prompt, with an entry typed but not
+  submitted, cleared the field and restarted the challenge. The retained
+  session stayed online, locked and unchanged. The second standard fixture
+  then returned to its own retained X11 session the same way, and its
+  desktop answered.
+- Sign-out: the unsaved draft registered a session inhibitor, “There are
+  unsaved documents”. `Logout(0)` on `org.gnome.SessionManager` opened
+  Cinnamon's “Log Out” dialog with Cancel, Switch User and Log Out. Log Out
+  then showed “Some applications are busy or have unsaved work.” and listed
+  the editor. Escape returned the session to running with the draft intact.
+  “Ignore and continue” ended the session, discarded the draft with no saved
+  file and started a new greeter. The other account's session remained. The
+  next sign-in was a new session with no draft.
+- A no-prompt sign-out with that inhibitor stalled twice.
+  `cinnamon-session-quit --logout --no-prompt` and `Logout(1)` returned
+  success, showed no dialog and left the desktop running. `IsSessionRunning`
+  turned false. Every later request, including `--force`, was rejected with
+  “Logout interface is only available during the Running phase” while the
+  helper still exited 0. `org.cinnamon.SessionManager.EndSessionDialog.Cancel`
+  restored the running phase. Without an inhibitor `Logout(1)` ended the
+  session within seconds. Confirm a sign-out through logind, never through
+  the helper's exit status.
+
+#### Other sign-in paths
+
+| Path | State on VM 91 | Stack and safe observation |
+| --- | --- | --- |
+| Automatic sign-in | Off. No `autologin` key in `lightdm --show-config` and no `autologin` group. | PAM `lightdm-autologin` permits without a password once configured. Read the effective configuration and LightDM's log. |
+| Guest session | Unavailable. No `guest-account` script and no guest entry in the greeter. | LightDM guest hooks. Same reads. |
+| Empty password | Off for the fixtures: `passwd -S` reports `P`. No `nopasswdlogin` group or PAM group bypass. | `pam_unix.so nullok` in `common-auth` would accept an empty password in every stack. Read the state field only. Not exercised. |
+| Fingerprint | Disabled, and the VM has no reader. Fingwit `1.1.4+mint27`, fprintd `1.94.5` and both PAM modules are installed. Their profiles are `Default: no` and absent from `common-auth`. `fprintd-list` found no device. | Once enabled, `pam_fingwit.so` and `pam_fprintd.so` become primary authentication for the greeter, locker, approval, `sudo` and console together. Needs a reader. Open. |
+| Token, directory or face sign-in | Not installed: `libpam-u2f`, `libpam-sss`, `howdy`. | Package query. |
+| Unlock without a password | Enabled by design through logind's `Unlock` signal. The user can also turn off `lock-enabled`. Defaults: lock on, zero delay, 900-second idle, lock on suspend. All `org.cinnamon.desktop.lockdown` keys are false. | Cinnamon locker and `gsettings`. Task 005 chooses the gate. |
+| Text console | Enabled: `getty@tty1` and logind's on-demand VTs. | PAM `login`: `common-auth`, `common-account`. Would appear as a logind `tty` session. Not exercised. |
+| Remote sign-in | SSH comes only from test preparation. LightDM's XDMCP and VNC are off. | Not a stock path. |
+| Recovery boot | Present: hidden GRUB menu with zero timeout, no GRUB password and two recovery entries. Root is locked and the recovery `root` option runs `sulogin`. | Needs the boot console. Not exercised. A physical-access case for the threat model. |
+
+Mint also ships passwordless `sudo` entries for four fixed maintenance
+commands and a Polkit rule for Flatpak metadata updates. Neither opens a
+session. The keyring and eCryptfs PAM hooks are side effects of
+authentication, not separate paths.
+
+#### Consequences and open points
+
+- Order for 012: select the child at the greeter, check the session choice,
+  sign in, check logind, open the draft, lock, unlock directly, switch to
+  the greeter, return, repeat with the second account, cancel once, sign out
+  and sign in fresh.
+- Installed E2E needs new bindings for Slick Greeter, the Cinnamon locker
+  and the Cinnamon approval dialog. The bindings table is the candidate proof
+  set. None is qualified in the sealed worker.
+- For 005: direct unlock runs no PAM account stack. Return through LightDM
+  skips the locker's own check. `org.Cinnamon` offers `Eval` to any client
+  in the session. Source: locked-state persistence and the backup locker
+  are X11-only. Judge the lock against a same-user attacker and a locker
+  crash on Wayland.
+- For 006: LightDM's authentication is the only gate on return. Bind the
+  returning account to the retained session's owner in LightDM's log and
+  logind.
+- For 008 and 010: a standard user's approval prompt names an administrator
+  chosen by Polkit, and automation cannot change it. Use a route that names
+  the intended parent.
+- Open: fingerprint with hardware, empty-password and console sign-in,
+  recovery boot, and the child's ability to rewrite `XSession`.

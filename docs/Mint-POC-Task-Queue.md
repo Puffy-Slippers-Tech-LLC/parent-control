@@ -7,7 +7,7 @@
 | [x] | 001 | Confirm the Mint test machines are ready | Baseline | Prove a clean, repeatable Mint 27 maintenance run | VM 91 passed twice |
 | [x] | 002 | Find the smallest set of packages Mint needs | 001 | Resolve the DEB on Mint and exercise its native dependencies | 27 additions. Mint checks passed. |
 | [x] | 003 | Follow a child from sign-in back to the same work | 001 | Stock sign-in, lock, return, authentication and safe observation | Stock paths observed on VM 91. Worker bindings open. |
-| [ ] | 004 | [Start the right desktop without asking the child to choose](Mint-POC-Tasks/004.md) | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | 4–8 h |
+| [x] | 004 | Start the right desktop without asking the child to choose | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | Shown on VM 91. Three stock LightDM limits recorded. |
 | [ ] | 005 | [Check that the lock protects open work](Mint-POC-Tasks/005.md) | 003 | Native lock confirmation, direct authentication and recovery | 4–8 h |
 | [ ] | 006 | [Check who can return through the sign-in screen](Mint-POC-Tasks/006.md) | 004, 005 | Retained session identity, cancellation and changes during entry | 3–6 h |
 | [ ] | 007 | [Measure how much time a child actually uses](Mint-POC-Tasks/007.md) | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | 3–6 h |
@@ -348,3 +348,215 @@ authentication, not separate paths.
   the intended parent.
 - Open: fingerprint with hardware, empty-password and console sign-in,
   recovery boot, and the child's ability to rewrite `XSession`.
+
+### 004 — Automatic Cinnamon Wayland at sign-in
+
+Results are live on VM 91, on one boot from the restored baseline, unless
+marked source, fixture or open. Builds are those of 003, with AccountsService
+`23.13.9-8ubuntu5.2`, libpam-modules `1.7.0-5ubuntu3.2` and libpam-systemd
+`259.9-0ubuntu0.1`. No product code ran. The fixture was a root shell hook
+called through `pam_exec` from temporary lines in `/etc/pam.d/lightdm` and
+`/etc/pam.d/lightdm-autologin`. It answered from fixed lists of limited,
+zero-time and policy-unavailable accounts and wrote journal markers. Prompts
+used 003's guarded driver and guest-only passwords. Everything was removed,
+`dpkg --verify` was clean and a stock sign-in and sign-out passed before stop.
+
+**Proposed policy.** The broker selects, the PAM session step enforces, and
+both repair. No one picks a session, and no machine-wide setting changes.
+
+- Selection: the broker calls `org.freedesktop.Accounts.User.SetXSession`
+  with `cinnamon-wayland` for that child when limits turn on, by the parent
+  switch or a station approval, and again at every session step.
+- Enforcement: the module's session step, placed as the first `session` line
+  of both LightDM services. It admits a limited child only for service
+  `lightdm`, `XDG_SESSION_TYPE=wayland` and `DESKTOP_SESSION=cinnamon-wayland`.
+  An allowlist also refuses entries installed later.
+- Time and unavailable policy: the account step, the only place where the
+  greeter shows the product's text.
+
+#### Decision table
+
+| Service and phase | Trusted inputs | Decision | Saved choice | Visible result |
+| --- | --- | --- | --- | --- |
+| `lightdm` auth | Account and service. No desktop yet. | Stock password check. Never consume time. | Untouched | Wrong entry: “Invalid password, please try again” and a new challenge. |
+| `lightdm` account | The same, plus the broker's policy. The greeter names the desktop only after this step. | Refuse no time and unavailable policy with a PAM text. Never consume time. A wrong desktop, a missing entry or a return to a retained session can still follow. | Untouched. LightDM has not written yet. | The text replaces the stock error on the same screen, for example “User ‘NAME’ has no time remaining”. Without a text the screen shows the wrong-password message. |
+| LightDM, between account and session | Not a hook. | Writes the requested entry when it differs from the saved one, resolves the entry, then looks for a retained session. | `XSession` and both `.dmrc` files, even for a choice that is then refused or missing. | Missing entry: “Failed to start session”. Retained session: return with no session step. |
+| `lightdm` session, first line | Service, account, `XDG_SESSION_TYPE`, `DESKTOP_SESSION` and `XDG_VTNR`, set by the root daemon from the entry's directory and file name. No logind session yet. The PAM process becomes the logind leader. | Admit only the paired Wayland entry for a limited child. **The broker may consume saved time here, after these checks.** | Rewritten to `cinnamon-wayland`, 43–91 ms after LightDM's write on a refusal. | A refusal shows no text. A new sign-in screen opens with the account selected and an empty field. |
+| `lightdm-autologin` auth and account | Account and service. | Always pass a limited child, whatever the time or policy state. Refusing here loops LightDM (below). | Untouched | None |
+| `lightdm-autologin` session | As the session row. | Refuse every limited child. | Unchanged | The sign-in screen, with the child selected. |
+| Other services, account | Account and service. | Refuse a limited child. `polkit-1` and `systemd-user` pass. | Not involved | The service's own failure. |
+
+#### Order and influence
+
+- Stock order for one sign-in, in journal time: credential success, account
+  check 5 ms later, LightDM's `SetXSession` at 14 ms, session hook at 47 ms,
+  `pam_unix` session open, logind `New session` at 54 ms, last session line
+  at 178 ms with the session ID set, `~/.xprofile` at 293 ms and
+  `~/.xsessionrc` at 477 ms. The compositor started after both files.
+- `/usr/sbin/lightdm-session` wraps every entry, X11 and Wayland. It runs as
+  the user, sources `~/.profile`, `~/.xprofile` and the `Xsession.d` scripts,
+  then replaces itself with the session command. The child's startup markers
+  ran before Cinnamon on both types. A wrapper in the desktop entry is
+  therefore too late, and the root session step is the last reliable check.
+- The child controls the chooser, their startup files and their own
+  `XSession`. A `SetXSession` call from the child's session succeeded for
+  their own account and failed with “Authentication is required” for another
+  account. A planted `~/.pam_environment` naming Wayland did not change what
+  the first session line saw for a deliberate X11 choice. A saved preference
+  alone cannot enforce anything.
+- LightDM skips its write when the request equals the saved value. The
+  `.dmrc` files change only with LightDM's own write, so they went stale and
+  named X11 or a refused entry. The greeter followed `XSession` every time.
+
+#### Selection without a choice
+
+Each case used the fixture transition and an untouched session menu. The
+first three needed one authentication. Every Wayland entry showed logind type
+`wayland`, desktop `cinnamon-wayland`, the child's UID and a compositor with
+`XDG_SESSION_TYPE=wayland`.
+
+| Start state | Transition | Result |
+| --- | --- | --- |
+| First child fixture in stock X11 with an unsaved editor draft, choice remembered as `cinnamon` | During that session | Session, compositor and draft unchanged. The next fresh sign-in opened Wayland. |
+| Second child fixture, never signed in, empty `XSession` | Sign-in screen open on another account | Selecting the child and signing in opened Wayland. |
+| Second child fixture remembering X11 | Another account's session occupied the seat, as the station does | After that session ended, the child's sign-in opened Wayland. |
+| First child fixture remembering X11 | Sign-in screen open **with that child already selected** | The screen requested `cinnamon`. Refused once without a text, then the new screen opened Wayland. |
+
+- The system default stayed `user-session=cinnamon`. A never-used parent
+  fixture kept an empty `XSession`. An unrestricted child fixture kept
+  `cinnamon` and still got X11, including while the other child was limited.
+- Source: [Slick Greeter](https://github.com/linuxmint/slick-greeter/blob/2.2.15/src/user-list.vala)
+  copies an account's session only when the selection changes. Moving the
+  selection, Escape or any new sign-in screen reads the new value.
+- Rejected refresh: `org.freedesktop.DisplayManager.Seat.Lock` replaced the
+  open screen in 0.3 s and the new one requested `cinnamon-wayland`. LightDM
+  then logged `Returning to existing user session` for the replaced screen's
+  unfinished sign-in and failed that attempt too. The greeter's own
+  `SetActiveEntry` bus method is private and was not tried.
+- The real station and broker calls belong to 008 and 012. The fixture used
+  the same `SetXSession` call for both triggers.
+
+#### Refusal and recovery
+
+- Zero time after a correct password: account refusal, the product's text,
+  the same screen and a new challenge. No LightDM write, session step, logind
+  session or startup marker followed.
+- Unavailable policy without a text looked like a wrong password. With a
+  text the screen showed it. The logs separated all three: `pam_unix`
+  authentication failure, the time marker, and the policy marker with
+  `System error` in LightDM's log. The module must send a text for both
+  refusals.
+- A deliberate “Cinnamon (Default)” and a harmless Wayland entry added after
+  setup were both refused at the session step, with `XSession` already
+  naming Wayland. LightDM had saved each choice first, and the hook rewrote
+  it. Neither started a logind session, a startup marker or its command.
+- A child who rewrote their own `XSession` to X11 was refused once. The next
+  untouched sign-in opened Wayland.
+- Wayland entry removed while the screen already held it: LightDM logged
+  `Can't find session` and the screen showed “Failed to start session”. No
+  desktop started.
+- Wayland entry removed before the screen started: the greeter fell back to
+  `cinnamon`, and the session step refused it. X11 never started. After the
+  entry returned, that open screen asked for X11 once more. The next screen
+  requested Wayland and the desktop opened. Recovery needs no choice.
+
+#### Stock LightDM 1.32 limits
+
+1. **Open screen, child already selected.** One silent refusal, then
+   automatic recovery (above). No supported interface was found that
+   refreshes the screen.
+   By inspection, reaching it takes raw VT switching by the parent between
+   the switch and the child's sign-in. Any starting session, the station's
+   included, stops the open screen. Open for 013: accept this as a stated
+   limit or keep it open.
+2. **Automatic sign-in refused before the session step.** With a Wayland
+   choice, an account-step refusal made LightDM log `Failed to start session,
+   starting greeter` 4,496 times in about 70 seconds at full CPU. It showed
+   no sign-in screen and ignored SIGTERM. Source:
+   [`switch_to_greeter_from_failed_session`](https://github.com/ubuntu/lightdm/blob/1.32.0/src/seat.c)
+   starts a display server for the failed session when the server cannot be
+   shared. Refusing only at the session step showed the sign-in screen in
+   0.3 s with the child selected. The unrestricted child's automatic sign-in
+   still reached X11. By the same source path, any failure of this service's
+   auth or account step loops once Wayland is the saved choice, so the module
+   must pass those steps.
+3. **Unfinished sign-in kept as a session.** After `Can't find session`, the
+   next correct password on the same screen logged `Returning to existing
+   user session` and a failed assertion. The seat then had no session and no
+   sign-in screen until LightDM restarted. Source: `greeter_start_session_cb`
+   returns without stopping the authenticated session, and
+   `find_user_session` matches any unfinished session by account name. This
+   is stock behavior once the saved entry disappears under an open screen.
+   The entry belongs to `cinnamon-common`. Task 011 checks that product
+   updates and removal never remove or rename it.
+
+#### Active X11 and return
+
+- Limits turned on during X11 use left the session ID, leader, compositor
+  and the editor's unsaved document untouched. Sign-out was then held by the
+  editor's “There are unsaved documents” inhibitor, as in 003. The probe
+  closed its editor and ended that session through logind.
+- For 006: return to a retained session ran only the `lightdm` auth and
+  account steps. LightDM ignored the requested entry, logged `Returning to
+  existing user session` and `Unlocking login1 session`, and ran no session
+  step. The retained X11 session came back with the same ID and compositor.
+  The account step must decide a return from logind's record of that
+  account's session on the seat. Limit 3 shows LightDM can mistake an
+  unfinished sign-in for a retained session.
+- For 007: a kept X11 session has no entry event when limits turn on.
+  Accounting must start at the transition for a session that is already
+  active, and on return when logind reports it active and unlocked. Expiry
+  of a kept X11 session needs its own check. For a new session, consume
+  time only at the session step.
+
+#### Other routes
+
+- `common-account` is included by `login`, `sshd`, `su`, `sudo`, `cron`,
+  `cups`, both LightDM services, `polkit-1` and `systemd-user`. Cinnamon's
+  unlock service `cinnamon` has no account stack. Task 005 owns that gate.
+- Fixture: a disposable `onpc-poc-console` service with `common-auth`,
+  `common-account` and the account rule. A root PAM client ran it. The
+  limited child was refused, also after a correct password. The unrestricted
+  child, both parent fixtures and root passed.
+- Fixture: a temporary `/etc/pam.d/polkit-1` with the stock content and the
+  same rule. The limited child authenticated and passed, also at zero time.
+  A parent passed. The transport's `sshd` and the shared stacks stayed stock.
+- Joining `common-account` through `pam-auth-update`, as on Ubuntu, reaches
+  every listed service. The module must keep passing `systemd-user` and
+  `polkit-1`, as the [session gate](SystemDesign/Screen-Time.md#session-gate)
+  already does. Refusing `systemd-user` would break the child's own session.
+
+#### Reproduction for 012
+
+- Session lines, first in both LightDM services:
+  `session [success=1 default=ignore] pam_exec.so quiet HOOK session`, then
+  `session requisite pam_deny.so`. Account lines after `@include
+  common-account`: `account [success=ok default=die] pam_exec.so quiet
+  stdout HOOK available`, `account [success=1 default=ignore] pam_exec.so
+  quiet stdout HOOK time`, then `account requisite pam_deny.so`. The hook's
+  output becomes the greeter's text.
+- Transition as root: `busctl call org.freedesktop.Accounts
+  /org/freedesktop/Accounts/UserUID org.freedesktop.Accounts.User
+  SetXSession s cinnamon-wayland`. Watch writes with `dbus-monitor --system`
+  on that member. LightDM's writes come from its own bus name.
+- Automatic sign-in: a temporary `lightdm.conf.d` file with `[Seat:*]`,
+  `autologin-user=USER` and `autologin-user-timeout=0`, then restart LightDM.
+  Keep the refusal at the session step.
+- Confirm entry through logind type, desktop, UID and leader, and the
+  compositor's environment. Confirm a refusal by the absence of a logind
+  session and of the startup markers.
+- Driver: a key press racing the accessibility reader's disconnect crashed
+  the greeter once in `gtk_main_do_event`, and LightDM restarted. Waiting
+  1.5 s after each read avoided it in every later delivery. The chooser
+  listed the added entry on the next sign-in screen. An already open screen
+  was not checked.
+
+#### Open points
+
+- For 013: limit 1, and whether the Parent App should warn about automatic
+  sign-in, which is refused for a limited child.
+- Not staged: a saved `XSession` naming a missing entry before the
+  transition. The transition overwrites that property, and the missing
+  Wayland entry covered the fallback.
+- Session-step text is dropped by LightDM (source). The hook sent none here.
+- Fingerprint, empty-password and console sign-in stay open from 003.

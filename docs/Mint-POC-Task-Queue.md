@@ -12,7 +12,7 @@
 | [x] | 006 | Check who can return through the sign-in screen | 004, 005 | Retained session identity, cancellation and changes during entry | Return gate, cancel and kept X11 shown on VM 91. Two decisions for 013. |
 | [x] | 007 | Measure how much time a child actually uses | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | Stock Mint counts nothing. Recorder route measured on VM 91. Three decisions for 013. |
 | [x] | 008 | Open the request station safely from the sign-in screen | 002, 004, 006 | Confined station, parent authentication, display and exit | Route shown on VM 91. Five decisions for 013. |
-| [ ] | 009 | [Check which apps Mint can block and close](Mint-POC-Tasks/009.md) | 002, 003 | Native and Flatpak identity, policy and other-user isolation | 3–5 h |
+| [x] | 009 | Check which apps Mint can block and close | 002, 003 | Native and Flatpak identity, policy and other-user isolation | Blocks and closes shown on VM 91. One matcher change for Cinnamon. Five decisions for 013. |
 | [ ] | 010 | [Try reminders and requests on the child’s desktop](Mint-POC-Tasks/010.md) | 003, 008 | Cinnamon panel, notifications, shared GTK form and accessibility | 2–5 h |
 | [ ] | 011 | [Check that updates and removal leave sign-in working](Mint-POC-Tasks/011.md) | 004, 005, 008, 009, 010 | Reversible integration, native package changes and recovery | 3–5 h |
 | [ ] | 012 | [Follow a child through expiry, approval and return](Mint-POC-Tasks/012.md) | 006, 007, 008, 009, 010, 011 | Prove the proposed handoffs together on clean Mint boots | 4–8 h |
@@ -1537,3 +1537,280 @@ Nothing acted on the result. Results are `(authorized, challenge)`.
 - Open: the product's own authorization, approver checks and station
   confinement on Mint, a console login by the station on a text VT, and
   the installed worker binding.
+
+### 009 — Apps Mint can block and close
+
+Results are live on VM 91 unless marked source, fixture, proposed or open.
+They come from one maintenance run with one reboot. Builds: Cinnamon 6.8.7,
+cinnamon-desktop 6.8.4, Nemo 6.8.7, Muffin 6.8.9, Flatpak 1.16.6,
+Malcontent 0.14.0, fapolicyd 1.3.6, systemd 259.9, dbus-daemon 1.16.2,
+AccountsService 23.13.9, kernel 7.0.0-56, with 002's 27 packages installed.
+The product was not installed. Four of its modules were copied unchanged
+into the guest and run as probes: the
+[catalogue](../broker/oh_no_parent_control/catalog.py), the
+[running-app matcher](../broker/oh_no_parent_control/app_termination.py),
+the [execution policy](../broker/oh_no_parent_control/execution_policy.py)
+and its [refusal probe](../broker/oh_no_parent_control/execution_refusal_probe.py).
+
+Fixtures, all guest-only: small programs that print a tag and wait (a
+target, a near name ending in `-helper`, a soft and a hard sample, a shell
+wrapper that `exec`s a payload, launcher IDs with `+` and `_`, a 242-character
+ID, a personal launcher and a personal `NoDisplay=true` override), a real
+type 2 AppImage, a per-user Flatpak rebuilt from the system fixture, and a
+temporary allow-all fapolicyd fallback. The first child fixture ran Cinnamon
+Wayland and the second stock X11. Both signed in through 003's guarded
+typing, three deliveries in all. Temporary passwords for the two child
+fixtures stayed in root-only files in the guest. Every owned rule, filter,
+PAM line, mount and process was removed, the formerly blocked samples
+started again for both children, and `stop` passed the restoration audit.
+This gives no installed worker qualification.
+
+**Decision.** Mint can block and close apps with the product's existing
+means: fapolicyd for native programs and AppImages, the Malcontent app
+filter for Flatpak, and the UID-checked executable match for closing. One
+change is specific to Cinnamon: the name of its launch units. Cinnamon and
+Nemo hide nothing, so a blocked launcher stays in the menu and only
+execution settles the question.
+
+#### Catalogue
+
+| Question | Result |
+| --- | --- |
+| Product list for the first child | 118 launchers: 84 with a script target, 30 ELF, 4 Flatpak |
+| Second child and a parent | 116 each, identical |
+| Only in the first child's list | The personal launcher, the AppImage launcher (suggested pattern `~/Applications/onpc-poc-app-*.AppImage`) and the per-user Flatpak (`app/ID/x86_64/stable`) |
+| Personal `NoDisplay=true` override | Removed that launcher from the first child's list only |
+| Cinnamon's own menu list (`Cinnamon.AppSystem`) | 106. Every entry is in the product list. Flatpak entries carry the ID `NAME.desktop:flatpak`. |
+| In the product list, hidden by Cinnamon | 12: nine `OnlyShowIn=KDE;`, one `OnlyShowIn=MATE;`, two `NotShowIn=…X-Cinnamon;` |
+| Shared targets | 11 groups: `cinnamon-settings` 32 launchers, `soffice` 5, `mintstick` 4, **`/usr/bin/pkexec` 4** |
+| IDs | 75 of 118 contain a hyphen. No stock ID has a character outside `[A-Za-z0-9._-]`. |
+
+- The four `pkexec` launchers (`lightdm-settings`, `mintsources`,
+  `mintsysadm-users`, `mintsysadm`) start with `Exec=pkexec …`. The
+  catalogue resolves them to `/usr/bin/pkexec`. Blocking one would deny
+  `pkexec` to the child. The catalogue already skips `env`, `sh`, `bash`,
+  `flatpak` and `snap` as generic launchers (source).
+- No file of Cinnamon or Nemo refers to Malcontent or the app filter.
+
+#### Launch routes and identities
+
+Each started process had all four UIDs equal to its child's. Unit paths are
+below `user@UID.service` unless stated.
+
+| Route | Unit of the started program |
+| --- | --- |
+| Menu: Super, type the name, Enter. Panel launchers and the window list make the same call (`open_new_window`, source). | `app.slice/app-cinnamon-ID-PID.scope`, with the launcher ID as written, for example `app-cinnamon-onpc-poc-direct-5129.scope` |
+| Autostart | `app-cinnamon-ID-PID.scope` of the autostart entry |
+| Run dialog, Alt+F2 | `app-cinnamon-COMMAND-PID.scope`, named by the command's file name: `onpc-direct`, or `onpc-poc-app-1.2.3-x86_64.AppImage` |
+| Terminal | The terminal (a Python program): `app-cinnamon-org.x.velocitty-PID.scope`. Its shell and commands: `vte-spawn-UUID.scope`. |
+| Nemo window opened from the menu | Nemo: `app-cinnamon-nemo-PID.scope`. A program, an AppImage and a launcher file started from it stayed in Nemo's unit. For a shell script Nemo asked first and started nothing. |
+| Nemo window opened through `org.freedesktop.FileManager1` | That name belongs to `nemo-desktop`. The window's process and everything started from it sat in `app-cinnamon-nemo-autostart-PID.scope`. |
+| Desktop icons | `nemo-desktop` ran in both sessions and held a desktop window on Wayland. Icons are on. The desktop folder was empty. Activation not exercised. |
+| Launcher with `DBusActivatable=true` (font viewer; five stock launchers, none with a systemd service) | `session.slice/dbus.service`. Parent is `dbus-daemon`. No unit of its own. |
+| Flatpak from the menu or a command, system and per-user | Flatpak's own `app-flatpak-APPID-INSTANCE.scope`. `flatpak ps` as the child gave instance, application, architecture and branch. |
+| AppImage | Payload `/tmp/.mount_…/usr/bin/…` with `APPIMAGE` and `APPDIR`, in the launcher's unit. Its FUSE helper (executable is the `.AppImage` file, parent 1) stayed in the **session scope** from the menu and the run dialog, and in Nemo's unit from Nemo. |
+| 242-character ID | No unit. The program stayed in `session-N.scope`. |
+| Second child, stock X11: menu, run dialog, D-Bus launcher, Flatpak | The same names |
+
+- Source, Cinnamon 6.8.7 `cinnamon-global.c`: the launch callback skips a
+  launch without a PID, which is the D-Bus case, and names the unit by the
+  launcher ID or else the executable. cinnamon-desktop 6.8.4
+  `gnome-systemd.c` builds `app-cinnamon-%s-%d.scope`: strip a leading `/`,
+  transliterate to ASCII, turn `/` into `-` and every character outside
+  `-._0-9a-zA-Z` into `_`, drop `.desktop`. `util.js` `trySpawn` passes the
+  command's file name. The format string is in the installed library. Nemo
+  and GIO contain no such code.
+
+#### Matcher against the live identities
+
+The matcher accepts `app-ID-…` and `app-gnome-ID-…` with every `-` of the
+ID written as `\x2d` (source). Cinnamon writes `app-cinnamon-` and keeps the
+hyphens. So the unit route matched nothing on Mint, and the executable match
+did all the work. The variant column is a probe: executable match plus
+`app-cinnamon-NAME-DIGITS.scope` with Cinnamon's own name rule.
+
+| Case | Unchanged matcher | Probe variant |
+| --- | --- | --- |
+| ELF target from menu, run dialog, terminal, Nemo or D-Bus | Selected by executable | Same |
+| Target and near name both running | `terminate` closed 1. The near name stayed. | Not needed |
+| Same program in both children's sessions | Closed the first child's only. The second child's stayed and still counted as running for that child. | Not needed |
+| Wrapper from the menu (process is the payload) | Not running. Closed 0. **Payload stayed.** | Selected |
+| Stock script launcher from the menu (terminal, runs as `python3.14`) | Not selected | Selected, with its shell |
+| Wrapper from the run dialog, from Nemo, or its launcher file in Nemo | Not selected | Not selected |
+| IDs `…col+a` and `…col_a`, both running | `terminate` for the `+` ID closed 1. The other stayed. | The unit name alone selects **both** (`app-cinnamon-onpc-poc-col_a-PID`) |
+| AppImage, exact path or version wildcard | Both selected 2 of 2: helper by executable, payload by `APPIMAGE` inside the child-owned FUSE mount. `terminate` with the wildcard closed 2. | Not needed |
+
+- Trusted fallback: the UID-checked executable match with descendants and
+  pidfds. It needed no help from the desktop and held on every route for
+  ELF targets and AppImages.
+- Proposed: accept the `cinnamon-` prefix with Cinnamon's name rule and a
+  numeric suffix. Without it, a running app with a script target, 84 of
+  118 here, cannot be closed, although its start is refused.
+- A unit name is written by the child's own session. It can only select
+  that child's processes. IDs that differ only in characters outside the
+  set share a name, and a too long ID gets no unit.
+- Left open by design: a script started from the run dialog, a terminal,
+  Nemo or D-Bus, and a wrapper's payload started directly. These fall
+  under [ONPC-CORE-APPS-009](Specification.md#application-access).
+- Blocking Nemo itself would, with the variant, also close what was
+  started from its window.
+- After a killed AppImage, three dead `/tmp/.mount_…` entries stayed in
+  the mount table. Not specific to Mint.
+
+#### fapolicyd decisions
+
+The product's `FapolicydPolicy` wrote its two rule files for the first
+child: four exact targets and the AppImage wildcard. Mint's fapolicyd
+accepted them, including the `ftype=` list. Each attempt started in a fresh
+process after the UID change.
+
+| Attempt | First child | Second child or parent |
+| --- | --- | --- |
+| No child rules | All ran | All ran |
+| Run the hard, soft or personal sample | `EPERM` | Ran |
+| Open the hard sample for reading | `EPERM` | Read |
+| Run the wrapper script, or `sh` on it | `EPERM` | Ran |
+| Run the wrapper's payload directly | Ran. Not a catalogue target. | Not tried |
+| Run the near name and an unblocked sample | Ran | Not tried |
+| AppImage 1.2.3: run, read | `EPERM`, `EPERM` | Not tried |
+| AppImage 9.9.9, copied in after the rule: run, read | `EPERM`, `EPERM` | Not tried |
+| Another program and a text file in that folder | Ran, read | Not tried |
+| Menu launcher of the hard sample, wrapper and AppImage; run dialog | No process | Menu: ran |
+| Menu list | Still shows the blocked launcher | Not relevant |
+
+- Log line: `rule=3 dec=deny_syslog perm=execute auid=UID pid=N
+  exe=/usr/bin/cinnamon : path=… ftype=application/x-executable trust=0`.
+- `reconcile` (write, `fagenrules`, `fapolicyd-cli --reload-rules`) took
+  0.07–0.11 s. `confirm_blocked` took 0.07–0.12 s.
+- Temporary access: with the soft rule lifted the soft sample ran from
+  the menu. Restoration took 0.30 s in all: rule 0.07 s, confirmation
+  0.07 s, `terminate` 0.15 s (closed 1). The menu relaunch gave no process
+  and a direct start `EPERM`. The second child's copy kept running.
+
+| Reload while the first child retried the hard sample | Result |
+| --- | --- |
+| `fapolicyd-cli --reload-rules` | 109 of 109 refused |
+| `fapolicyd-cli --update` | No start allowed |
+| `systemctl restart fapolicyd` | Returned after 1.0 s. **Every start was allowed for 39 s.** Refusal then came back by itself. |
+
+- During that window `confirm_blocked` gave up after its 10 s (“blocked
+  applications are not refused yet”). The stock unit is `Type=forking`
+  with a 90 s start limit. The daemon's trust update logged “Computing
+  hashes for 3694 packages”. One daemon run of 101 s used 24 s of CPU and
+  peaked at 3.5 GB, as systemd counts it.
+- Source: the product's
+  [readiness drop-in](../data/systemd/fapolicyd.service.d/oh-no-parent-control-readiness.conf)
+  keeps the unit starting until a real refusal, for up to 180 s. Mint's
+  39 s fits. It did not run here.
+
+#### Flatpak policy
+
+The filter was set as the broker sets it: root `Properties.Set` of
+`com.endlessm.ParentalControls.AppFilter` `AppFilter` to `(false, LIST)`
+on the child's AccountsService object. Each run used the launcher's own
+command line in the child's session.
+
+| Step | First child | Second child |
+| --- | --- | --- |
+| Empty filter | Ran | Ran |
+| System Hard, system Soft and the per-user app listed | Each: exit 1, “Running app/…/x86_64/stable is not allowed by the policy set by your administrator” | Ran Hard and Soft |
+| An unlisted system app | Ran | Not tried |
+| Menu launcher of Hard | No instance. Still in the menu. | Not tried |
+| Soft entry removed | Ran | Not tried |
+| Soft entry restored (0.06 s) | Running instance stayed. A new start was refused. `terminate` closed 1 in 0.08 s. Relaunch refused. | Ran |
+| `accounts-daemon` restarted | Filter kept. Refused. | Ran |
+| Filter cleared | Ran | Not tried |
+
+- Closing: `flatpak ps` and `flatpak kill INSTANCE` as the child. The
+  instance's processes were gone after 0.1 s.
+- **Young instance.** On an instance started 1–2 s earlier, `terminate`
+  raised “blocked Flatpak instances are still running”, for a system and a
+  per-user app. The processes were gone after 0.1 s, but `flatpak ps`
+  listed the instance for another 2.0–2.9 s. Source, Flatpak 1.16.6
+  `flatpak-instance.c`: a dead instance is kept until its `.ref` file is
+  3 s old. Instances older than 5 s closed cleanly, twice. This is Flatpak,
+  not Mint.
+
+#### Restoring a soft block on return
+
+Fixture: one temporary `pam_exec` line after `@include common-account` in
+`/etc/pam.d/lightdm`, `[success=ok default=ignore]`. Its root hook ran the
+product's steps with the product's modules: filter, `reconcile`,
+`confirm_blocked`, `terminate`. The first child's Wayland session waited
+locked behind the second child's desktop, with the native and the Flatpak
+soft sample running under temporary access. The first child then returned
+through the sign-in screen.
+
+| Time from hook start | Event |
+| --- | --- |
+| 130 ms | Probe's Python modules loaded. A running broker has no such cost. |
+| 164 ms | Flatpak filter restored |
+| 255 ms | fapolicyd rules restored |
+| 321 ms | Refusal confirmed |
+| 525 ms, 603 ms | Flatpak sample gone, native sample gone |
+| 612 ms | `terminate` returned 2. Hook ended. |
+| 654 ms | logind `Unlock` for the kept session |
+| 657 ms | Lock hint off. A direct start by the child: `EPERM`. |
+| 773 ms | Session active |
+
+- The return ran one account step and nothing later, as in 006. The work
+  took 0.48 s and ended 42 ms before the unlock.
+- After the return the menu started neither sample. The second child could
+  still start the soft sample.
+- Bound: one VM without graphics acceleration. It is no bound for the
+  design.
+
+#### Snap
+
+Mint 27 has no `snap` command, no `/snap` and no `/var/lib/snapd`.
+`/etc/apt/preferences.d/nosnap.pref` pins `snapd` at −10 for every release
+and apt offers no candidate. The pin was left alone. The
+[existing exception](Snap_Limitation.md#e2e-scope-decision) keeps its scope.
+On stock Mint no Snap app can appear in the list.
+
+#### Reproduction for 012 and open points
+
+- Samples: a C program that prints a tag and calls `pause()`, launchers in
+  `/usr/share/applications` and the child's `~/.local/share/applications`,
+  an AppImage from the official type 2 runtime plus a squashfs, and a
+  per-user Flatpak from `flatpak build-export` and `flatpak --user
+  install`. The shared fixture program needs `--instance primary`.
+- Identity: `/proc/PID/exe`, the `Uid` line, `cgroup`, `APPIMAGE` and
+  `APPDIR` from `environ`, and `flatpak ps
+  --columns=instance:full,application:full,arch:full,branch:full`.
+- Menu by keyboard: Super, then read the menu applet through
+  `org.Cinnamon.Eval` until it is open. Type the name. Check the search
+  text and the selected launcher's ID twice, then Enter. The applet is in
+  `imports.ui.appletManager.definitions`, and `Cinnamon` is
+  `imports.gi.Cinnamon` there. Run dialog: Alt+F2, check that
+  `Main.runDialog` is open and empty, type, check the text twice, Enter.
+- Nemo: `ShowItems` on `org.freedesktop.FileManager1` selects a file.
+  Check twice that the focused window is Nemo on that folder and that the
+  icon view's AT-SPI selection holds exactly that name. Then Enter.
+- Start every run and read check from a process forked after the UID
+  change, as the refusal probe does. Do not read the error from `head`:
+  Mint's prints “Permission denied” for `EPERM`.
+- Start a Flatpak at least 5 s before closing it.
+- A probe must end every monitor it starts. A left `gdbus monitor` held a
+  guest command open until the 600 s limit.
+- For 010: what the child sees when a blocked launcher starts nothing.
+- For 011: the installed readiness wait after a fapolicyd restart and at
+  boot, the product's own fallback and canary, package steps that restart
+  fapolicyd, and removal of rules and filter.
+- For 012, with the product installed: block, soft approval and closure on
+  return through the broker, for a stock script app, an ELF app, the
+  AppImage wildcard and both Flatpak kinds, with the other child untouched.
+- For 013:
+  1. Accept Cinnamon's unit name in the matcher (recommended), or leave
+     running script apps open on Mint.
+  2. Treat `pkexec` as a generic launcher (recommended), or resolve its
+     argument, or accept the shared block.
+  3. After `flatpak kill`, verify by the instance's processes or retry
+     past 3 s (recommended), or keep the list check.
+  4. Leave blocked launchers in the Cinnamon menu, as
+     [ONPC-CORE-APPS-007](Specification.md#application-access) asks for
+     blocked use only, or add a visible refusal (010).
+  5. Keep listing the 12 launchers Cinnamon hides (harmless), or filter
+     them by desktop.
+- Open: the installed worker binding, a sign-in during the 39 s after a
+  restart, desktop icon activation and real hardware.

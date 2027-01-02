@@ -1,7 +1,7 @@
 # Can Oh No! Parent Control support Linux Mint 27 Cinnamon?
 
 Task queue: [Ordered task queue](Mint-POC-Task-Queue.md).
-Next task: **009 — [Check which apps Mint can block and close](Mint-POC-Tasks/009.md)**.
+Next task: **010 — [Try reminders and requests on the child’s desktop](Mint-POC-Tasks/010.md)**.
 
 Find out whether a child can use their time, leave work open at expiry,
 request more time from the sign-in screen and return safely to that work.

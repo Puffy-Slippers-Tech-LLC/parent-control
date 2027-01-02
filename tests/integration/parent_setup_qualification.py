@@ -450,10 +450,20 @@ class BaselineAppEffectsQualification(KioskEntryQualification):
 
 
 class ConfinementUsabilityQualification(KioskEntryQualification):
-    @staticmethod
-    def journey(context, progress):
-        from confinement_usability import ConfinementUsabilityJourney
+    supports_plasmalogin = False
+
+    def journey(self, context, progress):
+        from confinement_usability import ConfinementUsabilityJourney, plan
+        if self.supports_plasmalogin and context.verified.environment == 'fedora-kde':
+            from kubuntu_sddm_sign_in import sddm_actions
+            history = plan('plasmalogin')
+            return ConfinementUsabilityJourney(
+                context, progress, history, actions=sddm_actions(history, self.connection))
         return ConfinementUsabilityJourney(context, progress)
+
+    def execute(self, lease, guestfs):
+        with ExitStack() as self.connection:
+            super().execute(lease, guestfs)
 
 
 class BasicLocaleAuthQualification(ConfinementUsabilityQualification):
@@ -589,17 +599,11 @@ class KioskLeaseVariationQualification(ConfinementUsabilityQualification):
     """Owned lease controls followed by the complete short public history."""
 
     lease_expectation = 'recovery'
+    supports_plasmalogin = True
 
     def journey(self, context, progress):
-        from confinement_usability import ConfinementUsabilityJourney, plan
         from kiosk_lease_variation import qualify
-        if context.verified.environment == 'fedora-kde':
-            from kubuntu_sddm_sign_in import sddm_actions
-            history = plan('plasmalogin')
-            journey = ConfinementUsabilityJourney(
-                context, progress, history, actions=sddm_actions(history, self.connection))
-        else:
-            journey = ConfinementUsabilityJourney(context, progress)
+        journey = super().journey(context, progress)
         check_settings = journey.check_settings
 
         def check(stage, observed):
@@ -613,10 +617,7 @@ class KioskLeaseVariationQualification(ConfinementUsabilityQualification):
         return journey
 
     def execute(self, lease, guestfs):
-        # ParentJourneyQualification uses an explicit 1800-second worker
-        # deadline for both these controls and the restored public history.
-        with ExitStack() as self.connection:
-            super().execute(lease, guestfs)
+        super().execute(lease, guestfs)
         smoke.require(self.result['lease_variation'].get('qualified') is True,
                       'kiosk-lease:qualification-incomplete')
 
@@ -668,6 +669,7 @@ class KioskConfigurationRecoveryQualification(ConfinementUsabilityQualification)
     """One installed configure interruption, retry and restored public use."""
 
     worker_timeout = 2400
+    supports_plasmalogin = True
 
     def journey(self, context, progress):
         import watch_activity

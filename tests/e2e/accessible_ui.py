@@ -11395,8 +11395,8 @@ class AccessibleUI:
         require(window is not None, 'ui:kiosk-valid-entry')
         return window
 
-    def kiosk_valid_target(self, identity, *, awaiting_custom=False, child=CHILD, approver=PARENT,
-                           overlay=False):
+    def kiosk_valid_target(self, identity, *, awaiting_custom=False, awaiting_ready=False,
+                           child=CHILD, approver=PARENT, overlay=False):
         """Resolve a valid-choice input on the enabled, explicitly selected kiosk child."""
         require(not self.input_uncertain, 'ui:uncertain-input')
         require(child in (CHILD, EXISTING_CHILD, *(value[1] for value in SPARE_CHILDREN.values()))
@@ -11427,15 +11427,18 @@ class AccessibleUI:
                     'ui:overlay-child-unlocked')
         target = self.snapshot_owned_target(identity, root=form, observation=observation)
         request = self.snapshot_owned_target('kiosk-request-submit', root=form, observation=observation)
-        require(request is not None and self.has_state(request, self.api.StateType.SENSITIVE),
-                'ui:kiosk-valid-disabled')
+        require(request is not None, 'ui:kiosk-valid-disabled')
+        request_enabled = self.has_state(request, self.api.StateType.SENSITIVE)
         # GTK publishes the newly revealed entry asynchronously after the
-        # Custom action. Only this post-input read may wait for its appearance;
-        # existing targets and disabled controls still refuse immediately.
+        # Custom action. Only that post-input read may wait for its appearance.
         if target is None and awaiting_custom:
+            require(request_enabled, 'ui:kiosk-valid-disabled')
             return None
-        require(target is not None and self.has_state(target, self.api.StateType.SENSITIVE),
-                'ui:kiosk-valid-disabled')
+        require(target is not None, 'ui:kiosk-valid-disabled')
+        ready = request_enabled and self.has_state(target, self.api.StateType.SENSITIVE)
+        if awaiting_ready and not ready:
+            return None
+        require(ready, 'ui:kiosk-valid-disabled')
         return target
 
     def kiosk_valid_choice(self, operation):
@@ -12681,11 +12684,10 @@ class AccessibleUI:
                         'apps': 'kiosk-soft-apps-toggle'}[action]
             if action == 'custom':
                 self.open_request_time()
-            # REQUEST02 submits the launch without waiting for its form. An
-            # external desktop tree can still change during this first read.
-            # Reacquire only the complete guarded read; deliver input once.
+            # A grant-status refresh after an edit can temporarily disable the
+            # form. Wait for the same guarded controls to be usable before input.
             target = self.wait(lambda: self.kiosk_valid_target(
-                identity, child=child, approver=approver, overlay=overlay),
+                identity, awaiting_ready=True, child=child, approver=approver, overlay=overlay),
                 'transfer-choice-ready', prompt_in_predicate=True)
             self.input_uncertain = True
             if action == 'text':

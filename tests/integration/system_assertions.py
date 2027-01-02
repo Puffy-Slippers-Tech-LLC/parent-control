@@ -77,12 +77,17 @@ def accepted(reply, *, category='authorization:expected-success'):
 
 
 def counting_daily_allowance(parent, child):
-    """Report whether GNOME is using up daily allowance that is still left."""
+    """Report whether the child's positive daily allowance is counting down."""
+    return counting_daily_balance(parent, child) is not None
+
+
+def counting_daily_balance(parent, child):
+    """Return the positive daily balance from the same reply that proves counting."""
     reply = call(parent, 'GetGrantStatus', '(uu)', (child, 0))
     if 'result' not in reply:
-        return False  # The broker can still be reconciling after boot or sign-in.
+        return None  # The broker can still be reconciling after boot or sign-in.
     daily, counting = reply['result'][2], reply['result'][10]
-    return counting and daily > 0
+    return daily if counting and daily > 0 else None
 
 
 def account_property(uid, interface, prop):

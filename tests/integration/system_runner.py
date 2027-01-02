@@ -218,6 +218,7 @@ GRAPHICAL_EXPIRY_CASES = (GRAPHICAL_EXPIRY_CASE, FOREGROUND_REVOKE_CASE, PENDING
                         POLICY_ORDER_CASE, SESSION_REPLACEMENT_CASE, BROKER_CRASH_CASE, BROKER_STOP_CASE,
                         BROKER_STALL_CASE, TIMER_REPLACEMENT_CASE, LOCK_COMPLETION_CASE, LOCK_RETRY_CASE,
                         LOCK_OUTAGE_CASE)
+GRAPHICAL_EXPIRY_FAMILIES = (*GNOME_LOCK_FAMILIES, 'ubuntu26.10-x86_64')
 PACKAGE_READINESS_CASES = ('test_installed_package',)
 # Host entry/transport and the public observer's embedded source closure. Keep
 # these identities separate from guest imports; no host module runs in the VM.
@@ -636,6 +637,11 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
     require(not any(identity.case_id in incompatible_histories for identity in identities),
             'selection:history-package-format-mismatch')
     fedora_kde = baseline.guest_contract.vm_config.is_fedora_kde_family(target_family)
+    if target_family is not None and target_family not in GRAPHICAL_EXPIRY_FAMILIES:
+        require(test not in GRAPHICAL_EXPIRY_CASES and not any(
+            identity.case_id in GRAPHICAL_EXPIRY_CASES for identity in identities),
+            'selection:graphical-expiry-requires-gnome')
+        incompatible_histories.update(GRAPHICAL_EXPIRY_CASES)
     if target_family is not None and target_family not in GNOME_LOCK_FAMILIES:
         # System 334 checks the stock policy of these GNOME releases.
         require(test != GNOME_LOCK_CASE and not any(

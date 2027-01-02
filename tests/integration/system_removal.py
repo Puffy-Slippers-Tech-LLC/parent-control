@@ -1825,9 +1825,9 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
     child = state['accounts']['child']
     fedora = guest.package_path().suffix == '.rpm'
     state_root_conflict = variant in ('state-owner', 'state-link')
-    plasma_home_conflict = (fedora and variant in ('home-owner', 'home-link') and
-                            guest.display_pam_services()[0] == 'plasmalogin')
-    fedora_pam_preflight = (fedora and state_root_conflict) or plasma_home_conflict
+    plasma_shell_conflict = (fedora and variant in ('kiosk-marker-uid', 'home-owner', 'home-link') and
+                             guest.display_pam_services()[0] == 'plasmalogin')
+    fedora_pam_preflight = fedora and (state_root_conflict or plasma_shell_conflict)
     check_remove_preflight()
     guards = ('/var/lib/oh-no-parent-control/kiosk-confinement-removing',
               '/var/lib/oh-no-parent-control/uninstall-enforcement.json',
@@ -1850,9 +1850,11 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
         record('onpc.identity-filesystem.native-status', str(status))
         if fedora_pam_preflight:
             # RPM checks desktop ownership before creating removal guards.
-            # Plasma Login Manager's owned shell also requires the kiosk home.
+            # Plasma Login Manager verifies the shell's UID receipt and the kiosk home.
             lines = [line.removeprefix(b'>>> ') for line in output.splitlines()]
-            if plasma_home_conflict:
+            if variant == 'kiosk-marker-uid':
+                path_refused = b'fedora-pam: changed kiosk shell ownership' in lines
+            elif plasma_shell_conflict:
                 path_refused = b'fedora-pam: changed-kiosk-home' in lines
             elif variant == 'state-owner':
                 path_refused = b'fedora-pam: unsafe-migration-directory' in lines

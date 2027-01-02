@@ -11,7 +11,7 @@
 | [x] | 005 | Check that the lock protects open work | 003 | Native lock confirmation, direct authentication and recovery | Lock, gate and relock shown on VM 91. Two decisions for 013. |
 | [x] | 006 | Check who can return through the sign-in screen | 004, 005 | Retained session identity, cancellation and changes during entry | Return gate, cancel and kept X11 shown on VM 91. Two decisions for 013. |
 | [x] | 007 | Measure how much time a child actually uses | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | Stock Mint counts nothing. Recorder route measured on VM 91. Three decisions for 013. |
-| [ ] | 008 | [Open the request station safely from the sign-in screen](Mint-POC-Tasks/008.md) | 002, 004, 006 | Confined station, parent authentication, display and exit | 4–8 h |
+| [x] | 008 | Open the request station safely from the sign-in screen | 002, 004, 006 | Confined station, parent authentication, display and exit | Route shown on VM 91. Five decisions for 013. |
 | [ ] | 009 | [Check which apps Mint can block and close](Mint-POC-Tasks/009.md) | 002, 003 | Native and Flatpak identity, policy and other-user isolation | 3–5 h |
 | [ ] | 010 | [Try reminders and requests on the child’s desktop](Mint-POC-Tasks/010.md) | 003, 008 | Cinnamon panel, notifications, shared GTK form and accessibility | 2–5 h |
 | [ ] | 011 | [Check that updates and removal leave sign-in working](Mint-POC-Tasks/011.md) | 004, 005, 008, 009, 010 | Reversible integration, native package changes and recovery | 3–5 h |
@@ -1314,3 +1314,226 @@ before midnight. Samples ran every two seconds across 00:00.
 - Open: a real sleep with `lock-on-suspend` off, a console login by the
   child, a logind restart with a stretch open, a wall-clock change and the
   installed worker binding.
+
+### 008 — Request station from the sign-in screen
+
+Results are live on VM 91 unless marked source, fixture, proposed or open.
+They come from one boot of the restored baseline. Builds: LightDM
+1.32.0+mint1, Slick Greeter 2.2.15, Cinnamon 6.8.7, Muffin 6.8.9, polkitd
+127, MATE Polkit 1.26.1, AccountsService 23.13.9, GNOME Kiosk 50.0 on
+Mutter 50.1, GNOME Session 50.1 and Malcontent 0.14.0, with 002's 27
+packages installed. The product was not installed. Its
+[layout reader](../broker/oh_no_parent_control/display_config.py) and
+[station parser](../kiosk/oh_no_parent_control_kiosk/display_config.py)
+were copied unchanged into the guest and run as probes.
+
+Fixtures, all guest-only: a station-like account made the way provisioning
+makes it (`useradd --create-home --user-group --shell /usr/sbin/nologin`,
+`passwd --delete`, AccountsService `CacheUser` and `SetXSession`), one
+Wayland session entry, a gate script, a GNOME Session definition with
+`Kiosk=true`, user units for an inert GTK4 form and the MATE agent, a
+session check run by `pam_exec`, one PAM line that skips Malcontent for the
+station, a sample polkit action with a rule copied from the product's, an
+AT-SPI reader, a root uinput keyboard and the guarded typing of 003.
+Temporary passwords for two child fixtures and one parent fixture stayed in
+root-only files in the guest. Each was typed once after two matching reads
+of the intended account, the challenge and a focused, empty masked field.
+Every session was ended and `stop` passed the restoration audit. This gives
+no installed worker qualification.
+
+**Proposed route.** The existing station design works on Mint with LightDM.
+
+| Step | Route on Mint | Live result |
+| --- | --- | --- |
+| Account | As provisioning creates it today | Hidden until `CacheUser` (`SystemAccount` true, `Saved` false). Afterwards listed by a **fresh** sign-in screen. The one already open did not add it in 60 s. |
+| Entry without a password | Select the station, then Log In | Selecting it authenticated at once (empty password, stock `nullok`). A focused “Login as” button waited. Enter started the session. |
+| Command | A listed Wayland entry saved as the station's desktop | LightDM ran `/usr/sbin/lightdm-session` with the gate. The gate started `gnome-session --session NAME`. |
+| Session | logind class `user`, type `wayland`, `seat0`, own VT, service `lightdm` | Desktop name equal to the entry. Leader is LightDM's process that authenticated. |
+| Inside | Station user manager, GNOME Session target, `org.gnome.Kiosk@wayland.service`, the form unit, the agent unit | All active. Xwayland, portals and AT-SPI ran. `XDG_CURRENT_DESKTOP=GNOME-Kiosk:GNOME`, `SHELL=/usr/sbin/nologin`. |
+| Exit | The form quits and its unit triggers `gnome-session-shutdown.target` | LightDM logged “Active display server stopped, starting greeter”. The sign-in screen was ready in under 1 s with the station remembered and a Log In button. No session started until Enter. |
+| Second entry | Log In again | Worked each time. 16 s after an exit no station process or runtime directory was left. 5 s after an exit the station's user manager was still running (logind's stop delay) when the next entry began. |
+
+- LightDM needs no `SwitchToGreeter` before logout. The existing
+  [station logout](../kiosk/oh_no_parent_control_kiosk/session_logout.py)
+  calls it only for SDDM and Plasma Login Manager. That stays right.
+- One user unit had failed in the station session that was inspected:
+  `org.freedesktop.IBus.session.GNOME.service`. GNOME Kiosk had started
+  IBus itself. No effect seen. Check it with the product's units in 011.
+- The sign-in screen logged that it could not read the station's avatar
+  file (home mode 750).
+
+#### No PAM text for the station
+
+| PAM account step for the station | Result at the sign-in screen |
+| --- | --- |
+| Stock `libpam-malcontent` profile | Its text “User … has no time limits enabled” reached the sign-in screen. **The session started as soon as the selection landed on the station, with no Enter.** After exit a new session started about 1 s later. The account list was never reached. |
+| Malcontent skipped for the station | Log In button, as in the route above |
+
+- Source, Slick Greeter 2.2.15 `greeter-list.vala`: any PAM message that is
+  not an error sets `auth_interaction_seen`, and a finished authentication
+  then logs in at once.
+- The product's [PAM profile](../data/pam-configs/oh-no-parent-control-session-limits)
+  already skips Malcontent for the station, and packaging disables the
+  stock profile (source). On Mint this is required for exit, not only for
+  limits.
+  No other module may print a message for the station.
+
+#### Nothing else opens for the station
+
+The session check was a fixture: `pam_exec` as the first session line of
+`/etc/pam.d/lightdm` and `lightdm-autologin`, followed by `pam_deny`. It
+admitted the station only for service `lightdm`, type `wayland` and the
+station's entry. It refused any other account that asked for that entry.
+On refusal it put the station's saved desktop back. At that step the
+service was `lightdm`, or `lightdm-autologin` for automatic sign-in, and
+the PAM environment carried the session type and the desktop name.
+
+| Attempt | Stock Mint | With the fixture checks |
+| --- | --- | --- |
+| Another desktop picked in the menu for the station | “Cinnamon (Default)”: **full Cinnamon X11 opened as the station.** LightDM saved the choice. | “Cinnamon (Wayland)”: refused. No Cinnamon process. Saved desktop repaired. |
+| Station's saved desktop left on Cinnamon | Not tried separately | Refused. No logind session. Sign-in screen back in 0.7 s. The next untouched Log In opened the station. |
+| Station entry hidden with `NoDisplay=true` | Not tried | The entry left the menu for every account. The sign-in screen then asked for `cinnamon` for the station. Refused. **The entry must stay listed.** |
+| An ordinary child picks the station entry | Not tried | Refused before any session. LightDM had already saved the entry as the child's desktop. |
+| The same with the gate only | Not tried | A real Wayland session for the child for 0.7 s. The gate exited with 2. The sign-in screen returned with a password field. |
+| Automatic sign-in set to the station | Stock PAM refused the no-login shell. LightDM then logged “Failed to start session, starting greeter” 3,225 times in 20 s at 96% CPU, showed nothing and ignored a stop request (004's second limit). | With a linked shell path the stock line let it pass. The check refused once. The sign-in screen was up in 0.4 s. |
+| A child runs `su` to the station, also with `-s /bin/sh` and `-c`, or `login` | The empty password was accepted and a PAM session opened. Then “This account is currently not available.” No shell. | Not tried |
+| SSH with an empty password | Denied | Not tried |
+| The station changes its own saved desktop | Allowed | With the product's rule copied: “Not authorized” |
+
+- The ordinary child never got the station identity. After the child's
+  saved desktop was cleared, the same child signed in to stock Cinnamon.
+- The menu is reachable for every account (“Session Options”). It lists
+  “Cinnamon (Default)”, “Cinnamon (Wayland)”, “Default Xsession” and the
+  station entry. So a refusal is a refused operation. Only the
+  `NoDisplay` case is a missing choice.
+- Source: the product's counterpart is its PAM module in
+  [station-only mode](../data/pam-configs/oh-no-parent-control-kiosk-only)
+  plus the [session gate](../tools/session_gate.c) and the
+  [polkit rule](../data/polkit-1/rules.d/00-oh-no-parent-control-session.rules).
+  None of them ran here.
+
+Keys in the station and on a child's stock Cinnamon X11 desktop:
+
+| Keys | Station | Cinnamon control |
+| --- | --- | --- |
+| Super | The form received the key. No new process or window. | Menu opened |
+| Super+A | The form's field received “a” | Not tried |
+| Alt+F2 | No dialog. The compositor took F2. | “Run a Command” |
+| Ctrl+Alt+T | The form received T. No terminal. | Terminal started |
+
+#### Parent approval
+
+A root probe stood in for the broker. It called `CheckAuthorization` the
+way the [broker](../broker/oh_no_parent_control/authorization.py) does:
+subject `system-bus-name` of a station-owned process, details
+`approver-user` and `polkit.message`, interaction allowed. The sample
+action asks for `auth_admin` in all three defaults, like the product's.
+Nothing acted on the result. Results are `(authorized, challenge)`.
+
+| Case | Prompt in the station | Result |
+| --- | --- | --- |
+| Stock rules | A list of all three administrators: the provisioning administrator and both parents. None preselected. | Cancel: `(false, false)`, dismissed |
+| Copied rule, parent chosen | One account only: “Password for” the parent's login name. Focused, empty masked field. The broker's text on top. | Waiting |
+| Cancel | Closed | `(false, false)` with `polkit.dismissed` |
+| Wrong password | Stayed open: “Your authentication attempt was unsuccessful. Please try again.” Field empty again. PAM logged a failure for the parent. | Still waiting |
+| Right password | Closed | `(true, false)` |
+| Same check again at once, no interaction | None | `(false, true)`. `pkcheck --list-temp` in the station was empty. **Nothing reusable.** |
+| No parent in the request | “Password for root:”. The rule returned an empty list and polkit fell back to root, which is locked. | Cancel: dismissed |
+| An ordinary account as the subject | None | `(false, false)`, `polkit.result=no`, at once |
+| Agent stopped | None | `(false, true)` at once |
+| Agent killed during a prompt | Closed | `(false, false)`, not dismissed. The unit restarted and the next request prompted. |
+| Agent failing from station start | None. The form stayed. The unit gave up after five tries. | `(false, true)`. Once the agent was started in the same session, a request prompted. |
+| A child's desktop kept in the background | In the station only. None in the child's session. | Right password: `(true, false)`, then `(false, true)` |
+
+- Owner: the agent was the station's own process in its own user unit.
+  polkit named the station's session as the operator and the station as the
+  owner of the calling process. The password went to the socket-started
+  `polkit-agent-helper@.service`, whose instance name carries the agent's
+  process and the station's UID.
+- The MATE dialog says “Authentication as the super user is required” for
+  a single account that is not the caller. The field label shows the
+  login name, not the display name.
+- After the approvals the station exited to the account list and a second
+  entry gave a fresh form, a new agent process and a working prompt.
+- Failed form start: the unit failed, `OnFailure` ended the session 2.3 s
+  after it began and the sign-in screen waited with the Log In button. No
+  desktop and no loop.
+- Child kept (twice, once across an approval): the child's Wayland session
+  stayed `online`, inactive and locked with the same leader while the
+  station ran and after it left. This confirms 007's point: no stretch is
+  open while a parent approves.
+
+#### Display
+
+| Step | Result |
+| --- | --- |
+| Interface in Cinnamon Wayland | `org.cinnamon.Muffin.DisplayConfig` at `/org/cinnamon/Muffin/DisplayConfig`, same calls as Mutter's. Logical layout. |
+| Scale 1 to 1.25 at 1920×1080, persistent | Cinnamon asked “Keep these display settings?” with Revert focused. Unanswered for 20 s: reverted, no file. Kept with Tab and Enter: saved. |
+| Saved file | `~/.config/cinnamon-monitors-wayland.xml`, owned by the child, mode 664, 566 bytes, `<monitors version="2">`, no `<layoutmode>`, scale `1.25`, rate `74.99884033203125` |
+| Product reader, unchanged | Empty text. It looks for `monitors.xml` or `kwinoutputconfig.json`. The station would report “absent” and keep its screen. |
+| Product parser on that text against GNOME Kiosk | `applied`: method 2, scale 1.25, mode `1920x1080@74.998`, no layout property |
+| `ApplyMonitorsConfig` on `org.gnome.Mutter.DisplayConfig` | Accepted. GNOME Kiosk kept it at once and wrote the station's `monitors.xml` with `<layoutmode>logical</layoutmode>`. |
+| Same text again | `unchanged`, no call |
+| Exit and new entry | The station started at 1.25. `unchanged`. |
+| Saved scale 1.5 | `applied` and saved |
+| Another monitor serial, or a mode the screen lacks | `unmatched`, no call |
+| Scale 0.75, which only Muffin offers | Planned, then refused by Mutter: “Scale 0.75 not valid for resolution 1920x1080”. Screen and saved file unchanged. |
+| Scale `1.666667` | Refused the same way. Mutter wants its own exact value. |
+
+- Source, Muffin 6.8.9: `meta-monitor-manager-kms.c` names the Wayland
+  file `cinnamon-monitors-wayland.xml`. The default, used on X11, is
+  `cinnamon-monitors.xml`. The store writes format version 2 and the scale
+  at full precision.
+- The file passes the reader's rules: home, `.config` and a regular file
+  all owned by the child, under 64 KiB. **The reader needs this one more
+  file name for Mint.** The parser needs no change.
+- Rates: Muffin reports every mode about 0.0005 Hz above Mutter, for
+  example 74.99884 against 74.99834 and 60.0005 against 60.0. All 19 modes
+  differed by 0.00049–0.00051. The parser's 0.001 tolerance matched them
+  all, with a margin of two. Mode names differ too. The parser matches
+  size and rate, never the name.
+- Scales: shared values were bit-identical (1.25, 1.5,
+  1.6666666269302368, 1.75, 2.0). Muffin also offers 0.75, 0.8, 1.6 and
+  1.8. Mutter offers 1.3333 where Muffin does not. A Muffin-only scale
+  ends in the refused call above, which the station already reports as
+  failed while keeping its screen.
+- Not exercised: the X11 file, two monitors, rotation and real hardware.
+
+#### Reproduction for 012 and open points
+
+- Entry: select the station in the list, check the focused “Login as”
+  button twice, press Enter. Exit through the form.
+- Approval probe: `CheckAuthorization` with `((sa{sv})sa{ss}us)`, flag 1,
+  from a detached root unit. Read the dialog on the station's AT-SPI bus.
+- Display: `GetCurrentState` and `ApplyMonitorsConfig` on the session bus
+  as the session's owner. In Cinnamon, confirm with Tab and Enter after
+  checking that “Keep changes” has the focus. An AT-SPI click on that
+  button did nothing.
+- A checkout file reaches the guest with `tools/test-vm --vm '91' exec
+  --input-file 'PATH' -- COMMAND`.
+- For 010: the prompt's wording and the login name in its label.
+- For 011: the product's PAM profiles must be active before LightDM opens
+  a session. Check that the stock Malcontent profile is off and that no
+  module prints for the station. Check the IBus unit, the new account on
+  a fresh sign-in screen and removal of the entry, rule and account.
+- For 012, with the product installed: real confined entry through the
+  product's PAM module and gate, an authentic approval by the broker for
+  an eligible parent, refusal of an ineligible one, and return to the
+  account list with and without a kept child. Repeat the stale desktop,
+  the menu choice and the ordinary account picking the station entry.
+- For 013:
+  1. Refuse a general station session at the PAM session step and put the
+     saved desktop back (recommended), or rely on the gate alone.
+  2. When another account picks the station entry, refuse before the
+     session and clear that account's saved choice (recommended). With
+     the gate alone a parent's next sign-in asks for the entry again
+     until they pick Cinnamon in the menu.
+  3. Make a new station appear by restarting LightDM when nobody is
+     signed in, or accept that it appears with the next sign-in screen.
+  4. Add the Muffin file name to the reader and keep the 0.001 rate
+     tolerance (recommended), or convert Muffin rates first.
+  5. Report a station automatic sign-in as a configuration fault, or
+     leave stock LightDM's loop as it is.
+- Open: the product's own authorization, approver checks and station
+  confinement on Mint, a console login by the station on a text VT, and
+  the installed worker binding.

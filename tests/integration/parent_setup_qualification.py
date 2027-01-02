@@ -363,10 +363,18 @@ class RequestPresetControlsQualification(KioskEntryQualification):
 
 
 class KioskPreferencesConfinementQualification(KioskEntryQualification):
-    @staticmethod
-    def journey(context, progress):
-        from kiosk_preferences_confinement import KioskPreferencesConfinementJourney
-        return KioskPreferencesConfinementJourney(context, progress)
+    def execute(self, lease, guestfs):
+        with ExitStack() as self.connection:
+            super().execute(lease, guestfs)
+
+    def journey(self, context, progress):
+        from kiosk_preferences_confinement import KioskPreferencesConfinementJourney, plan
+        from kubuntu_sddm_sign_in import sddm_actions
+
+        provider = 'plasmalogin' if context.verified.environment == 'fedora-kde' else 'gdm'
+        history = plan(provider)
+        return KioskPreferencesConfinementJourney(
+            context, progress, history, actions=sddm_actions(history, self.connection))
 
 
 class KioskFeedbackConfinementQualification(KioskEntryQualification):

@@ -1130,7 +1130,9 @@ Bind selected child and Preferences lifetime; reject extra identified controls,
 external links or unexpected surfaces. Cancel drafts and leave an independently
 comparable usable request. `check_e2e_kiosk_preferences_confinement` /
 `KioskPreferencesConfinementJourney` add normal Cancel/greeter return and a
-separate engineering process/thread census. API inventory identifies controls,
+separate engineering process/thread census. Fedora KDE uses the shared Plasma
+Login Manager route for Parent sign-in, station entry and greeter return.
+API inventory identifies controls,
 not anonymous toolkit widgets; source/control audit complements it.
 The [confinement design](../SystemDesign/Kiosk-Confinement.md#offense-and-defense-scenarios)
 owns defense scope. No saved reminder/preset, delivery or complete-case credit.

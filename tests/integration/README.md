@@ -1566,6 +1566,8 @@ The `startup` area (system ID 298),
 `test_child_extension_startup_recovery`, keeps offline startup, a real reboot
 and live broker restarts in one installed history. Its pre-GDM witness verifies
 durable recovery before a child session can supply another recovery action.
+On Fedora KDE, the runner selects the installed GDM before staging the offline
+fault. Restoring the VM restores the original display manager selection.
 The runner then performs guarded password sign-in. The fresh native desktop
 must report the extension configured and active.
 Individual and global disablement in the live desktop are repaired during

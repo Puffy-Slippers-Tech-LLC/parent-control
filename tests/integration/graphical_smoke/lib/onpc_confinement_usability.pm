@@ -11,11 +11,15 @@ use onpc_sddm ();
 use onpc_desktop_session ();
 
 sub parent_return {
-    my ($journey, $prefix) = @_;
+    my ($journey, $prefix, $reopen) = @_;
     if (($journey->{provider} // 'gdm') eq 'gdm') {
         onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', "$prefix-parent");
     } else {
         onpc_plasma_lifecycle::enter($journey, 'parent', "$prefix-parent");
+    }
+    if ($reopen) {
+        onpc_parent::named_management($journey, "$prefix-supplied", 'child');
+        return;
     }
     $journey->consume_observation("$prefix-supplied-parent-retained", onpc_parent::open_for_child(
         $journey, 'desktop', 'same-user', 'retained', 'child', "$prefix-supplied", 0));
@@ -147,11 +151,12 @@ sub service_recovery {
             $journey, 'gdm', 'fresh', 'new', 'child'));
     }
     $journey->seen($_) for qw(limit-enabled save-enabled allowance-15-select allowance-15-read time-explanation-read);
+    $journey->seen('setup-parent-closed') unless $plasma && $agent;
     if ($plasma) {
         onpc_plasma_lifecycle::leave($journey, 'setup-parent');
         onpc_sddm::enter_station($journey->scope('setup'));
     } else {
-        $journey->seen($_) for qw(setup-parent-closed switch-user gdm-switched);
+        $journey->seen($_) for qw(switch-user gdm-switched);
         onpc_gdm::enter_station($journey, '');
     }
     $journey->seen($_) for qw(request-form child-selected approver-selected selections-read);
@@ -162,12 +167,7 @@ sub service_recovery {
         $journey->seen('agent-prompt-open');
     }
     $journey->seen($_) for qw(kiosk-diagnostic-error kiosk-diagnostic-exit outage-returned);
-    if ($plasma) {
-        parent_return($journey, 'outage');
-    } else {
-        onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'outage-parent');
-        onpc_parent::named_management($journey, 'outage-supplied', 'child');
-    }
+    parent_return($journey, 'outage', !$plasma || !$agent);
     $journey->seen('outage-balance');
     leave_parent($journey, 'outage');
     enter_request_tab($journey, 'new');

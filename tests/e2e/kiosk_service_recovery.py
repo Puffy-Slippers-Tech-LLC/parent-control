@@ -33,6 +33,9 @@ def recovery_plan(provider='gdm', *, agent=False):
     daily = daily_station_entry()
     setup = {stage: daily[stage] for stage in (
         'limit-enabled', 'save-enabled', 'allowance-15-select', 'allowance-15-read', 'time-explanation-read')}
+    if not plasma or not agent:
+        # Close Parent before stopping the broker so only the station can report the outage.
+        setup['setup-parent-closed'] = 'ui:parent-search-closed'
     if plasma:
         initial = sddm_desktop('parent', 'parent', 'fresh', provider=provider)
         management['parent-command'] = PARENT_COMMANDS[provider]
@@ -42,9 +45,7 @@ def recovery_plan(provider='gdm', *, agent=False):
         leave = plasma_leave('parent', 'outage-leave')
     else:
         initial = fresh_desktop('parent')
-        # Close the GDM fixture's Parent window before the independent outage read.
-        setup.update({'setup-parent-closed': 'ui:parent-search-closed',
-                      'switch-user': daily['switch-user'], 'gdm-switched': daily['gdm-switched'],
+        setup.update({'switch-user': daily['switch-user'], 'gdm-switched': daily['gdm-switched'],
                       **station_entry()})
         station = station_entry('cancel-')
         leave = {'outage-switch': 'system:parent-switch-user', 'outage-greeter': 'ui:gdm-returned'}
@@ -66,7 +67,7 @@ def recovery_plan(provider='gdm', *, agent=False):
         'kiosk-diagnostic-exit': 'ui:kiosk-request-cancel' if agent else 'ui:kiosk-diagnostic-exit',
         'outage-returned': returned,
         **entries['outage-parent'],
-        **prefixed_stages('outage-supplied', retained if plasma else management),
+        **prefixed_stages('outage-supplied', retained if plasma and agent else management),
         'outage-balance': 'ui:time-explanation-reach-read',
         **leave, **station,
         'new-request-tab': 'ui:kiosk-saved-tab-request',
@@ -107,12 +108,9 @@ def recovery_plan(provider='gdm', *, agent=False):
     )
 
 
-PLAN = recovery_plan()
-
-
 class KioskServiceRecoveryJourney(BrokerOutage, KioskApprovalJourney):
-    def __init__(self, context, progress):
-        super().__init__(context, progress, plan=PLAN)
+    def __init__(self, context, progress, plan, *, actions=None):
+        super().__init__(context, progress, plan=plan, actions=actions)
         self.fault_pending = False
 
     def check_settings(self, stage, observed):

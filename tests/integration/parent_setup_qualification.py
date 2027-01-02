@@ -422,10 +422,14 @@ class KioskNotificationWellbeingQualification(KioskEntryQualification):
 
 
 class KioskServiceRecoveryQualification(KioskFeedbackConfinementQualification):
-    @staticmethod
-    def journey(context, progress):
-        from kiosk_service_recovery import KioskServiceRecoveryJourney
-        return KioskServiceRecoveryJourney(context, progress)
+    def journey(self, context, progress):
+        from kiosk_service_recovery import KioskServiceRecoveryJourney, recovery_plan
+        from kubuntu_sddm_sign_in import sddm_actions
+
+        provider = 'plasmalogin' if context.verified.environment == 'fedora-kde' else 'gdm'
+        plan = recovery_plan(provider)
+        return KioskServiceRecoveryJourney(context, progress, plan,
+                                           actions=sddm_actions(plan, self.connection))
 
 
 class KioskValidDurationQualification(KioskEntryQualification):

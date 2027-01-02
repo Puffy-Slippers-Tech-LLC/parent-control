@@ -6370,9 +6370,10 @@ Candidate inputs and commands belong to the
 [`gdm_service_variation.qualify(transport, lease)`](../../tests/e2e/gdm_service_variation.py)
 operation through `KioskServiceVariationQualification`, then reuses the existing
 REQUEST01/03 normal entry/form/Cancel/return history after restoration.
-Its only provider binding is the real GNOME GDM `gdm-autologin` station route,
-with dedicated `oh-no-parent-control` Wayland routing, on Ubuntu 26.04 and
-Fedora Workstation 44. The
+Its provider binding is the real GNOME GDM `gdm-autologin` station route with
+dedicated `oh-no-parent-control` Wayland routing. On Fedora KDE with GDM
+installed, the test selects GDM and verifies a fresh boot before provisioning
+fixtures. The outer snapshot restoration restores Plasma Login Manager. The
 [admission design owner](../SystemDesign/Kiosk-Confinement.md#service-and-routing-boundary)
 defines the service/routing boundary; this binding owns its execution witnesses
 and restoration.

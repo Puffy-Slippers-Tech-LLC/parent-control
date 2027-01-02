@@ -111,47 +111,46 @@ def fault_command(variant):
         name, arguments = ('userdel' if fedora else 'deluser'), [('oh-no-parent-control',)]
     else:
         name = 'distro-pam'
-        arguments = [('--distribution', distribution, action) for action in ('remove', 'restore')]
+        # Abort after the native and desktop PAM have been restored, but before
+        # the package releases the account quarantine and broker mask.
+        arguments = [('--distribution', distribution, action) for action in ('remove', 'verify')]
     tool, aliases = native_tool(name)
     return tool, aliases, arguments
 
 
-def wrapper_source(original, witness, arguments, *, hold_seconds=0, resume=None):
+def wrapper_source(original, witness, arguments, *, resume=None, refuse=True):
     """One exclusive witness per exact command; all other arguments delegate."""
     require(arguments and all(isinstance(value, str) for value in arguments),
             'invalid-native-arguments')
-    require(type(hold_seconds) is int and 0 <= hold_seconds <= 1, 'invalid-hold')
     quote = shlex.quote
-    receipt = RELEASE_WITNESS if resume is not None else WITNESS
-    if resume is None:
-        action = (f'    sleep {hold_seconds}\n' if hold_seconds else '') + '    exit 79\n'
-    else:
-        # Pause only this exact native release, then execute the unchanged
-        # command. A lost observer fails finitely instead of hanging installation.
-        # Publish readiness only after the witness writer has closed its file.
-        action = ('    (set -C; umask 077; '
-                  f': > {quote(str(witness) + ".ready")})\n'
-                  '    remaining=300\n'
-                  f'    while [ ! -f {quote(str(resume))} ] && [ "$remaining" -gt 0 ]; do\n'
-                  '        sleep 0.1\n'
-                  '        remaining=$((remaining - 1))\n'
-                  '    done\n'
-                  f'    [ -f {quote(str(resume))} ] || exit 79\n')
+    receipt = WITNESS if refuse else RELEASE_WITNESS
+    gate = ''
+    if resume is not None:
+        # Hold the actual transition until the observer finishes. A lost
+        # observer must fail without publishing an exact-command receipt.
+        gate = ('    (set -C; umask 077; '
+                f': > {quote(str(witness) + ".ready")})\n'
+                f'    remaining={3000 if refuse else 300}\n'
+                f'    while [ ! -f {quote(str(resume))} ] && [ "$remaining" -gt 0 ]; do\n'
+                '        sleep 0.1\n'
+                '        remaining=$((remaining - 1))\n'
+                '    done\n'
+                f'    [ -f {quote(str(resume))} ] || exit 1\n')
     return ('#!/bin/sh\nset -eu\n'
             f'if [ "$#" -eq {len(arguments)} ] && ' +
             ' && '.join(f'[ "${{{index}}}" = {quote(value)} ]'
-                        for index, value in enumerate(arguments, 1)) + '; then\n' +
-            '    (set -C; umask 077; '
+                        for index, value in enumerate(arguments, 1)) + '; then\n'
+            + gate + '    (set -C; umask 077; '
             f'printf %s {quote(receipt.decode())} > {quote(str(witness))})\n'
             f'    printf %s {quote(receipt.decode())} >&2\n'
-            + action + 'fi\n'
+            + ('    exit 79\n' if refuse else '') + 'fi\n'
             f'exec {quote(str(original))} "$@"\n')
 
 
 class Fault:
     def __init__(self, variant, path, expected, *, directory=False, owner=None,
                  witness=None, wrapper=None, artifacts=(), aliases=(), witnesses=(),
-                 resume=None):
+                 resume=None, refuse=True):
         self.variant, self.path, self.expected = variant, path, expected
         self.directory, self.owner = directory, owner
         self.witness, self.wrapper = witness, wrapper
@@ -160,6 +159,7 @@ class Fault:
         self.witnesses = witnesses or ((witness,) if witness is not None else ())
         self.resume_path = resume
         self.ready_path = Path(str(witness) + '.ready') if resume is not None else None
+        self.receipt = WITNESS if refuse else RELEASE_WITNESS
         self.triggered = {}
 
     def resume(self):
@@ -179,18 +179,21 @@ class Fault:
         for path, expected in self.triggered.items():
             require(identity(path) == expected, 'trigger-witness-changed')
 
+    def verify_ready(self):
+        self.verify_artifacts()
+        require(self.ready_path is not None and self.wrapper is not None, 'missing-ready-identity')
+        require(identity(self.path) == self.wrapper, 'wrapper-changed')
+        ready = identity(self.ready_path)
+        require(stat.S_IMODE(ready[4]) == 0o600 and ready[-1] == b'', 'unsafe-ready-witness')
+        self.triggered[self.ready_path] = ready
+
     def verify_triggered(self):
         self.verify_artifacts()
         require(self.witnesses and self.wrapper is not None, 'missing-witness-identity')
         require(identity(self.path) == self.wrapper, 'wrapper-changed')
-        if self.ready_path is not None:
-            ready = identity(self.ready_path)
-            require(stat.S_IMODE(ready[4]) == 0o600 and ready[-1] == b'', 'unsafe-ready-witness')
-            self.triggered[self.ready_path] = ready
         for witness in self.witnesses:
             value = identity(witness)
-            receipt = RELEASE_WITNESS if self.resume_path is not None else WITNESS
-            require(stat.S_IMODE(value[4]) == 0o600 and value[-1] == receipt,
+            require(stat.S_IMODE(value[4]) == 0o600 and value[-1] == self.receipt,
                     'exact-native-invocation-not-observed')
             self.triggered[witness] = value
 
@@ -285,7 +288,7 @@ def expiry_release_gate(expires, record):
     tool, aliases = native_tool('usermod')
     commands = [('--expiredate', '-1' if expires is None else str(expires),
                  'oh-no-parent-control')]
-    with native_fixture('expiry-release', tool, aliases, commands, record, pause=True) as fault:
+    with native_fixture('expiry-release', tool, aliases, commands, record, refuse=False) as fault:
         yield fault
 
 
@@ -345,7 +348,7 @@ def record_reinstall_access(fault, record):
 
 
 @contextmanager
-def native_fixture(variant, tool, aliases, commands, record, *, pause=False):
+def native_fixture(variant, tool, aliases, commands, record, *, refuse=True):
     """Reuse the same pinned native-tool mount and serial cleanup for both fixtures."""
     expected = identity(tool)
     private = guest.PAYLOAD / 'private'
@@ -357,7 +360,7 @@ def native_fixture(variant, tool, aliases, commands, record, *, pause=False):
     # storage root. Keep its evidence for the controller's owned final cleanup.
     fixture = Path(tempfile.mkdtemp(prefix='removal-' + variant + '-', dir=private))
     original, wrapper = (fixture / name for name in ('original', 'wrapper'))
-    resume = fixture / 'resume' if pause else None
+    resume = fixture / 'resume'
     witnesses = tuple(fixture / ('triggered-' + str(index) + '.txt') for index in range(len(commands)))
     shutil.copy2(tool, original, follow_symlinks=False)
     require(identity(tool) == expected and original.read_bytes() == expected[-1],
@@ -366,8 +369,8 @@ def native_fixture(variant, tool, aliases, commands, record, *, pause=False):
     # the next match and eventually to the untouched original native tool.
     source = f'exec {shlex.quote(str(original))} "$@"\n'
     for witness, arguments in reversed(tuple(zip(witnesses, commands))):
-        source = wrapper_source(original, witness, arguments, hold_seconds=1,
-                                resume=resume).replace(
+        source = wrapper_source(original, witness, arguments, refuse=refuse,
+                                resume=resume if witness == witnesses[0] else None).replace(
             f'exec {shlex.quote(str(original))} "$@"\n', source)
     wrapper.write_text(source)
     shutil.copystat(tool, wrapper, follow_symlinks=False)
@@ -394,7 +397,7 @@ def native_fixture(variant, tool, aliases, commands, record, *, pause=False):
     fault = Fault(variant, tool, expected, witness=witnesses[0], witnesses=witnesses,
                   wrapper=wrapper_identity,
                   artifacts=((original, identity(original)), (wrapper, wrapper_identity)),
-                  aliases=aliases, resume=resume)
+                  aliases=aliases, resume=resume, refuse=refuse)
     fault.original = original
     record('onpc.interruption.native-fixture', json.dumps({
         'tool': str(tool), 'commands': commands,

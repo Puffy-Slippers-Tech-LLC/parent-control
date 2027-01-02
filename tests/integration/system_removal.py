@@ -973,7 +973,7 @@ def quarantine_active(recovery, *, phase='quarantined'):
     return True
 
 
-def observe_aborted_transaction(uid, expected, denial, record):
+def observe_aborted_transaction(uid, expected, denial, fault, record):
     """Join the separately owned native command on every watcher exit."""
     transaction = guest.Commands()
     guest.require(guest.commands.directory is not None, 'rollback:diagnostics-unavailable')
@@ -987,39 +987,32 @@ def observe_aborted_transaction(uid, expected, denial, record):
         except BaseException as error:
             result['error'] = error
     worker = threading.Thread(target=execute, name='onpc-native-removal')
-    deadline = time.monotonic() + 1800
     worker.start()
     observed = None
-    admission_denied = denial is None
     try:
-        while worker.is_alive() and time.monotonic() < deadline:
-            if denial is not None:
-                try:
-                    verify_quarantine(denial)
-                    admission_denied = True
-                except (FileNotFoundError, guest.GuestError):
-                    pass
-            observation = cleanup_transition(uid) if observed is None else None
-            if observation is not None:
-                snapshot = observation['snapshot']
-                guest.require(snapshot.get('version') == 2 and
-                              expected in snapshot.get('accounts', []),
-                              'rollback:snapshot-differs-from-precleanup')
-                observed = snapshot
-                (transaction.directory / 'observed-snapshot.txt').write_text(json.dumps(observation))
-                (transaction.directory / 'observed-snapshot.txt').chmod(0o600)
-            if observed is not None and admission_denied:
-                break
+        while worker.is_alive() and not os.path.lexists(fault.ready_path):
             time.sleep(0.01)
+        if os.path.lexists(fault.ready_path):
+            fault.verify_ready()
+            if denial is not None:
+                verify_quarantine(denial)
+            observation = cleanup_transition(uid)
+            guest.require(observation is not None, 'rollback:cleared-transition-not-observed')
+            observed = observation['snapshot']
+            guest.require(observed.get('version') == 2 and expected in observed.get('accounts', []),
+                          'rollback:snapshot-differs-from-precleanup')
+            witness = transaction.directory / 'observed-snapshot.txt'
+            witness.write_text(json.dumps(observation))
+            witness.chmod(0o600)
     finally:
-        # Commands owns the spawned pidfd and finite timeout cleanup. No
-        # process discovery or inferred descendant signal belongs here.
-        worker.join()
+        try:
+            fault.resume()
+        finally:
+            worker.join()
     if 'error' in result:
         raise result['error']
     record('onpc.rollback.native-status', str(transaction.last_returncode))
     guest.require(observed is not None, 'rollback:cleared-transition-not-observed')
-    guest.require(admission_denied, 'rollback:account-quarantine-transition-not-observed')
     record('onpc.rollback.snapshot', hashlib.sha256(
         json.dumps(observed, sort_keys=True).encode()).hexdigest())
     if denial is not None:
@@ -1060,7 +1053,7 @@ def aborted_cleanup_rollback_retry(record):
     """One native aborted cleanup, guarded restoration and successful owned retry."""
     guest.guard()
     guest.enable_diagnostics()
-    from system_kiosk_admission import probe, verify_gates
+    from system_kiosk_admission import admission_service, probe, verify_gates
     # Existing Fedora policy denies the untrusted mechanical control even
     # before product restrictions. Use the prepared, verified trusted witness
     # so this history measures product rollback while preserving native policy.
@@ -1116,7 +1109,7 @@ def aborted_cleanup_rollback_retry(record):
     pending, pending_digest = seed_removal_grant(child, mode='pending-pause')
     state['grant_fixture'] = pending
     with interruption_fault('pam-restoration', record) as fault:
-        output, status = observe_aborted_transaction(child, expected, saved, record)
+        output, status = observe_aborted_transaction(child, expected, saved, fault, record)
         fault.verify_triggered()
         guest.require(not package_absent() and b'onpc-removal-fault:' in output,
                       'rollback:native-callback-not-failed')
@@ -1159,7 +1152,6 @@ def aborted_cleanup_rollback_retry(record):
                        Path(kiosk.pw_dir).lstat().st_mode) ==
                       (home.st_dev, home.st_ino, home.st_uid, home.st_gid, home.st_mode),
                       'rollback:identity-or-pam-changed')
-        verify_loaded_confinement()
         observe_launch(child, False, variant=variant)
         for role in ('parent', 'other'):
             identity, digest, lists = ordinary[role]
@@ -1170,12 +1162,12 @@ def aborted_cleanup_rollback_retry(record):
             observe_launch(accounts[role], True, variant=variant)
         probe('login', 'ordinary', 0, 'rollback.ordinary-guarded', record)
         probe('login', 'other', 0, 'rollback.other-guarded', record)
-        probe('gdm-password', 'kiosk', expiry_status(), 'rollback.kiosk-guarded', record)
+        probe(admission_service(), 'kiosk', expiry_status(), 'rollback.kiosk-guarded', record)
         record('onpc.rollback.restored-before-release',
                'exact-enforcement-restored; native-child-denied; ordinary-users-allowed; native-expiry-quarantine-and-mask-retained')
-    # The fault overlays a packaged helper. Verify the complete payload only
-    # after its owned unmount restores that helper, before reconfiguration or
-    # reinstall can repair any damage from the aborted removal.
+    # Verify PAM and the complete payload after the fault's owned unmount,
+    # before reconfiguration or reinstall can repair any damage from the abort.
+    verify_loaded_confinement()
     guest.verify_package_payload()
     if fedora:
         guest.install_package()
@@ -1485,7 +1477,7 @@ def interrupted_finalization_retry(record, variant):
     expected = expected_removal_account(child, extensions)
     with interruption_fault(variant, record) as fault:
         output, status = observe_aborted_transaction(
-            child, expected, None, record)
+            child, expected, None, fault, record)
         fault.verify_triggered()
         record('onpc.finalization.native-status', str(status))
         if variant == 'account-finalization':
@@ -1641,7 +1633,7 @@ def observe_rpm_reinstall(state, recovery, generated, pending_digest, record):
             while worker.is_alive():
                 polls += 1
                 if os.path.lexists(gate.ready_path):
-                    gate.verify_triggered()
+                    gate.verify_ready()
                     eligible += 1
                     sample_started = time.monotonic()
                     sample = {'started_seconds': round(sample_started - started, 6)}
@@ -1687,6 +1679,8 @@ def observe_rpm_reinstall(state, recovery, generated, pending_digest, record):
                 'joined_seconds': round(time.monotonic() - started, 6)}, sort_keys=True))
             if 'error' in result:
                 record_reinstall_access(gate, record)
+        if observed and 'error' not in result:
+            gate.verify_triggered()
     if 'error' in result:
         raise result['error']
     guest.require(observed, 'rpm-posterase:restoration-before-release-not-observed')

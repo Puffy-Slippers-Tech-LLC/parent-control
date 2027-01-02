@@ -865,9 +865,11 @@ policy/reconfiguration, administrator-denial and restored-input retry, another
 reboot with native enforcement, removal and the removal reboot together. The
 controller collects each phase before reboot and restores only after the whole
 history. Ubuntu's plain input disables only the optional LXC profile through
-`pam-auth-update`. Fedora's plain input retains its baseline stack; its profile
-input uses `authselect` to select the shipped SSSD profile while preserving
-baseline features and required modules, then restores the original selection
+`pam-auth-update`. Fedora's plain input retains its baseline stack. The profile
+input uses `authselect` to select the shipped SSSD profile for GDM or enable
+password history in the shipped `local` profile for Plasma Login Manager.
+Both inputs preserve baseline features and required modules. The history checks
+the selected rules through reconfiguration and restores the original selection
 and native rules after removal.
 The administrator case records its original local `systemd-user` bytes for exact
 removal restoration. Its temporary `gdm-password` authentication and account

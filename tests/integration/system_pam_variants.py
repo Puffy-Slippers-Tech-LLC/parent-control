@@ -16,7 +16,7 @@ from system_assertions import accepted, call
 from system_enforcement import native_paths, observe_launch, provision_native
 from system_first_configure import boot, ordinary_controls, verify_visibility
 from system_kiosk_accounts import fingerprint, ordinary_state, owned_bytes, verify_ordinary
-from system_kiosk_admission import (PAM_AUTH_ERR, empty_authentication_probe,
+from system_kiosk_admission import (PAM_AUTH_ERR, display_service, empty_authentication_probe,
                                     verify_gates)
 from system_kiosk_confinement import verify_session_composition
 import system_removal as removal
@@ -29,6 +29,8 @@ VENDOR = Path('/usr/lib/pam.d')
 STATE = Path('/var/lib/oh-no-parent-control')
 CGFS = ['session', 'optional', 'pam_cgfs.so', '-c', 'freezer,memory,name=systemd']
 STACKS = ('common-session', 'common-session-noninteractive')
+FEDORA_STACKS = ('system-auth', 'password-auth')
+PASSWORD_HISTORY = ['password', 'requisite', 'pam_pwhistory.so', 'use_authtok']
 COMMENT = (b'\n# onpc PAM environment administrator override\n'
            b'session optional pam_permit.so\n')
 CONFIGURED = b'PASS: Oh No! Parent Control package configuration completed successfully.'
@@ -118,16 +120,31 @@ def effective_stack(record, stage, state):
         if 'authselect_baseline' in state:
             result['authselect_before_mutation'] = state['authselect_baseline']
         result['authselect'] = guest.run(['authselect', 'current', '--raw'])
-        native = {name: rules(PAM / name) for name in ('system-auth', 'password-auth')}
+        native = {name: rules(PAM / name) for name in FEDORA_STACKS}
         # Name the actual include layout and prove its mandatory Unix gate.
         for rows in native.values():
             require(any(len(row) >= 3 and row[0] == 'session' and
                         row[2] == 'pam_unix.so' for row in rows), 'missing-native-unix-session')
         if state['variant'] == 'distro-profile':
-            for rows in native.values():
-                require(any(len(row) >= 3 and row[2] == 'pam_sss.so' for row in rows),
-                        'missing-native-sssd-layout')
-            rows = rules(guest.pam_service_path('gdm-password'))
+            selected = result['authselect'].split()
+            expected = state['authselect_original'].split()
+            profile = expected[0] if stage == 'prepared' else 'custom/oh-no-parent-control'
+            require(selected and selected[0] == profile and set(selected[1:]) == set(expected[1:]),
+                    'selected-profile-or-features-changed')
+            service = state['profile_service']
+            if service == 'plasmalogin':
+                require(all(PASSWORD_HISTORY in rows for rows in native.values()),
+                        'missing-native-password-history')
+                service_path = VENDOR / service
+                if stage != 'prepared':
+                    require(['session', 'include', str(service_path)] in rules(guest.pam_service_path(service)),
+                            'missing-plasma-vendor-session')
+            else:
+                for rows in native.values():
+                    require(any(len(row) >= 3 and row[2] == 'pam_sss.so' for row in rows),
+                            'missing-native-sssd-layout')
+                service_path = guest.pam_service_path(service)
+            rows = rules(service_path)
             require(any(len(row) >= 3 and row[0] == 'session' and
                         row[1] in ('include', 'substack') and row[2] == 'password-auth'
                         for row in rows), 'missing-vendor-session-include')
@@ -152,27 +169,34 @@ def prepare(variant, record):
         guest.run(['authselect', 'check'])
         state['authselect_original'] = guest.run(['authselect', 'current', '--raw'])
         if variant == 'distro-profile':
+            state['profile_service'] = display_service()
             state['authselect_baseline'] = state['authselect_original']
             state['authselect_baseline_stacks'] = {
-                name: rules(PAM / name) for name in ('system-auth', 'password-auth')}
+                name: rules(PAM / name) for name in FEDORA_STACKS}
             original = state['authselect_baseline'].split()
             require(bool(original), 'missing-authselect-baseline')
-            available = guest.run(['authselect', 'list-features', 'sssd']).split()
-            require(set(original[1:]) <= set(available), 'unsupported-sssd-profile-features')
-            # Select a shipped profile without editing its distro-owned source
-            # or forcing replacement of foreign configuration.
-            guest.run(['authselect', 'select', 'sssd', *original[1:]])
+            profile, features = 'sssd', original[1:]
+            if state['profile_service'] == 'plasmalogin':
+                # Vary the shipped local profile without changing the native
+                # account rules required by Plasma Login Manager.
+                profile = 'local'
+                require(original[0] == profile and 'with-pwhistory' not in features,
+                        'unexpected-plasma-profile-baseline')
+                features = [*features, 'with-pwhistory']
+            available = guest.run(['authselect', 'list-features', profile]).split()
+            require(set(features) <= set(available), 'unsupported-distro-profile-features')
+            guest.run(['authselect', 'select', profile, *features])
             guest.run(['authselect', 'check'])
             state['authselect_original'] = guest.run(['authselect', 'current', '--raw'])
             selected = state['authselect_original'].split()
-            require(selected and selected[0] == 'sssd' and set(selected[1:]) == set(original[1:]),
-                    'sssd-profile-not-selected')
+            require(selected and selected[0] == profile and set(selected[1:]) == set(features),
+                    'distro-profile-not-selected')
             for name, before in state['authselect_baseline_stacks'].items():
                 def mandatory(rows):
                     return {(row[0], row[2]) for row in rows if len(row) >= 3 and
                             row[1] in ('required', 'requisite') and row[2].endswith('.so')}
                 require(mandatory(before) <= mandatory(rules(PAM / name)),
-                        'sssd-profile-removed-mandatory-module')
+                        'distro-profile-removed-mandatory-module')
     if not fedora():
         from guest_test_dependencies import verify_pam_compatibility
         verify_pam_compatibility(Path('/'))
@@ -461,13 +485,13 @@ def verify_removed_reboot(record, variant):
     if 'authselect_baseline' in state:
         guest.run(['authselect', 'check'])
         require(guest.run(['authselect', 'current', '--raw']) == state['authselect_original'],
-                'sssd-fixture-selection-changed')
+                'distro-fixture-selection-changed')
         guest.run(['authselect', 'select', *state['authselect_baseline'].split()])
         guest.run(['authselect', 'check'])
         require(guest.run(['authselect', 'current', '--raw']) == state['authselect_baseline'] and
                 {name: rules(PAM / name) for name in state['authselect_baseline_stacks']} ==
-                state['authselect_baseline_stacks'], 'sssd-baseline-not-restored')
-        record('onpc.pam-variants.sssd-input-restored', 'exact-original-selection-and-native-rules')
+                state['authselect_baseline_stacks'], 'distro-profile-baseline-not-restored')
+        record('onpc.pam-variants.distro-profile-input-restored', 'exact-original-selection-and-native-rules')
     if variant == 'administrator-override':
         unlink_owned(PAM / 'systemd-user', state['override'])
     if variant == 'plain' and not fedora():

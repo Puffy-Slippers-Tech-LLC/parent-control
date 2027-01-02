@@ -380,8 +380,8 @@ from that SRPM. It rebuilds the SRPM as an unprivileged user with network access
 disabled and `%check` enabled, then checks the resulting RPMs with `rpmlint`.
 Lint exceptions match only the existing custom PAM module, administrator-only
 launcher mode, interpreter-invoked lifecycle files, independent trust-measured
-copies and named dynamic/integration library dependencies. Other lint errors
-fail; warnings remain in the retained log.
+copies, the include-only Plasma bus policy and named dynamic/integration library
+dependencies. Other lint errors fail; warnings remain in the retained log.
 DNF resolves and downloads the product's runtime dependency closure into an
 empty disposable root without installing the product or running scriptlets.
 Missing dependencies, failed builds, lint errors and missing artifacts fail the

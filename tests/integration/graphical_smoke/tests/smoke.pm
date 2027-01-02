@@ -1523,13 +1523,16 @@ sub run {
     if ($ready->{active_grant_disable}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_active_grant_disable::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, 'public');
+        onpc_active_grant_disable::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            'public', 'gdm', undef);
         return;
     }
-    if ($ready->{active_grant_disable_engineering}) {
+    if ($ready->{active_grant_disable_engineering} || $ready->{active_grant_disable_engineering_plasmalogin}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_active_grant_disable::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, 'engineering');
+        my $provider = $ready->{active_grant_disable_engineering_plasmalogin} ? 'plasmalogin' : 'gdm';
+        onpc_active_grant_disable::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            'engineering', $provider, $ready->{kiosk_request});
         return;
     }
     if ($ready->{baseline_app_effects}) {

@@ -1658,7 +1658,17 @@ and rereads belong to the named-app set and child isolation E2E scenarios.
 The finite `check_e2e_active_grant_disable` selector uses
 [`ActiveGrantDisableJourney`](../../tests/e2e/active_grant_disable.py) and the
 existing baseline `native`, `activity`, `baseline-child` preparation. Run each
-declared target separately. Its engineering attempt observes native estimates,
+declared target separately. The engineering attempt uses GDM on GNOME and
+Plasma Login Manager on Fedora KDE, and observes the desktop's native lock
+service. The Plasma route keeps its SSH session open across the station and
+child sign-in so the harness does not invalidate the greeter's session snapshot.
+The attempt uses the ordinary daytime clock preset and a genuine 20-minute
+setup grant. The countdown comparison uses measured guest time, and the
+probe verifies that the grant covers its entire observation window.
+On Plasma the probe takes over from the installed broker and its expiry
+continuation before holding intermediate native states. The native timer and
+lock observer remain active during the probe. After the broker restarts, the
+case verifies the original desktop is still unlocked. It observes native estimates,
 lock events and timer identity through disable, live-grant/unrestricted rollback
 and a failed preparation readback. Each native account write is held for an
 entry and end-of-window estimate read. Required reads, including reads triggered

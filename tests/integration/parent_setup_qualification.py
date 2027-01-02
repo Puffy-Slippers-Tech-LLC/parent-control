@@ -739,9 +739,18 @@ class ActiveGrantDisableQualification(KioskEntryQualification):
 
 
 class ActiveGrantDisableEngineeringQualification(ActiveGrantDisableQualification):
-    @staticmethod
-    def journey(context, progress):
-        from active_grant_disable import ActiveGrantDisableJourney, ENGINEERING_PLAN
+    def execute(self, lease, guestfs):
+        with ExitStack() as self.connection:
+            super().execute(lease, guestfs)
+
+    def journey(self, context, progress):
+        from active_grant_disable import (ActiveGrantDisableJourney, ENGINEERING_PLAN,
+                                          PLASMA_ENGINEERING_PLAN)
+        if context.verified.environment == 'fedora-kde':
+            from kubuntu_sddm_sign_in import sddm_actions
+            plan = PLASMA_ENGINEERING_PLAN
+            return ActiveGrantDisableJourney(context, progress, plan,
+                actions=sddm_actions(plan, self.connection))
         return ActiveGrantDisableJourney(context, progress, ENGINEERING_PLAN)
 
 

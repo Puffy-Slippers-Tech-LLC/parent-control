@@ -298,7 +298,7 @@ class JourneyPlan:
                              'ui:overlay-hebrew-fraction-soft-read', 'ui:overlay-request-estimate',
                              'ui:kiosk-request-estimate'))
                     and type(binding[2]) is int and 1 <= binding[2] <= 60
-                    and type(binding[3]) is int and 0 < binding[3] <= 300
+                    and (binding[3] is None or type(binding[3]) is int and 0 < binding[3] <= 300)
                     for stage, binding in self.countdown_checks.items()),
                 self.prefix + ':countdown-plan')
         require(all(stage in stages and type(binding) is tuple and len(binding) == 3

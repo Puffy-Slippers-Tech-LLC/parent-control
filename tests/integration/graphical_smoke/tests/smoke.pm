@@ -1635,10 +1635,14 @@ sub run {
         onpc_request_preset_controls::run(\&exchange);
         return;
     }
-    if ($ready->{kiosk_preferences_confinement}) {
+    for my $provider (qw(gdm plasmalogin)) {
+        my $mode = $provider eq 'gdm' ? 'kiosk_preferences_confinement'
+                                    : 'plasmalogin_kiosk_preferences_confinement';
+        next unless $ready->{$mode};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_kiosk_preferences_confinement::run(\&exchange);
+        onpc_kiosk_preferences_confinement::run(
+            \&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
     if ($ready->{restricted_station_about}) {

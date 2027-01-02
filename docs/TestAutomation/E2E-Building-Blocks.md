@@ -5656,8 +5656,9 @@ Shared capabilities and remaining extension boundaries:
  refusal and terminal failure; neither used identities nor failure latches
  reset. Legacy workers retain their single-use compatibility entry. The fixed
  `check_e2e_challenges` plan observes wrong-entry refusal, two Parent logins and
- shared DESK04 logout between them. Qualification covers two distinct
- Parent GDM challenges on the pinned Ubuntu 26.04 English-GDM,
+ shared DESK04 logout between them. On Fedora KDE, setup selects GDM and waits
+ for the new boot before provisioning the fixtures. Qualification covers two
+ distinct Parent GDM challenges on the pinned Ubuntu 26.04 English-GDM,
  baseline-keyboard image; it supplies no complete-scenario credit. Host safety
  regressions retain stale/reused/mixed-proof and terminal-failure refusals.
  DESK08/AUTH02 and other

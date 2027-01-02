@@ -2409,7 +2409,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                     from parent_setup_qualification import RepeatedOperationsQualification
                     qualification_class = RepeatedOperationsQualification
                 if challenges:
-                    from parent_setup_qualification import (ChallengesQualification,
+                    from parent_setup_qualification import (ParentChallengesQualification,
                         FreshChildAllowedQualification, FreshChildDeniedQualification, JordanDailyAccessQualification,
                         CountdownQualification, CountdownOffQualification, CountdownAnimationQualification, CountdownMinutesQualification,
                         CountdownTicksQualification, CountdownSessionQualification, NaturalExpiryQualification, NaturalReminderQualification, ShellPanelQualification,
@@ -2427,7 +2427,7 @@ def main(*, assets=None, provision_credentials=False, serial=False, install=Fals
                         DesktopSignInQualification, ConsoleSignInQualification,
                         OverlayApprovalImmediateQualification, OverlayTranslatedApprovalQualification, OverlayFlowRejectionQualification,
                         OverlayFlowCancelQualification)
-                    qualification_class = {'parent': ChallengesQualification,
+                    qualification_class = {'parent': ParentChallengesQualification,
                         'fresh-child': FreshChildAllowedQualification,
                         'fresh-child-denied': FreshChildDeniedQualification,
                         'jordan-daily-access': JordanDailyAccessQualification,

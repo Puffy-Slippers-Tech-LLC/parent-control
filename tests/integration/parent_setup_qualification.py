@@ -1131,11 +1131,6 @@ class ParentInformationQualification(KioskEntryQualification):
 
 
 class ChallengesQualification(KioskEntryQualification):
-    @staticmethod
-    def journey(context, progress):
-        from challenges import ChallengesJourney
-        return ChallengesJourney(context, progress)
-
     def record_progress(self, journey, stage, observed):
         plan = journey.plan
         self.result['active_phase'] = plan.phases[stage]
@@ -1149,6 +1144,15 @@ class ChallengesQualification(KioskEntryQualification):
         if stage in plan.advance_after:
             self.result['active_phase'] = plan.advance_after[stage]
             self.checkpoint('phase-started')
+
+
+class ParentChallengesQualification(ChallengesQualification):
+    requires_gdm = True
+
+    @staticmethod
+    def journey(context, progress):
+        from challenges import ChallengesJourney
+        return ChallengesJourney(context, progress)
 
 
 class FreshChildAllowedQualification(ChallengesQualification):

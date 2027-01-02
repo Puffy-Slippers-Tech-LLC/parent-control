@@ -471,6 +471,7 @@ class BasicLocaleAuthQualification(ConfinementUsabilityQualification):
 
     fault = None
     discovery_failure = False
+    supports_plasmalogin = True
 
     def journey(self, context, progress):
         from basic_locale_auth import BasicLocaleFault

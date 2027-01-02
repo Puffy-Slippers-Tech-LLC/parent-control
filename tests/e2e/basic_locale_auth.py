@@ -24,7 +24,7 @@ def guest_operation(action, token, receipt, discovery_failure=False):
     require(len(token) == 32 and all(value in '0123456789abcdef' for value in token),
             'basic-locale:token')
     account = pwd.getpwnam(ACCOUNT)
-    require(account.pw_uid > 0 and account.pw_shell == '/usr/sbin/nologin',
+    require(account.pw_uid > 0 and account.pw_shell == guest.station_shell(),
             'basic-locale:account')
     directory = Path('/etc/systemd/user') / (UNIT + '.d')
     dropin = directory / ('90-onpc-basic-locale-' + token + '.conf')

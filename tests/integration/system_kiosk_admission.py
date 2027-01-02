@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 import system_guest as guest
+from system_guest import station_shell
 
 
 PLASMA_SERVICES = ('sddm', 'plasmalogin')
@@ -54,12 +55,6 @@ def admission_service():
     """
     display = display_service()
     return 'login' if display in PLASMA_SERVICES else display
-
-
-def station_shell():
-    """Plasma Login Manager hides accounts whose shell is the usual nologin path."""
-    return ('/usr/libexec/oh-no-parent-control-nologin' if display_service() == 'plasmalogin'
-            else '/usr/sbin/nologin')
 
 
 def vendor_caller(service, role):

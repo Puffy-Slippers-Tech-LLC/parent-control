@@ -575,6 +575,12 @@ def display_pam_services():
     return PLASMA_PAM_SERVICES if manager == 'sddm.service' else ('gdm-password',)
 
 
+def station_shell():
+    """Plasma Login Manager hides accounts whose shell is the usual nologin path."""
+    return ('/usr/libexec/oh-no-parent-control-nologin'
+            if display_pam_services()[0] == 'plasmalogin' else '/usr/sbin/nologin')
+
+
 def pam_service_state():
     """Measure the original service bytes and local/vendor selection independently.
 

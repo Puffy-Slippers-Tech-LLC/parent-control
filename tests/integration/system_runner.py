@@ -3350,11 +3350,20 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             } for item in phase_executions(selection, phase))
         history.verdict(phase, progress)
 
-    def prepare_reboot(script, operation, *, timeout=300, ordinary_daytime=False):
+    def prepare_reboot(script, operation, *, timeout=300, ordinary_daytime=False, requires_gdm=False):
         # Each history keeps its own fixture and real reboot; share only the
         # command/readiness mechanics and their normal stage timing.
         if already_installed:
             require_fixture_ready()
+        if requires_gdm and fedora_kde:
+            # Select the installed GNOME pair before staging the offline fault.
+            # The outer snapshot restoration restores the manager selection.
+            sys.path.insert(0, str(ROOT / 'tests/e2e'))
+            from sign_in_routes import observe
+
+            log('stage:' + operation + '-select-gdm')
+            with ledger.measure('test', operation=operation + '-select-gdm'):
+                observe(vm, 'display-manager-gdm')
         log('stage:' + operation + '-fixture')
         with ledger.measure('test', operation=operation + '-fixture'):
             if ordinary_daytime:
@@ -3617,17 +3626,9 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 if current_build:
                     history.start(phase_owner(phase))
                 operation = 'extension-monitor' if phase == 'extension' else phase
-                if fedora_kde and any(item.case_id in (EXTENSION_MONITOR_CASE, USAGE_CHECKPOINT_CASE)
-                                      for item in phase_executions(selection, phase)):
-                    # Use the installed GNOME pair for this attempt's reboot.
-                    # The outer snapshot restoration also restores the manager selection.
-                    sys.path.insert(0, str(ROOT / 'tests/e2e'))
-                    from sign_in_routes import observe
-
-                    log('stage:' + operation + '-select-gdm')
-                    with ledger.measure('test', operation=operation + '-select-gdm'):
-                        observe(vm, 'display-manager-gdm')
-                prepare_reboot('system_extension_monitor.py', operation)
+                requires_gdm = any(item.case_id in (EXTENSION_MONITOR_CASE, USAGE_CHECKPOINT_CASE)
+                                   for item in phase_executions(selection, phase))
+                prepare_reboot('system_extension_monitor.py', operation, requires_gdm=requires_gdm)
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                       operation=operation + '-child-entry')
             if phase == 'extension-login':
@@ -3647,7 +3648,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             if phase == 'startup':
                 if current_build:
                     history.start(phase_owner(phase))
-                prepare_reboot('system_extension_startup.py', 'extension-startup', timeout=720)
+                prepare_reboot('system_extension_startup.py', 'extension-startup', timeout=720,
+                               requires_gdm=True)
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                       operation='extension-startup-child-entry')
             log('stage:pytest-' + phase)

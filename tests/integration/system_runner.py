@@ -3617,15 +3617,15 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 if current_build:
                     history.start(phase_owner(phase))
                 operation = 'extension-monitor' if phase == 'extension' else phase
-                if fedora_kde and any(item.case_id == EXTENSION_MONITOR_CASE
+                if fedora_kde and any(item.case_id in (EXTENSION_MONITOR_CASE, USAGE_CHECKPOINT_CASE)
                                       for item in phase_executions(selection, phase)):
                     # Use the installed GNOME pair for this attempt's reboot.
                     # The outer snapshot restoration also restores the manager selection.
                     sys.path.insert(0, str(ROOT / 'tests/e2e'))
                     from sign_in_routes import observe
 
-                    log('stage:extension-monitor-select-gdm')
-                    with ledger.measure('test', operation='extension-monitor-select-gdm'):
+                    log('stage:' + operation + '-select-gdm')
+                    with ledger.measure('test', operation=operation + '-select-gdm'):
                         observe(vm, 'display-manager-gdm')
                 prepare_reboot('system_extension_monitor.py', operation)
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,

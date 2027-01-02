@@ -1837,7 +1837,9 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
     child = state['accounts']['child']
     fedora = guest.package_path().suffix == '.rpm'
     state_root_conflict = variant in ('state-owner', 'state-link')
-    fedora_pam_preflight = fedora and state_root_conflict
+    plasma_home_conflict = (fedora and variant in ('home-owner', 'home-link') and
+                            guest.display_pam_services()[0] == 'plasmalogin')
+    fedora_pam_preflight = (fedora and state_root_conflict) or plasma_home_conflict
     check_remove_preflight()
     guards = ('/var/lib/oh-no-parent-control/kiosk-confinement-removing',
               '/var/lib/oh-no-parent-control/uninstall-enforcement.json',
@@ -1859,16 +1861,18 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
         status = guest.commands.last_returncode
         record('onpc.identity-filesystem.native-status', str(status))
         if fedora_pam_preflight:
-            # RPM validates the state root while reading desktop ownership,
-            # before the removal mask or enforcement snapshot can be created.
+            # RPM checks desktop ownership before creating removal guards.
+            # Plasma Login Manager's owned shell also requires the kiosk home.
             lines = [line.removeprefix(b'>>> ') for line in output.splitlines()]
-            if variant == 'state-owner':
-                root_refused = b'fedora-pam: unsafe-migration-directory' in lines
+            if plasma_home_conflict:
+                path_refused = b'fedora-pam: changed-kiosk-home' in lines
+            elif variant == 'state-owner':
+                path_refused = b'fedora-pam: unsafe-migration-directory' in lines
             else:
-                root_refused = any(
+                path_refused = any(
                     line.startswith(f'fedora-pam: [Errno {errno.ENOTDIR}] '.encode()) and
                     line.endswith(f': {PRODUCT!r}'.encode()) for line in lines)
-            refused = root_refused and any(
+            refused = path_refused and any(
                 line.startswith(b'distro-pam: ') and b"'verify-desktop-removal'" in line
                 for line in lines)
         elif state_root_conflict:
@@ -1952,8 +1956,8 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
         record('onpc.identity-filesystem.refused', variant +
                '; exact-conflict-and-foreign-state-preserved; recovery-records-retained; ordinary-users-allowed; kiosk-admission-denied')
     # Restore only the attempt's conflict before invoking any recovery callback.
-    # Fedora's PAM verifier needs a trusted state root to read its SELinux receipt.
-    # The active conflict was checked above. Verify readiness before the package retry.
+    # Fedora's PAM verifier reads the SELinux receipt and checks the owned
+    # Plasma Login Manager shell, so run it once the conflicting path is restored.
     if fedora_pam_preflight:
         verify_loaded_confinement()
     verify_surviving_identity(state, recovery, record)

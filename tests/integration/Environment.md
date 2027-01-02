@@ -68,8 +68,8 @@ Workstation use `--installapps` to install [tagged apps](#tagged-third-party-app
 and capture the baseline and current app snapshot. Kubuntu, Fedora KDE and Mint use
 `--baseline-only` for a [product-free baseline](#baseline-only-maintenance).
 On Kubuntu and Fedora KDE, use auto preparation for
-installed checks that need the current app snapshot. On Fedora KDE, clean
-installation checks require a baseline with Plasma Login Manager selected and
+installed checks that need the current app snapshot. To qualify installation on
+Fedora KDE without GNOME, use a baseline with Plasma Login Manager selected and
 both GDM and GNOME Shell absent. Baseline preparation supplies the Xfce session
 and Xorg packages so the installed station check can exercise refusal of a
 selected X11 session. Keep `--installapps` out of this preparation because the
@@ -77,9 +77,10 @@ general desktop fixtures include GNOME Shell. If an earlier
 baseline includes either GNOME package, use the authorized
 [registered VM replacement](#recreating-registered-vms)
 route for a clean installation. A preparation refresh keeps packages that are
-already present. The station account classification and reboot check (system 5)
-also runs with GNOME installed. Its fresh RPM installation must preserve the
-starting GDM and GNOME Shell package set and keep Plasma Login Manager selected.
+already present. The package readiness and reboot check (system 1) and the
+station account classification and reboot check (system 5) support both baseline
+layouts. A fresh RPM installation must preserve the starting GDM and GNOME Shell
+package set and keep Plasma Login Manager selected.
 Both paths refresh the test tool UUID pins and leave the guest off.
 
 Full provisioning also needs `xorriso`, `openssl` and the existing

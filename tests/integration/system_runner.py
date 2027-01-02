@@ -525,6 +525,37 @@ class Selection:
     executions: tuple[CaseExecution, ...]
     available: dict[str, tuple[str, ...]]
     qualification_failure: bool = False
+    target_family: str | None = None
+
+    def restrict(self, phases, executions, *, fresh_install):
+        # A restored history needs only the prerequisites of its own cases.
+        prerequisites = selection_prerequisites(phases, executions, self.target_family,
+                                                 fresh_install=fresh_install)
+        return replace(self, phases=phases, executions=executions, prerequisites=prerequisites)
+
+
+def selection_prerequisites(phases, executions, target_family, *, fresh_install):
+    prerequisites = ['accepted-baseline', 'exclusive-vm-lease', 'offline-bootstrap']
+    for phase in phases:
+        for item in PHASE_PREREQUISITES[phase]:
+            if item not in prerequisites and not (fresh_install and item == 'retained-app-snapshot'):
+                prerequisites.append(item)
+    cases = {item.case_id for item in executions}
+    if cases.intersection(GRAPHICAL_EXPIRY_CASES):
+        prerequisites.append('one-shot-gdm-grant-fixture-and-second-reboot')
+    plasma_family = (target_family == PLASMA_SESSION_FAMILY or
+                     baseline.guest_contract.vm_config.is_fedora_kde_family(target_family))
+    if cases.intersection(PLASMA_SESSION_CASES) or (
+            plasma_family and cases.intersection((REMOVAL_HISTORIES[0].case_id, FIRST_CONFIGURE_CASE))):
+        # These histories use guarded Plasma entry instead of GDM automatic sign-in.
+        prerequisites.extend(('fixture-passwords', PLASMA_ENTRY))
+    if any(item.area == 'authorization' and item.case_id != KIOSK_AGENT_CASE for item in executions):
+        prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
+    if KIOSK_AGENT_CASE in cases:
+        prerequisites.extend(('fixture-passwords', 'actual-kiosk-agent-loss-and-recovery'))
+    if FIREFOX_ENTRY_CASE in cases:
+        prerequisites.extend(('fixture-passwords', 'preinstalled-firefox'))
+    return tuple(dict.fromkeys(prerequisites))
 
 
 def collect_area_cases(area, *, invoke=None):
@@ -740,29 +771,11 @@ def resolve_selection(area=None, test=None, *, inventories=None, qualification_f
                 if PHASE_SEMANTICS.get(phase, phase) in case_phases('package', case):
                     executions.append(CaseExecution(phase, 'package', case, True))
 
-    prerequisites = ['accepted-baseline', 'exclusive-vm-lease', 'offline-bootstrap']
-    for phase in phases:
-        for item in PHASE_PREREQUISITES[phase]:
-            if item not in prerequisites and not (fresh_install and item == 'retained-app-snapshot'):
-                prerequisites.append(item)
     available = {name: inventories[name] for name in chosen_areas}
-    if any(item.case_id in GRAPHICAL_EXPIRY_CASES for item in executions):
-        prerequisites.append('one-shot-gdm-grant-fixture-and-second-reboot')
-    if any(item.case_id in PLASMA_SESSION_CASES for item in executions) or (
-            (target_family == PLASMA_SESSION_FAMILY or fedora_kde) and
-            (REMOVAL_HISTORIES[0].case_id in chosen.get('removal', ()) or
-             FIRST_CONFIGURE_CASE in chosen.get('package', ()))):
-        # Plasma histories, and the removal and first-configuration histories on
-        # Plasma, use guarded Plasma greeter entry rather than GDM's automatic sign-in.
-        prerequisites.extend(('fixture-passwords', PLASMA_ENTRY))
-    if any(item.area == 'authorization' and item.case_id != KIOSK_AGENT_CASE for item in executions):
-        prerequisites.extend(('fixture-passwords', 'remote-ldap-nss-fixtures'))
-    if any(item.case_id == KIOSK_AGENT_CASE for item in executions):
-        prerequisites.extend(('fixture-passwords', 'actual-kiosk-agent-loss-and-recovery'))
-    if any(item.case_id == FIREFOX_ENTRY_CASE for item in executions):
-        prerequisites.extend(('fixture-passwords', 'preinstalled-firefox'))
+    prerequisites = selection_prerequisites(phases, executions, target_family,
+                                             fresh_install=fresh_install)
     return Selection(area, test, 'full' if area is None and recording_ids is None else 'partial', phases,
-                     tuple(prerequisites), tuple(executions), available, qualification_failure)
+                     prerequisites, tuple(executions), available, qualification_failure, target_family)
 
 
 def print_selection(selection, stream=None):
@@ -827,7 +840,7 @@ def resume_selection(selection, completed, *, fresh_install=False):
                            item.case_id in histories or
                            (fresh_install and item.case_id in PACKAGE_READINESS_CASES))))
     phases = tuple(phase for phase in selection.phases if any(item.phase == phase for item in remaining))
-    return replace(selection, phases=phases, executions=remaining)
+    return selection.restrict(phases, remaining, fresh_install=fresh_install)
 
 
 def announce_selection(selection):

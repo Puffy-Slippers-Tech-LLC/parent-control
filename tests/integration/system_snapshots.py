@@ -1,6 +1,5 @@
 """Installed-system starting states, using the E2E app-snapshot lease."""
 
-from dataclasses import replace
 import json
 import shutil
 import sys
@@ -35,7 +34,7 @@ def attempts(selection, *, fresh_install=False):
     result = []
     def append(phases, executions, installed):
         if phases:
-            result.append((replace(selection, phases=phases, executions=executions), installed))
+            result.append((selection.restrict(phases, executions, fresh_install=fresh_install), installed))
 
     for phases, installed in groups:
         selected = tuple(phase for phase in phases if phase in selection.phases)

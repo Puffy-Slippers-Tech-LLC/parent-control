@@ -1892,6 +1892,11 @@ requests in the same child session. Each request retains its own fresh challenge
 recipient/refusal proofs, password-free Cancel, unchanged usable form and desktop
 return; challenge IDs cannot be reused. The first checks fresh defaults and the
 second reads the remembered 75-second, soft-app-included choices before editing.
+On a Fedora KDE guest with the GNOME pair installed, the check selects GDM and
+reboots before provisioning its runtime fixtures so it can exercise GNOME
+Shell's prompt. The owned snapshot restoration returns to the original display
+manager. This route passed on Fedora KDE 45 with GNOME Shell `51.2-1.fc45`,
+`en_US.UTF-8` and `xkb/us`.
 The whole history receives credit only
 after owned restoration and cleanup. Initial tuple: Ubuntu 26.04/Shell `50.1-0ubuntu1.2`,
 `en_US.UTF-8`, `xkb/us`; [baseline renewal](#c04o-shared-overlay-renewal)

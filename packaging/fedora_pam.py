@@ -579,6 +579,9 @@ def verify_desktop_removal(*, transaction=None):
     restored = dict(files)
     restored.update(dict.fromkeys(adapters))
     verify_desktop_references('fedora', directory=PAM_DIR, vendor_directory=VENDOR_PAM, restored=restored)
+    # An invalid authselect receipt also prevents abort-remove from restoring
+    # Plasma admission. Refuse before changing the station shell or PAM hooks.
+    read_record()
     return files, adapters
 
 

@@ -2063,7 +2063,9 @@ def ownership_refusal_retry(record, variant, *, continue_after=None):
     target = ownership_targets(distribution)[variant]
     reason = ownership_reason(variant, distribution)
     prepared = variant.startswith('confinement-record-')
-    early = variant in ('systemd-user-link', 'gdm-hook-link')
+    fedora_selection_conflict = distribution == 'fedora' and variant in (
+        'systemd-user-edit', 'gdm-password-link')
+    early = fedora_selection_conflict or variant in ('systemd-user-link', 'gdm-hook-link')
     if prepared:
         # Use the genuine package owner to create its UID-bound journal. The
         # fixture changes that existing authority, never fabricates provenance.
@@ -2104,14 +2106,20 @@ def ownership_refusal_retry(record, variant, *, continue_after=None):
             rollback_record_matches(name, value, current[name])
             for name, value in expected.items()), 'ownership:recovery-records-changed')
         if early:
-            guest.require(all(not os.path.lexists(name) for name in guards),
+            guest.require(all(not os.path.lexists(name) for name in guards) and
+                          current_expiry() == saved['expires'],
                           'ownership:preflight-published-removal-guards')
         else:
             guest.require(Path(guards[2]).is_file() and os.readlink(guards[3]) == '/dev/null',
                           'ownership:rollback-mask-not-retained')
             if not prepared:
                 verify_quarantine(saved)
-        verify_loaded_confinement()
+        if fedora_selection_conflict:
+            # The edited receipt cannot attest to readiness. Probe the unchanged
+            # live gates here and verify the full integration after restoration.
+            verify_gates(record)
+        else:
+            verify_loaded_confinement()
         observe_launch(child, False, variant=state.get('native_variant', 'command'))
         if distribution == 'ubuntu' and not early:
             guest.require(current_expiry() == 1, 'ownership:quarantine-not-retained')

@@ -184,6 +184,7 @@ COMMON_SELECTED_INPUTS = (
 )
 KIOSK_ACTIVATION_CASE = 'test_kiosk_account_classification_survives_reboot'
 KIOSK_AGENT_CASE = 'test_kiosk_agent_failure_recovery'
+EXTENSION_MONITOR_CASE = 'test_child_extension_monitor_native_recovery'
 EXTENSION_LOGIN_CASE = 'test_child_extension_login_unlock_recovery'
 GRAPHICAL_EXPIRY_CASE = 'test_kiosk_expiry_graphical_runtime'
 FOREGROUND_REVOKE_CASE = 'test_foreground_revocation'
@@ -1993,14 +1994,13 @@ def stage_selected_inputs(selection, destination):
     inputs = [('Makefile', 'install-source/Makefile'), *COMMON_SELECTED_INPUTS]
     if selection.qualification_failure:
         inputs.append(('tests/integration/system_qualification.py', 'system_qualification.py'))
-    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
+    if any(item.case_id in (EXTENSION_MONITOR_CASE, SAVED_TIME_LOCK_CASE,
                             FIREFOX_ENTRY_CASE, *ENTRY_PHASE_CASES, *PLASMA_SESSION_CASES)
            for item in selection.executions) or PLASMA_ENTRY in selection.prerequisites:
         # This stdlib-only command has its own guarded CLI. It does not import
         # its host observation adapter when run for one pinned desktop action.
         inputs.append(('tests/e2e/session_control.py', 'session-control'))
-    if any(item.case_id == 'test_child_extension_monitor_native_recovery'
-           for item in selection.executions):
+    if any(item.case_id == EXTENSION_MONITOR_CASE for item in selection.executions):
         inputs.append(('tests/support/application_ui.py', 'application_ui_support.py'))
     for area in AREA_SOURCES:
         if area not in selected_areas:
@@ -2043,7 +2043,7 @@ def stage_selected_inputs(selection, destination):
         identity['generated_files'] = {gate.name: {
             'sha256': baseline.digest(gate), 'sources': {source: hashlib.sha256(code).hexdigest()},
         }}
-    if any(item.case_id in ('test_child_extension_monitor_native_recovery', SAVED_TIME_LOCK_CASE,
+    if any(item.case_id in (EXTENSION_MONITOR_CASE, SAVED_TIME_LOCK_CASE,
                             *PLASMA_EXPIRY_CASES)
            for item in selection.executions):
         sys.path.insert(0, str(ROOT / 'tests/e2e'))
@@ -3599,6 +3599,16 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 if current_build:
                     history.start(phase_owner(phase))
                 operation = 'extension-monitor' if phase == 'extension' else phase
+                if fedora_kde and any(item.case_id == EXTENSION_MONITOR_CASE
+                                      for item in phase_executions(selection, phase)):
+                    # Use the installed GNOME pair for this attempt's reboot.
+                    # The outer snapshot restoration also restores the manager selection.
+                    sys.path.insert(0, str(ROOT / 'tests/e2e'))
+                    from sign_in_routes import observe
+
+                    log('stage:extension-monitor-select-gdm')
+                    with ledger.measure('test', operation='extension-monitor-select-gdm'):
+                        observe(vm, 'display-manager-gdm')
                 prepare_reboot('system_extension_monitor.py', operation)
                 enter_fixture_desktop(vm, lease, directory, ledger, fixture_context, fixture_selection,
                                       operation=operation + '-child-entry')
@@ -3632,7 +3642,7 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                 guest_request = (extension_monitor_preparation(
                     vm, run, lease, directory, ledger, fixture_context, fixture_selection)
                     if phase == 'extension' and any(
-                        item.case_id == 'test_child_extension_monitor_native_recovery'
+                        item.case_id == EXTENSION_MONITOR_CASE
                         for item in selection.executions) else None)
                 if phase == SAVED_TIME_ORDINARY_PHASE:
                     guest_request = saved_time_lock_input(vm, lease)

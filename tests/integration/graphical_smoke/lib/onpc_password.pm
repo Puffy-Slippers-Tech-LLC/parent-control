@@ -327,6 +327,10 @@ sub enter_kiosk_mate_password {
             my $station_close = ($journey->{prefix} // '') eq 'station-close-case'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,900,1';
+            my $active_grant_disable = ($journey->{prefix} // '') eq 'active-grant-disable-engineering'
+                && ($journey->{provider} // '') eq 'plasmalogin'
+                && ($journey->{stage_prefix} // '') eq ''
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,1';
             my $combined_countdown = ($journey->{prefix} // '') eq 'countdown-combined-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,240,0';
@@ -400,7 +404,7 @@ sub enter_kiosk_mate_password {
             $game ||= game_permission_request($journey, 'kiosk');
             my $homework = homework_request($journey, 'kiosk');
             die 'secret:challenge' unless (family_request($journey, 'kiosk') || request_exit_approval($journey, 'kiosk') || $homework || $temporary_access || $delayed || $grant_access || $daily_dominant || $app_restart || $idle || $app_transition || $process_update || $work_recovery || $expired_restart || $expired_daily || $daily_soft || $offline || $station_close || $combined_countdown || $calendar || $game || $reminders || $saved_work || $saved_time ||
-                    ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker)|fedora-station-entry|(?:kubuntu|fedora)-(?:fresh-sign-in|direct-unlock|plasma-panel(?:-toggle)?))\z/
+                    $active_grant_disable || ($journey->{prefix} // '') =~ /\A(?:kiosk-(?:fresh|retained)-return|kubuntu-(?:station-approval|plasma-locker)|fedora-station-entry|(?:kubuntu|fedora)-(?:fresh-sign-in|direct-unlock|plasma-panel(?:-toggle)?))\z/
                     &&($journey->{stage_prefix} // '') eq '')
                 && ref($request) eq 'ARRAY' && @$request == 4
                 && $request->[0] =~ /\A(?:child|other-child)\z/
@@ -452,6 +456,9 @@ sub enter_kiosk_mate_password {
                 && defined($wrong) && $wrong eq 'request-1200'
                 || ($journey->{prefix} // '') eq 'time-profiles-grant-profile-request'
                 && ($journey->{stage_prefix} // '') eq 'profile-request-'
+                && defined($wrong) && $wrong eq 'request-1200'
+                || ($journey->{prefix} // '') eq 'active-grant-disable-engineering'
+                && ($journey->{stage_prefix} // '') eq ''
                 && defined($wrong) && $wrong eq 'request-1200'
                 || $profile_480
                 && ($profile_request && $wrong eq 'request-480' || $long_request)

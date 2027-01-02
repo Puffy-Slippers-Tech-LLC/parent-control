@@ -13,7 +13,8 @@ def qualify(journey, guard):
     control = (root / 'tests/e2e/session_control.py').read_text()
     probe = (root / 'tests/integration/active_grant_disable_guest.py').read_text()
     source = ('import types\ncontrol = types.ModuleType("control")\n'
-              f'exec({control!r}, control.__dict__)\nprobe_source = {probe!r}\n' + probe).encode()
+              f'exec({control!r}, control.__dict__)\nprobe_source = {probe!r}\n'
+              f'greeter_provider = {journey.plan.greeter_provider!r}\n' + probe).encode()
     with operation('Engineering-only native disable and rollback observation in the unlocked child session'):
         # Leave transport and cleanup margin around the guest's observation deadline.
         raw = journey.transport.call(['env', 'ONPC_EXPECTED_RUN=' + journey.context.lease.state['run'],

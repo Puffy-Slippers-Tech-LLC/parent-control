@@ -7,8 +7,10 @@ from feedback_composition import text_fragment
 from installed_journey import JourneyPlan
 from journey_blocks import (desktop_entry, desktop_return, fresh_desktop, native_activity_entry,
                             native_activity_resume, parent_management,
-                            prefixed_stages, retained_parent_entry)
+                            plasma_leave, prefixed_stages, retained_parent_entry, sddm_challenges,
+                            sddm_desktop, sddm_entries, sddm_sign_in)
 from kiosk_approved_flow import obtain_time
+from kubuntu_sddm_sign_in import PARENT_COMMANDS, invoked, station_grant
 from native_fixtures import fixture_actions
 from policy_edits import policy_edit
 from private_artifacts import require
@@ -25,8 +27,7 @@ POLICIES = {
     'hard': policy_edit(MATCH_APPS['H'], 'match-hard-precise', 'permanent', 'hard', setup=True),
     'soft': policy_edit(MATCH_APPS['S'], 'match-soft-wildcard', 'conditional', 'soft', setup=True),
 }
-PREPARATION = {
-    **fresh_desktop('parent'), **parent_management(),
+POLICY_SETUP = {
     'allowance-configured': 'ui:time-explanation-setup-zero-read',
     'apps-page': 'ui:parent-apps-page',
     **POLICIES['hard'], **POLICIES['soft'],
@@ -36,10 +37,7 @@ PREPARATION = {
 PUBLIC_SETUP_RETURN = {
     'setup-switch': 'system:parent-switch-user', 'setup-greeter': 'ui:gdm-returned',
 }
-APPROVAL = {
-    **obtain_time(initial='default', child='fixture-child', approver='fixture-parent',
-                  duration_seconds=600, allow_soft=True, exit='automatic'),
-    **ENTRIES['child-entry'],
+CHILD_WORK = {
     'child-countdown': 'ui:child-countdown-present',
     **native_activity_entry('activity', desktop_observation=False),
 }
@@ -58,33 +56,68 @@ PUBLIC_DISABLE = {
 _login = {stage for fragment in ENTRIES.values() for stage in fragment}
 
 
-def disable_plan(binding):
-    require(binding in ('engineering', 'public'), 'disable:qualification-binding')
+def disable_plan(binding, provider='gdm'):
+    require(binding in ('engineering', 'public') and
+            (provider == 'gdm' or binding == 'engineering' and provider == 'plasmalogin'),
+            'disable:qualification-binding')
     engineering = binding == 'engineering'
-    setup_return = (desktop_return('setup-leave', account='parent', action='logout')
-                    if engineering else PUBLIC_SETUP_RETURN)
-    screens = {**PREPARATION, **setup_return, **APPROVAL,
-               **({} if engineering else PUBLIC_DISABLE)}
-    entries = ('child-entry',) if engineering else tuple(ENTRIES)
+    plasma = provider == 'plasmalogin'
+    # The engineering probe holds and restores several native states while
+    # this setup grant runs. Its expiry is incidental to those assertions.
+    seconds = 1200 if engineering else 600
+    choices = dict(child='fixture-child', approver='fixture-parent',
+                   duration_seconds=seconds, allow_soft=True)
+    if plasma:
+        screens = {
+            **sddm_sign_in('parent', provider=provider),
+            'parent-desktop': 'system:parent-plasma-desktop',
+            **parent_management(), 'parent-command': PARENT_COMMANDS[provider],
+            **POLICY_SETUP,
+            **plasma_leave('parent', 'setup-leave', logout=True),
+            **station_grant(choices, provider),
+            **sddm_desktop('child', 'child-entry', 'fresh', provider=provider),
+            **CHILD_WORK,
+        }
+        invocations = invoked(screens)
+        challenges = sddm_challenges(sddm_entries(screens))
+    else:
+        setup_return = (desktop_return('setup-leave', account='parent', action='logout')
+                        if engineering else PUBLIC_SETUP_RETURN)
+        screens = {
+            **fresh_desktop('parent'), **parent_management(), **POLICY_SETUP, **setup_return,
+            **obtain_time(initial='default', **choices, exit='automatic'),
+            **ENTRIES['child-entry'], **CHILD_WORK, **({} if engineering else PUBLIC_DISABLE),
+        }
+        entries = ('child-entry',) if engineering else tuple(ENTRIES)
+        invocations = tuple(stage for stage in screens if stage in _login and screens[stage].startswith('ui:'))
+        challenges = {
+            prefix: (account, prefix + recipient + 'qualified', prefix + recipient + 'rechecked')
+            for prefix, account, recipient in (
+                ('child-entry', 'child', '-child-recipient-'),
+                ('parent-return', 'parent', '-recipient-'),
+                ('child-return', 'child', '-child-recipient-')) if prefix in entries
+        }
     return JourneyPlan(
         prefix='active-grant-disable-' + binding,
-        worker_mode='active_grant_disable_engineering' if engineering else 'active_grant_disable',
+        worker_mode=('active_grant_disable_engineering' + ('_plasmalogin' if plasma else '')
+                     if engineering else 'active_grant_disable'),
+        greeter_provider=provider,
         screen_tags=screens,
-        phases={'ready': 'setup', 'setup-detached': 'setup', 'installed-greeter': 'start',
-                **{stage: 'step-1' for stage in screens if stage != 'installed-greeter'}},
-        stage_actions={'desktop': 'native-verify',
+        phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-1'),
+                next(iter(screens)): 'start'},
+        stage_actions={**({'parent-desktop': 'keep-ssh-session', 'parent-command': 'native-verify'}
+                          if plasma else {'desktop': 'native-verify'}),
                        **({'activity-capture': 'disable-engineering'} if engineering else {})},
         child_bindings={stage: 'child' for stage, tag in screens.items()
                         if tag.startswith('ui:') and tag[3:] in NAMED_CHILD_OPERATIONS},
-        invocations=tuple(stage for stage in screens if stage in _login and screens[stage].startswith('ui:')),
-        challenges={prefix: (account, prefix + recipient + 'qualified', prefix + recipient + 'rechecked')
-                    for prefix, account, recipient in (
-                        ('child-entry', 'child', '-child-recipient-'),
-                        ('parent-return', 'parent', '-recipient-'),
-                        ('child-return', 'child', '-child-recipient-')) if prefix in entries},
+        invocations=invocations, challenges=challenges,
+        kiosk_request=('child', 'parent', seconds, True) if plasma else None,
+        ordinary_daytime=True,
         settings_checks={'parent-selected': SettingsObservation('fixture-child', False, ('0 minutes',))},
         balance_checks={'allowance-configured': 0},
-        countdown_checks={'child-countdown': ('new-estimate', 600, 60, 180)},
+        # The engineering assertions start with a live grant. Time spent
+        # signing in is measured in the comparison without a separate cutoff.
+        countdown_checks={'child-countdown': ('new-estimate', seconds, 60, None if engineering else 180)},
         activity_checks={} if engineering else {'resumed-opened': ('activity-capture', 'same')},
         activity_entries={} if engineering else {'child-return-entry-guard': 'activity-capture'},
         assertions_after={} if engineering else {
@@ -96,29 +129,34 @@ def disable_plan(binding):
 
 PLAN = disable_plan('public')
 ENGINEERING_PLAN = disable_plan('engineering')
+PLASMA_ENGINEERING_PLAN = disable_plan('engineering', 'plasmalogin')
 
 
 class ActiveGrantDisableJourney(GrantAppEffectsJourney):
     def __init__(self, context, progress, plan=PLAN, *, actions=None):
-        if actions is None:
-            actions = fixture_actions(include_refusal=False)
-            if plan is ENGINEERING_PLAN:
-                from active_grant_disable_engineering import qualify
-                actions['disable-engineering'] = qualify
-        super().__init__(context, progress, plan, actions=actions,
+        engineering = 'disable-engineering' in plan.stage_actions.values()
+        journey_actions = fixture_actions(include_refusal=False)
+        if engineering:
+            from active_grant_disable_engineering import qualify
+            journey_actions['disable-engineering'] = qualify
+        journey_actions.update(actions or {})
+        super().__init__(context, progress, plan, actions=journey_actions,
             settings={'child': 'fixture-child', 'limit_enabled': True, 'allowance': ['0 minutes']},
             app_rules={MATCH_APPS[role]: (access, MATCH_RULES[index])
                        for role, index, access in (('A', 0, 'allowed'),
                            ('H', 3, 'permanent'), ('S', 4, 'conditional'))},
             approval_stage='new-estimate', policy_reads={'saved-policy': (None, 'zero'),
                 **({'granted-policy': ('saved-policy', 'positive')}
-                   if plan is not ENGINEERING_PLAN else {})})
+                   if not engineering else {})})
         self.disabled_seen = False
 
     def collect_failure(self):
         """Distinguish save and refresh failures before restoring this guest."""
         if self.transport is None or self.failure_collected:
             return
+        if self.boot is None:
+            # The first graphical observation did not bind a boot yet.
+            return super().collect_failure()
         try:
             self.context.lease.guard()
             # Engineering evidence only. Reuse the installed collector and
@@ -182,6 +220,8 @@ print(json.dumps({'event': 'active-grant-disable-failure-logs',
 
     def check_settings(self, stage, observed):
         super().check_settings(stage, observed)
+        if stage == 'child-countdown' and 'disable-engineering' in self.plan.stage_actions.values():
+            require(observed['comparison']['display_interval_seconds'][1] > 0, 'disable:countdown-expired')
         if stage != 'disabled-policy':
             return
         require(not self.disabled_seen and 'granted-policy' in self.effects_seen,

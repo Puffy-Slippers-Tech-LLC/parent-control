@@ -19,7 +19,7 @@ diagnostic = {}
 OBSERVATION_SECONDS = 300
 
 
-def observer(deadline):
+def observer(deadline, greeter_provider):
     import json
     import os
     from pathlib import Path
@@ -30,6 +30,9 @@ def observer(deadline):
 
     system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
     session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    locker, locker_path = (('org.freedesktop.ScreenSaver', '/ScreenSaver')
+                           if greeter_provider == 'plasmalogin'
+                           else ('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver'))
     loop = GLib.MainLoop()
     count = 0
     failed = False
@@ -150,8 +153,7 @@ def observer(deadline):
                         raise RuntimeError('disable-observer:unexpected-estimate-map')
                     estimate = estimates.get('')
                 completed = time.monotonic_ns()
-                locked = call(session, 'org.gnome.ScreenSaver', '/org/gnome/ScreenSaver',
-                              'org.gnome.ScreenSaver', 'GetActive')[0]
+                locked = call(session, locker, locker_path, locker, 'GetActive')[0]
                 timer_identity = identity()
                 # The native boolean means "limit reached". An empty estimate
                 # map represents unrestricted time.
@@ -198,8 +200,8 @@ def observer(deadline):
             fail(error)
 
     subscriptions = [
-        (session, session.signal_subscribe('org.gnome.ScreenSaver', 'org.gnome.ScreenSaver',
-            'ActiveChanged', '/org/gnome/ScreenSaver', None, Gio.DBusSignalFlags.NONE, event)),
+        (session, session.signal_subscribe(locker, locker, 'ActiveChanged', None, None,
+            Gio.DBusSignalFlags.NONE, event)),
         (system, system.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus',
             'NameOwnerChanged', '/org/freedesktop/DBus', timer, Gio.DBusSignalFlags.NONE, event)),
         (system, system.signal_subscribe(timer, timer + '.Child', 'EstimatedTimesChanged',
@@ -256,25 +258,47 @@ def qualify():
     control.require(os.geteuid() == 0, 'engineering-root-required')
     account = pwd.getpwnam(control.ACCOUNTS['child'])
     administrator = pwd.getpwnam(control.ACCOUNTS['parent'])
-    current = control.sessions()
+    control.require(greeter_provider in ('gdm', 'plasmalogin'), 'engineering-greeter-provider')
+    plasma = greeter_provider == 'plasmalogin'
+    current = control.sessions(desktop_metadata=True, session_origin=plasma)
     sessions = [(name, props) for name, props in current.items()
                 if props['User'] == str(account.pw_uid) and control.local_graphical(props)]
     control.require(len(sessions) == 1 and sessions[0][1]['Active'] == 'yes'
                     and sessions[0][1]['LockedHint'] == 'no', 'engineering-unlocked-child-required')
+    if plasma:
+        original = control.plasma_metadata(current, account.pw_uid, provider=greeter_provider)
+    else:
+        control.require(sessions[0][1]['Service'] == 'gdm-password', 'engineering-greeter-provider')
     sys.path[:0] = ['/usr/lib/oh-no-parent-control', '/usr/lib/oh-no-parent-control/broker']
     import system_guest
-    # This probe owns policy through its own broker. The live service still
-    # answers the extension's deadline queries, without a competing monitor.
+    if plasma:
+        # The live broker's expiry pass shares its transaction lock in
+        # production. A second broker interprets the probe's intermediate
+        # writes as finished policy and can lock a still-usable desktop.
+        with system_guest.isolated_broker_for_faults():
+            result = exercise_transitions(account, administrator, greeter_provider)
+        current = control.sessions(desktop_metadata=True, session_origin=True)
+        control.require(control.plasma_metadata(current, account.pw_uid, provider=greeter_provider)
+                        == original and not control.screen_saver_active(account.pw_uid, plasma=True),
+                        'engineering-restored-plasma-desktop')
+        return result
+    # GNOME's extension still reads the live service while its separate
+    # configuration monitor is suspended for the probe.
     with system_guest.isolated_extension_monitor():
-        return exercise_transitions(account, administrator)
+        return exercise_transitions(account, administrator, greeter_provider)
 
 
-def exercise_transitions(account, administrator):
+def exercise_transitions(account, administrator, greeter_provider):
     from gi.repository import Gio
     from oh_no_parent_control.core import Broker, BackendFailure, blocked_targets
     from oh_no_parent_control.service import production_dependencies
     from common.oh_no_parent_control_ui.diagnostic_events import record_payload
     dependencies = production_dependencies(Gio.bus_get_sync(Gio.BusType.SYSTEM, None))
+    if greeter_provider == 'plasmalogin':
+        control.require(dependencies.take_over_plasma_expiry is not None, 'engineering-plasma-expiry')
+        # Stopping the live broker starts its expiry continuation. Use the
+        # installed handoff to stop that worker before any test mutation.
+        dependencies.take_over_plasma_expiry()
 
     # This standalone broker has no service event-file writer. Retain its
     # validated activation evidence in the existing private failure response,
@@ -325,8 +349,9 @@ def exercise_transitions(account, administrator):
     original = snapshot()
     diagnostic['original_native_state'] = original
     preferences = dependencies.preferences.load(uid)
+    deadline = time.monotonic() + OBSERVATION_SECONDS
     control.require(original['limit_type'] == 2 and original['daily_limit'] == 0
-        and original['extension'][0] + original['extension'][1] > int(time.time()) + 120
+        and original['extension'][0] + original['extension'][1] > time.time() + OBSERVATION_SECONDS
         and preferences['parent_control_enabled'] is True, 'engineering-live-grant-required')
 
     # Correlate the observer's monotonic samples with the validated product
@@ -385,8 +410,8 @@ def exercise_transitions(account, administrator):
 
     events = []
     diagnostic['events'] = events
-    deadline = time.monotonic() + OBSERVATION_SECONDS
-    process = subprocess.Popen(['/usr/bin/python3', '-I', '-c', probe_source, 'observe', str(deadline)],
+    process = subprocess.Popen(['/usr/bin/python3', '-I', '-c', probe_source, 'observe',
+                                str(deadline), greeter_provider],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         bufsize=1, user=account.pw_uid, group=account.pw_gid, extra_groups=(),
         env=control.environment(account))
@@ -553,7 +578,7 @@ def exercise_transitions(account, administrator):
 
 
 if sys.argv[1:2] == ['observe']:
-    observer(float(sys.argv[2]))
+    observer(float(sys.argv[2]), sys.argv[3])
 else:
     try:
         sys.path.insert(0, '/var/tmp/onpc-system-input')

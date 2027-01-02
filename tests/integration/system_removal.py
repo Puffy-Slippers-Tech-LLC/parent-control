@@ -8,6 +8,7 @@ The existing outer VM lease owns restoration, including failed transactions.
 import ast
 from configparser import ConfigParser
 from dataclasses import replace
+import errno
 import grp
 import hashlib
 import json
@@ -867,22 +868,28 @@ def fault_file_identity(path):
 
 
 def expected_removal_account(uid, extensions):
-    """Observe the GNOME fixture's native state before starting removal."""
-    enabled, disabled = (EXTENSION in values for values in extensions)
-    guest.require(enabled and not disabled, 'removal:extension-not-configured')
-    active = False
-    if Path(f'/run/user/{uid}/bus').is_socket():
-        user = ['runuser', '-u', pwd.getpwuid(uid).pw_name, '--', 'env',
-                f'XDG_RUNTIME_DIR=/run/user/{uid}', f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus']
-        reply = guest.run([*user, 'busctl', '--user', 'call', 'org.freedesktop.DBus',
-                           '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'NameHasOwner', 's',
-                           'org.gnome.Shell'], timeout=10)
-        guest.require(reply in ('b true', 'b false'), 'rollback:shell-owner-unavailable')
-        if reply == 'b true':
-            active = EXTENSION in guest.run([*user, 'gnome-extensions', 'list', '--active'], timeout=10).splitlines()
+    """Observe native enforcement, including GNOME state when available."""
+    extension_state = None
+    if extensions is not None:
+        enabled, disabled = (EXTENSION in values for values in extensions)
+        active = False
+        if Path(f'/run/user/{uid}/bus').is_socket():
+            user = ['runuser', '-u', pwd.getpwuid(uid).pw_name, '--', 'env',
+                    f'XDG_RUNTIME_DIR=/run/user/{uid}', f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus']
+            reply = guest.run([*user, 'busctl', '--user', 'call', 'org.freedesktop.DBus',
+                               '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'NameHasOwner', 's',
+                               'org.gnome.Shell'], timeout=10)
+            guest.require(reply in ('b true', 'b false'), 'rollback:shell-owner-unavailable')
+            if reply == 'b true':
+                active = EXTENSION in guest.run(
+                    [*user, 'gnome-extensions', 'list', '--active'], timeout=10).splitlines()
+        extension_state = [enabled, disabled, active]
+    if not guest.plasma_active():
+        guest.require(extension_state is not None and extension_state[:2] == [True, False],
+                      'removal:extension-not-configured')
     native = account_state(uid)[1:]
     return dict(zip(('limit_type', 'daily_limit', 'active_extension', 'app_filter'), native, strict=True),
-                uid=uid, extension_state=[enabled, disabled, active])
+                uid=uid, extension_state=extension_state)
 
 
 def cleanup_transition(uid):
@@ -1830,7 +1837,7 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
     child = state['accounts']['child']
     fedora = guest.package_path().suffix == '.rpm'
     state_root_conflict = variant in ('state-owner', 'state-link')
-    defer_pam_verification = fedora and state_root_conflict
+    fedora_pam_preflight = fedora and state_root_conflict
     check_remove_preflight()
     guards = ('/var/lib/oh-no-parent-control/kiosk-confinement-removing',
               '/var/lib/oh-no-parent-control/uninstall-enforcement.json',
@@ -1851,19 +1858,28 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
                                     merge_stderr=True)
         status = guest.commands.last_returncode
         record('onpc.identity-filesystem.native-status', str(status))
-        if state_root_conflict:
+        if fedora_pam_preflight:
+            # RPM validates the state root while reading desktop ownership,
+            # before the removal mask or enforcement snapshot can be created.
+            lines = [line.removeprefix(b'>>> ') for line in output.splitlines()]
+            if variant == 'state-owner':
+                root_refused = b'fedora-pam: unsafe-migration-directory' in lines
+            else:
+                root_refused = any(
+                    line.startswith(f'fedora-pam: [Errno {errno.ENOTDIR}] '.encode()) and
+                    line.endswith(f': {PRODUCT!r}'.encode()) for line in lines)
+            refused = root_refused and any(
+                line.startswith(b'distro-pam: ') and b"'verify-desktop-removal'" in line
+                for line in lines)
+        elif state_root_conflict:
             # Snapshot refusal reports catalogued fields and cause provenance;
             # exception messages are excluded by the diagnostics contract.
-            # DNF5 prefixes RPM scriptlet output; retain exact diagnostic
-            # matching after removing only that documented transport prefix.
-            diagnostics = (b'\n'.join(line.removeprefix(b'>>> ')
-                                      for line in output.splitlines()) if fedora else output)
             refused = (
                 b'onpc.uninstall uninstall snapshot outcome=failed error_type=UninstallCleanupError'
-                in diagnostics.splitlines() and re.search(
+                in output.splitlines() and re.search(
                     rb'^onpc.runtime Failure provenance depth=1 link=cause '
                     rb'error_type=UninstallCleanupError source=uninstall line=[1-9][0-9]* '
-                    rb'os_error=none exit_code=256;', diagnostics, re.MULTILINE) is not None)
+                    rb'os_error=none exit_code=256;', output, re.MULTILINE) is not None)
         else:
             refused = conflict.reason in output
         guest.require(refused and (fedora or status != 0),
@@ -1881,16 +1897,20 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
                               for name, value in generated.items()),
                           'identity-filesystem:enforcement-changed')
             current = admission_removal_state()
-            mutable = {'/var/lib/oh-no-parent-control/uninstall-broker-mask'}
-            guest.require(current.keys() == conflict_before.keys() and all(
-                rollback_record_matches(name, value, current[name])
-                for name, value in conflict_before.items() if name not in mutable),
-                          'identity-filesystem:recovery-records-changed')
-            guest.require(Path(guards[2]).is_file() and os.readlink(guards[3]) == '/dev/null' and
-                          not os.path.lexists(guards[0]) and not os.path.lexists(guards[1]) and
-                          not os.path.lexists('/var/lib/oh-no-parent-control/kiosk-configuration-account.json'),
-                          'identity-filesystem:refusal-guards-not-retained')
-            if not defer_pam_verification:
+            if fedora_pam_preflight:
+                guest.require(current == conflict_before, 'identity-filesystem:recovery-records-changed')
+                guest.require(all(not os.path.lexists(name) for name in guards) and
+                              current_expiry() == recovery['expires'],
+                              'identity-filesystem:preflight-published-removal-guards')
+            else:
+                guest.require(current.keys() == conflict_before.keys() and all(
+                    rollback_record_matches(name, value, current[name])
+                    for name, value in conflict_before.items() if name != guards[2]),
+                              'identity-filesystem:recovery-records-changed')
+                guest.require(Path(guards[2]).is_file() and os.readlink(guards[3]) == '/dev/null' and
+                              not os.path.lexists(guards[0]) and not os.path.lexists(guards[1]) and
+                              not os.path.lexists('/var/lib/oh-no-parent-control/kiosk-configuration-account.json'),
+                              'identity-filesystem:refusal-guards-not-retained')
                 verify_loaded_confinement()
             observe_launch(child, False, variant=state.get('native_variant', 'command'))
             terminal_admission_probes('identity-filesystem.refused', record,
@@ -1934,7 +1954,7 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
     # Restore only the attempt's conflict before invoking any recovery callback.
     # Fedora's PAM verifier needs a trusted state root to read its SELinux receipt.
     # The active conflict was checked above. Verify readiness before the package retry.
-    if defer_pam_verification:
+    if fedora_pam_preflight:
         verify_loaded_confinement()
     verify_surviving_identity(state, recovery, record)
     if not conflict.preflight and not fedora:

@@ -1520,6 +1520,10 @@ This is installed engineering qualification, with no complete E2E-case credit.
 [`ChildIsolationJourney` / `PLAN`](../../tests/e2e/child_isolation.py) through
 `ChildIsolationQualification` and
 [`onpc_child_isolation::run`](../../tests/integration/graphical_smoke/lib/onpc_child_isolation.pm).
+This history requires GNOME extension activation for a signed-out child. A
+mixed Fedora KDE guest selects its installed GDM and reboots through the shared
+display-manager operation before the first sign-in. Owned cleanup restores the
+original display manager with the baseline.
 Its finite engineering history temporarily moves inactive Jordan's exact owned
 home aside, restarts the broker, checks retained identity and enforcement plus
 refusal of the integration-dependent control change, and uses genuine kiosk
@@ -1535,8 +1539,9 @@ initially selected child with a positive balance. The unavailable-child
 selection already opens that tab before reading its result.
 Parent's total is compared with the kiosk estimate, accounting for elapsed
 time, and must equal the daily allowance plus the displayed one-time grant.
-The full history passed on Ubuntu 26.04, including fresh usable reentry and
-owned cleanup. The changed history needs renewed Fedora 44 qualification.
+The full history passed on Ubuntu 26.04 and on the mixed Fedora 45 KDE guest
+with GDM selected, including fresh usable reentry and owned cleanup.
+The changed history needs renewed Fedora 44 qualification.
 The restored request refreshes its estimate through
 equivalent custom values and dates the grant comparison with the captured
 calculation interval. No complete customer-case credit is supplied.

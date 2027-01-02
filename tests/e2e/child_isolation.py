@@ -1,5 +1,6 @@
 """Finite U02 healthy, unavailable and restored child request history."""
 from copy import deepcopy
+from dataclasses import replace
 from installed_journey import InstalledJourney, JourneyPlan
 from journey_blocks import (custom_child_selection, desktop_entry, fresh_desktop,
                             parent_management, prefixed_stages, station_entry)
@@ -79,9 +80,18 @@ PLAN = JourneyPlan(prefix='child-isolation', worker_mode='child_isolation', scre
                       'reentry-usable': 'fresh-passwordless-usable-request'})
 
 
+# This fault exercises required GNOME extension activation for a signed-out
+# child. On the mixed Fedora KDE guest, select GDM before creating the fault.
+FEDORA_KDE_PLAN = replace(PLAN, worker_mode='child_isolation_select_gdm',
+    screen_tags={'select-gdm': 'system:display-manager-gdm', **PLAN.screen_tags},
+    phases={**PLAN.phases, 'select-gdm': 'setup'},
+    reboot_transition=('select-gdm', 'installed-greeter'))
+
+
 class ChildIsolationJourney(InstalledJourney):
     def __init__(self, context, progress):
-        super().__init__(context, progress, PLAN)
+        plan = FEDORA_KDE_PLAN if context.verified.environment == 'fedora-kde' else PLAN
+        super().__init__(context, progress, plan)
         self.estimates = {}
 
     def collect_failure(self):

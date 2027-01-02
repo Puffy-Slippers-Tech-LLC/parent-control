@@ -1556,10 +1556,11 @@ sub run {
         onpc_baseline_journey::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
-    if ($ready->{child_isolation}) {
+    if ($ready->{child_isolation} || $ready->{child_isolation_select_gdm}) {
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_child_isolation::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_child_isolation::run(\&exchange, $ready->{invocations}, $ready->{challenge_bindings},
+            $ready->{child_isolation_select_gdm} ? 1 : 0);
         return;
     }
     if ($ready->{kiosk_optional_artwork}) {

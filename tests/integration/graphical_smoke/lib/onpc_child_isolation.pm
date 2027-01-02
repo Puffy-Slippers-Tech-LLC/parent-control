@@ -13,12 +13,13 @@ use onpc_allowance_boundaries ();
 
 sub run {
     onpc_progress::operation('Checking healthy, unavailable and restored child requests');
-    my ($exchange, $declared, $challenges) = @_;
-    die 'child-isolation:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
+    my ($exchange, $declared, $challenges, $select_gdm) = @_;
+    die 'child-isolation:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
         && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'child-isolation', review => 0);
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
+    $journey->seen('select-gdm') if $select_gdm;
     onpc_gdm::reattach_functional();
     $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
         $journey, 'gdm', 'fresh', 'new', 'child'));

@@ -1440,6 +1440,10 @@ Clean installation, admission, unlock and return, the time-limit message,
 expiry and recovery, the station, the panel, limits without the widget,
 native updates, reinstallation, removal and switching between the two login
 managers passed.
+By design, the broker locks a desktop without time again each time its
+lock ends without approval, including when the child restarts KWin. It
+does [not rely](#plasma-68-lock-screen) on the lock screen being isolated
+from the child's other processes.
 Fedora Workstation kept GDM and GNOME through an upgrade from v2.0. Plasma
 Login Manager added later was set up while GDM stayed selected. The
 [dated results](#fedora-kde-observations) give the details.
@@ -1454,16 +1458,13 @@ Both Fedora KDE `official_support` flags in the
 [environment registry](../../config/environment.json) stay off until the
 owner enables them, so the Parent App still shows its experimental notice.
 
-The qualification has these limits:
+The qualification has these accepted limits:
 
-- The lock screen is [not isolated](#plasma-68-lock-screen) from the
-  child's other processes under the stock `ptrace_scope=0`. The broker
-  instead locks a desktop without time again each time its lock ends
-  without approval, including when the child restarts KWin.
-- Binding the graphics device to the selected login is
-  [open](#fedora-kde-observations).
-- Whether KWin's emergency screen counts as locked is undecided. Recovery
-  from it through a logind unlock was not exercised.
+- The graphics device check does not show
+  [which login](#fedora-kde-observations) the card was granted through.
+- The broker does not count KWin's
+  [emergency screen](#fedora-kde-observations) as locked. The desktop
+  stays locked. Recovery from it through a logind unlock was not exercised.
 - A wrong password still shows **Login Failed**. A zero-time refusal shows
   the time-limit reason.
 - Signing in may take up to 10 seconds off saved time. That is an
@@ -1530,8 +1531,9 @@ then leaves the child unable to recover alone. KScreenLocker handles a
 logind unlock in that state; that recovery was not exercised. The
 [installed check](../../tests/integration/system_plasma_session_policy.py)
 now waits for the lock screen process before it sends further lock
-requests. Whether the product should accept KWin's emergency screen as
-locked is undecided.
+requests. As decided on 2027-01-01, the broker does not count KWin's
+emergency screen as locked and has no special handling for it. The child
+stays out of the desktop.
 
 **Refused bus reload.** On 25 December 2026 a malformed file in
 `/etc/dbus-1/system.d` made dbus-broker refuse `ReloadConfig` on both
@@ -1606,8 +1608,9 @@ of any of its own logins that has no controller, a closing one included,
 and take the seat's card through it. A second packaged KWin holding such a
 card would pass the check. It could run in the user manager beside a
 closing login, or inside the selected login's scope beside any second
-login. This was not exercised. Binding the device to the selected login is
-open.
+login. This was not exercised. It needs a deliberate setup and two logins
+of the same child at once. As decided on 2027-01-01, this is an accepted
+limit and the product adds no further check.
 
 **Widget checks.** On 27 December 2026 E2E cases 289, 333 and 334 and
 installed check 332 had passed on both guests. The countdown followed
@@ -1655,5 +1658,5 @@ Two native behaviors matter for later checks:
 The stock guests in the first observations also had GDM, GNOME Shell and
 GNOME Classic installed. The [fixture inventory](../../tests/integration/guest_test_dependencies.py)
 required `gnome-classic-session` on all Fedora guests at the time.
-The [qualification result](#fedora-kde-qualification-result) lists what
-stays open.
+The [qualification result](#fedora-kde-qualification-result) lists the
+accepted limits.

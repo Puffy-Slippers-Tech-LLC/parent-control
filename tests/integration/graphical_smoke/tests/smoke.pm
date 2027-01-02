@@ -1715,10 +1715,12 @@ sub run {
             $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
-    if ($ready->{kiosk_entry}) {
+    for my $provider (qw(gdm plasmalogin)) {
+        my $mode = $provider eq 'gdm' ? 'kiosk_entry' : "${provider}_kiosk_entry";
+        next unless $ready->{$mode};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_kiosk_entry::run(\&exchange);
+        onpc_kiosk_entry::run(\&exchange, $provider, $ready->{invocations});
         return;
     }
     if ($ready->{request_exit}) {

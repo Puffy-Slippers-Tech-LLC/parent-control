@@ -307,7 +307,7 @@ def attempt(packet):
             and ordinary.pw_shell == '/bin/bash'
             and ordinary.pw_dir == '/home/' + ordinary.pw_name, 'ordinary-identity')
     require(station.pw_uid > 0 and station.pw_uid != child.pw_uid
-            and station.pw_shell == '/usr/sbin/nologin', 'station-identity')
+            and station.pw_shell == guest.station_shell(), 'station-identity')
     executable = Path(SU).stat()
     require(stat.S_ISREG(executable.st_mode) and executable.st_uid == 0
             and executable.st_mode & stat.S_ISUID

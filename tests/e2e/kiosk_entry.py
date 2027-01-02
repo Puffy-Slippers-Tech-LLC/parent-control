@@ -1,7 +1,7 @@
 """REQUEST01/03 qualification: enter and read the disabled-child station."""
 
 from installed_journey import InstalledJourney, JourneyPlan
-from journey_blocks import station_entry
+from journey_blocks import plasma_invocations, sddm_station_entry, station_entry
 import json
 import re
 import system_runner as system
@@ -11,22 +11,23 @@ from private_artifacts import require
 from ui_observations import UiObservations
 
 
-PLAN = JourneyPlan(
-    prefix='kiosk-entry', worker_mode='kiosk_entry',
-    screen_tags={
-        **station_entry(),
+def plan(provider):
+    gdm = provider == 'gdm'
+    entry = station_entry() if gdm else sddm_station_entry(provider=provider)
+    start, target, _ = entry
+    screens = {
+        **entry,
         'request-form': 'ui:kiosk-request-form',
         'cancel': 'ui:kiosk-request-cancel',
-        'returned': 'ui:gdm-station-returned',
-    },
-    phases={
-        'ready': 'setup', 'setup-detached': 'setup',
-        'station-list': 'start',
-        'station-focused': 'step-1', 'station-branch': 'step-2', 'request-form': 'step-2',
-        'cancel': 'step-2', 'returned': 'step-2',
-    },
-    advance_after={'station-list': 'step-1', 'station-focused': 'step-2'},
-)
+        'returned': f'ui:{provider}-station-returned',
+    }
+    return JourneyPlan(
+        prefix='kiosk-entry', worker_mode='kiosk_entry' if gdm else f'{provider}_kiosk_entry',
+        greeter_provider=provider, screen_tags=screens, invocations=plasma_invocations(screens),
+        phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(screens, 'step-2'),
+                start: 'start', target: 'step-1'},
+        advance_after={start: 'step-1', target: 'step-2'},
+    )
 
 
 def confinement_census(transport, lease):
@@ -114,8 +115,8 @@ def observe_activation(transport, lease, phase):
 
 
 class KioskEntryJourney(InstalledJourney):
-    def __init__(self, context, progress):
-        super().__init__(context, progress, PLAN)
+    def __init__(self, context, progress, *, provider='gdm'):
+        super().__init__(context, progress, plan(provider))
 
     def check_request(self, stage, observed):
         super().check_request(stage, observed)

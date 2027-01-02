@@ -63,6 +63,8 @@ LINT_FILTERS = (
     r'^oh-no-parent-control\.x86_64: E: pam-unauthorized-module pam_oh_no_parent_control\.so$',
     # Only administrators may read the Parent launcher (root:wheel, 0640).
     r'^oh-no-parent-control\.x86_64: E: non-readable /usr/share/applications/com\.puffyslippers\.OhNoParentControl\.Parent\.desktop 640$',
+    # This file only includes the broker's runtime rules, which grant nothing.
+    r'^oh-no-parent-control\.x86_64: E: dbus-policy-missing-allow /usr/share/dbus-1/system\.d/oh-no-parent-control-plasma\.conf$',
     # These are imported modules or explicitly interpreter-invoked helpers.
     r'^oh-no-parent-control\.x86_64: E: non-executable-script /usr/lib/oh-no-parent-control/lifecycle/(distro_pam|lifecycle_migration)\.py 644 /usr/bin/python3 -I$',
     r'^oh-no-parent-control\.x86_64: E: non-executable-script /usr/share/oh-no-parent-control/lifecycle/(postinst|postrm) 644 /bin/sh$',

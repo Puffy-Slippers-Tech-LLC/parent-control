@@ -3419,9 +3419,10 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
         fedora_kde = configured is not None and configured.fedora_kde
         # The family's own Plasma greeter, for histories that enter Plasma.
         greeter = 'plasmalogin' if fedora_kde else 'sddm'
-        clean_kde_install = fedora_kde and not has_previous and any(
-            item.area == 'package' and item.case_id in (*PACKAGE_READINESS_CASES, KIOSK_ACTIVATION_CASE)
-            for item in selection.executions)
+        package_cases = {item.case_id for item in selection.executions if item.area == 'package'}
+        clean_kde_install = fedora_kde and not has_previous and bool(
+            package_cases.intersection(PACKAGE_READINESS_CASES))
+        kde_kiosk_install = fedora_kde and not has_previous and KIOSK_ACTIVATION_CASE in package_cases
         require(len(install_phases) <= 1 and len(reboot_phases) <= 1,
                 'selection:multiple-installation-histories')
         require(not already_installed or (not has_previous and
@@ -3476,10 +3477,12 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
             log('stage:package-install')
             with ledger.measure('install', operation='upgrade' if has_previous else 'install'):
                 # Kubuntu's removal history keeps the session menu of a normal install.
-                # Fedora KDE's only records its starting state: it may also have GNOME.
+                # Fedora KDE's kiosk and removal histories may start with GNOME
+                # installed. The transaction still has to preserve that package set.
                 upgrade_options = (('--match-activation',) if previous_policy else
                                    ('--clean-fedora-kde',) if clean_kde_install else
-                                   (('--fedora-kde' if fedora_kde else '--kiosk-examples'),) if plasma_removal
+                                   ('--fedora-kde',) if kde_kiosk_install or (plasma_removal and fedora_kde) else
+                                   ('--kiosk-examples',) if plasma_removal
                                    else ())
                 vm.call(guest_command(run, 'upgrade' if has_previous else 'install', *upgrade_options),
                         timeout=2400)

@@ -77,7 +77,9 @@ general desktop fixtures include GNOME Shell. If an earlier
 baseline includes either GNOME package, use the authorized
 [registered VM replacement](#recreating-registered-vms)
 route for a clean installation. A preparation refresh keeps packages that are
-already present.
+already present. The station account classification and reboot check (system 5)
+also runs with GNOME installed. Its fresh RPM installation must preserve the
+starting GDM and GNOME Shell package set and keep Plasma Login Manager selected.
 Both paths refresh the test tool UUID pins and leave the guest off.
 
 Full provisioning also needs `xorriso`, `openssl` and the existing

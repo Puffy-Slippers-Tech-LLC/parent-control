@@ -9,7 +9,7 @@
 | [x] | 003 | Follow a child from sign-in back to the same work | 001 | Stock sign-in, lock, return, authentication and safe observation | Stock paths observed on VM 91. Worker bindings open. |
 | [x] | 004 | Start the right desktop without asking the child to choose | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | Shown on VM 91. Three stock LightDM limits recorded. |
 | [x] | 005 | Check that the lock protects open work | 003 | Native lock confirmation, direct authentication and recovery | Lock, gate and relock shown on VM 91. Two decisions for 013. |
-| [ ] | 006 | [Check who can return through the sign-in screen](Mint-POC-Tasks/006.md) | 004, 005 | Retained session identity, cancellation and changes during entry | 3–6 h |
+| [x] | 006 | Check who can return through the sign-in screen | 004, 005 | Retained session identity, cancellation and changes during entry | Return gate, cancel and kept X11 shown on VM 91. Two decisions for 013. |
 | [ ] | 007 | [Measure how much time a child actually uses](Mint-POC-Tasks/007.md) | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | 3–6 h |
 | [ ] | 008 | [Open the request station safely from the sign-in screen](Mint-POC-Tasks/008.md) | 002, 004, 006 | Confined station, parent authentication, display and exit | 4–8 h |
 | [ ] | 009 | [Check which apps Mint can block and close](Mint-POC-Tasks/009.md) | 002, 003 | Native and Flatpak identity, policy and other-user isolation | 3–5 h |
@@ -776,3 +776,249 @@ Fixture lines followed `@include common-auth` unless noted.
   the refusal wording.
 - Open: fingerprint with a reader, an animated unlock, the lock of a kept
   X11 session, suspend and resume, and the installed worker binding.
+
+### 006 — Return through the sign-in screen
+
+Results are live on VM 91, on one boot from the restored baseline, unless
+marked source, fixture, proposed or open. The first start refused an
+outdated preparation. The [baseline-only route](../tests/integration/Environment.md#baseline-only-maintenance)
+refreshed it, and the builds matched 003–005. The installed
+`loginManager.js` and `screenShield.js` were byte-identical to Cinnamon
+6.8.7, and `/usr/sbin/lightdm` held the log texts of the traced path. No
+product code ran. The fixture was a root hook called through `pam_exec` from
+temporary lines in `/etc/pam.d/lightdm` (004's lines and two observers in
+the auth stack), with 005's `pam_access` gate in `/etc/pam.d/cinnamon`. The
+hook answered from a fixed decision file per account. It could wait inside
+the account step for a release file, and it logged its parent process and
+logind's sessions for the account. A GTK sample window with unsaved text
+logged every key. A root uinput keyboard, a 10 ms logind reader and
+`dbus-monitor` gave the order. Prompts used 003's guarded driver and
+guest-only passwords. Everything was removed. Both PAM files matched their
+stock checksums, `dpkg --verify` was clean for the sign-in packages, a
+return under stock rules passed, both fixture sessions were closed and
+`stop` passed the restoration audit. This gives no installed worker
+qualification.
+
+**Proposed policy.**
+
+| Question | Choice | Live reason |
+| --- | --- | --- |
+| Who chooses the destination | LightDM's daemon, after the account step, by account name from its own list of sessions on the seat. The menu, the saved choice and PAM do not choose. | A request for `cinnamon` opened a kept Wayland desktop, and a request for `cinnamon-wayland` opened a kept X11 desktop. |
+| Gate for a return | The `lightdm` account step, after the native rules. The root helper calls the broker's existing `EnterDesktopForService` with the service, the UID and the kept session's logind ID and monotonic start. | A return ran the auth and account steps only. Nothing else runs before the unlock. |
+| Destination evidence | logind, read in that step: the account's local `user` sessions of LightDM's two services that are not closing. None means a fresh sign-in, which 004's session step decides. One is the return target. More than one is refused. | LightDM resolved the target after the step from live state. A kept session that ended during the step became a fresh Wayland sign-in through the session step. |
+| Admitted kept desktops | The paired Wayland desktop, or a session recorded for that child when limits were turned on. | A Wayland-only rule stranded the X11 draft. The recorded identity returned it. |
+| One answer for one attempt | The helper's parent must still be the LightDM PAM process it started under, by PID and start time, and a child of the daemon that owns `org.freedesktop.DisplayManager`. The broker checks this under the grant lock. | Cancel and replacement killed only that PAM process. The waiting hook lived on under PID 1 and its late answer reached no one. |
+| Saved time and expired apps | Start saved time and close expired apps inside that call, before success returns to LightDM. | The unlock followed the step by 15–20 ms and input by 0.1–0.3 s, with no later hook. |
+
+#### PAM phases by route
+
+| Route | Service and phases | Session step and logind |
+| --- | --- | --- |
+| Fresh sign-in | `lightdm`: auth, account, session | The session step sees seat, VT, type and entry. logind creates a session led by the PAM process. |
+| Return through the sign-in screen | `lightdm`: auth and account only | None. The PAM process exits 0. The kept session keeps its ID, start and leader. |
+| Direct unlock | `cinnamon`: auth only (005) | None |
+
+- At the account step the hook saw the service, the account, root as both
+  UIDs and, as `PAM_TTY`, the sign-in screen's own X display. It saw no
+  seat, VT, session or desktop. Those exist only at the session step. Its
+  parent was the attempt's PAM process and its grandparent the LightDM daemon.
+- Source: the [PAM process](https://github.com/ubuntu/lightdm/blob/1.32.0/src/session-child.c)
+  authenticates, runs the account stack, reports and then waits for a
+  command. An empty command means no session: it refreshes credentials and
+  exits 0. [`greeter_start_session_cb`](https://github.com/ubuntu/lightdm/blob/1.32.0/src/seat.c)
+  saves the requested entry, resolves it and only then looks for a session
+  of that account name that is not stopping. It stops the new attempt, calls
+  logind `UnlockSession` and activates the old session.
+  [Cinnamon](https://github.com/linuxmint/cinnamon/blob/6.8.7/js/ui/screensaver/screenShield.js)
+  opens on logind's `Unlock` without a password, and
+  [Slick Greeter](https://github.com/linuxmint/slick-greeter/blob/2.2.15/src/greeter-list.vala)
+  asks for the session as soon as authentication completes, and ignores a
+  completion that arrives after the selection has moved.
+- Source, not exercised: `Seat.SwitchToUser` (`dm-tool switch-to-user`)
+  authenticates through the same service with no one to answer a prompt and
+  then unlocks the same way. A password account falls through to the sign-in
+  screen. The account step covers this route too. An automatic sign-in that
+  finds a kept session activates it without unlocking, so 005's gate applies.
+
+#### Order of one return
+
+First child fixture, locked Wayland desktop with an unsaved draft, no limits.
+Times are milliseconds from Enter.
+
+| ms | Event |
+| --- | --- |
+| 52 | Native password check done. |
+| 76–101 | Account hooks run and pass. |
+| 116 | LightDM calls `UnlockSession` for the kept session. logind emits `Unlock`. |
+| 117–122 | Cinnamon clears `LockedHint` and emits `ActiveChanged(false)`. |
+| 118 | LightDM's log: `Authenticate result … Success`, `Greeter requests session cinnamon-wayland`, `Returning to existing user session`, `Unlocking login1 session`, `Activating VT 8`. |
+| 124 | The session is unlocked and still in the background. |
+| 154–168 | The sign-in screen's session ends. LightDM calls `ActivateSession`. |
+| 248 | logind reports the session active. |
+| 367–370 | The draft has focus and the first probe key reaches it. |
+
+- No session hook ran and logind created no session. The session ID, start
+  and leader and the draft's PID, start and text were unchanged, here and
+  after every later return and refusal.
+- A fresh sign-in on the same boot: account hooks at 103–131 ms, `Greeter
+  requests session` at 151, session hook at 169, logind's new session at 178
+  and the VT switch at 381.
+- Other returns: the unlock came 15–20 ms after the account step ended, and
+  60 ms after Enter under stock rules. logind reported the session active
+  130–180 ms after the unlock. The first key arrived 0.29–0.45 s after
+  Enter. On X11 the draft had focus within 5 ms of the unlock, before the
+  VT switch, and keys arrived about 90 ms after the unlock. Typed letters
+  were added to the draft after a Wayland and an X11 return.
+- The desktop is unlocked before it is in front. For 007: count use only
+  while logind reports the session active and `GetActive` is false.
+- After one long idle period the draft did not regain focus by itself.
+  Refocus before a typing check, as in 003.
+
+#### Decisions before release
+
+The sign-in screen stood over the first child's locked Wayland desktop.
+“Kept” means: session online, inactive and locked, `GetActive` true, the VT
+unchanged, no `UnlockSession`, no new logind session, and the same draft.
+
+| Answer at the account step | LightDM | Text on the screen | Desktop |
+| --- | --- | --- | --- |
+| No limits, or time available | `Success`, return | None | Opened, same session and draft |
+| Zero time | `Authentication failure`, new challenge | “User ‘NAME’ has no time remaining” | Kept |
+| Answer unavailable | `System error`, new challenge | “Screen time could not be checked for ‘NAME’” | Kept |
+
+- Alternate selection: with the Wayland desktop kept, the saved choice was
+  set to `cinnamon` and the selection moved away and back. The screen
+  requested `cinnamon`. LightDM returned to the Wayland session. The saved
+  choice stayed `cinnamon`, because no session step ran to repair it. The
+  repairs at the transition and at the next session step (004) still apply.
+- “Session Options” was disabled for an account with a kept session and
+  enabled for the others, as in 003.
+- Different user: the second child fixture signed in fresh, and later
+  returned twice, while the first child's desktop stayed kept. Under
+  stock rules the first child then returned to their own draft while the
+  second child's desktop stayed locked. Each attempt touched only the
+  selected account's session.
+- Once the hook lost its execute bit (a fixture defect). `pam_exec` failed,
+  LightDM logged `System error` and the desktop stayed kept. A check that
+  cannot run fails closed at this step.
+
+#### Changes, waiting and cancellation
+
+| Case | Result |
+| --- | --- |
+| Prompt open while allowed, changed to zero, then the password | Refused with the time text. Kept. |
+| Prompt open at zero, changed to allowed, then the password | Returned to the same draft. |
+| Waiting in the account step, allowed changed to zero, then released | Refused with the time text. Kept. |
+| Waiting, zero changed to allowed, then released | Returned to the same draft. |
+| Waiting 75 s with no change | The screen kept the filled, inactive field and the same challenge. Then it returned. LightDM and the greeter set no limit. |
+| Waiting, then Escape | LightDM logged `Cancel authentication` and sent SIGTERM to the PAM process. The hook was reparented to PID 1 within 7 ms and received no signal. Its later “allowed” changed nothing. Kept. A new challenge started 25 ms later. |
+| Waiting, then another account selected | `Greeter start authentication for` the other account, SIGTERM to the old PAM process and the same orphaned hook. Kept. |
+| Waiting, then the kept session ended through logind | At release logind listed no session. LightDM logged no return, started a Wayland display server and ran the session step, which passed the paired entry. logind created a Wayland session led by the same PAM process. |
+
+- The auth stack starts when the prompt opens and waits there for the
+  password. The account step runs only after submission, so it reads the
+  current answer. A check made when the prompt opens would be stale.
+- During a waiting step root read the kept session's logind record and, as
+  the child's UID, `GetActive` true.
+- **Final check point: the end of the `lightdm` account stack.** There the
+  helper can recheck the UID, the candidate's seat, ID, monotonic start,
+  leader, type and desktop, the compositor that owns
+  `org.cinnamon.ScreenSaver` and its `GetActive` (005), and the remaining
+  time. Nothing can be hooked after it.
+- Cancellation and replacement show during the step, as the helper's parent
+  changing to PID 1, and in LightDM's log. Success shows only after the
+  step: `UnlockSession` from LightDM and logind's `Unlock` for the bound
+  session, then `GetActive` false and an active session. The PAM process
+  exits 0 on a return. Source: it also exits 0 when LightDM
+  [stops an authenticated attempt](https://github.com/ubuntu/lightdm/blob/1.32.0/src/session.c)
+  that never got a session, so its exit code proves nothing.
+- Proposed: keep [Plasma's commit rule](SystemDesign/Broker.md#authorization-and-grant-transactions).
+  The broker's answer in the account step commits the grant, after the
+  parent check. An orphaned helper is refused and spends nothing. A cancel
+  that lands between the answer and LightDM's unlock starts saved time
+  without a return, which that design already accepts. It gives no access.
+- Timeout: LightDM never gives up. The helper's existing reply deadline is
+  the only bound. Past it, refuse with the unavailable text.
+- Every step is ordered by events. The measured gaps come from one VM
+  without graphics acceleration and are no bound for the design.
+
+#### Return after time is restored
+
+- After a zero-time refusal and a change to allowed, the next password on
+  the same screen opened the same session and draft. The draft had focus
+  and received its first probe key 0.45 s after Enter.
+- App reconcile: a second sample window stood in for an app whose permission
+  had expired. The hook closed it inside the account step. It was gone 5 ms
+  later, the unlock followed 20 ms after that and the draft had focus 0.28 s
+  after the unlock.
+- Direct unlock on the kept X11 desktop cleared the lock 68 ms after Enter,
+  and a key reached the draft at 107 ms. On both routes, reconcile inside the
+  product's own PAM call: `EnterDesktopForService` in the `lightdm` account
+  step and `EnterLockedDesktop` in the `cinnamon` auth step (005). Neither
+  route has a later point before input. An app-only failure still admits
+  the child, as on [Plasma](SystemDesign/Plasma.md#admission-and-retained-sessions).
+
+#### Kept X11 desktop
+
+The second child fixture signed in to stock X11 and left an unsaved draft.
+Then 004's transition ran: limits on and `SetXSession cinnamon-wayland`. The
+session ID, leader and draft were unchanged.
+
+| Check | Result |
+| --- | --- |
+| Root `LockSession` | `GetActive` true and the hint yes within 0.7 s. 40 probe keys never reached the draft. |
+| Direct unlock at zero time, 005's gate | “Not permitted to gain access at this time.” Lock and draft kept. |
+| Direct unlock with time, same prompt | Opened the same draft. |
+| Return, gate ignoring the destination | The screen requested `cinnamon-wayland`. LightDM returned to the X11 session. **The request proves nothing.** |
+| Return, Wayland-only destination rule | Refused with a text. Locked, draft intact, and no way back through the sign-in screen. Rejected as stranded. |
+| Return, recorded session admitted, time available | Returned. New text reached the draft. |
+| Same, zero time | Refused with the time text. Locked, draft intact. |
+| Kept session ended, next sign-in | Cinnamon Wayland, with no choice made. |
+
+- Proposed: at the transition the broker records the child's existing local
+  sessions by logind ID and monotonic start, for the current boot. Both
+  gates admit a limited child to the paired Wayland desktop or to a recorded
+  session, under the same time rules. Decide from logind's record of the
+  real session, never from the request or the saved choice. A new X11
+  session can never be recorded, because 004's session step refuses it. The
+  record ends with the session or the boot. logind can reuse an ID, so the
+  start time belongs to the identity. Fixture: the hook matched ID, start
+  and leader.
+- This meets [ONPC-CORE-TIME-013](Specification.md#screen-time-setup-and-enforcement).
+  The desktop stays until sign-out, the lock and both gates apply, a refusal
+  leaves it locked and the family changes nothing.
+- While locked, X11 ran a `cinnamon-backup-locker` process (003 source). A
+  compositor crash on a kept X11 desktop was not exercised. Open.
+
+#### Plasma assumptions to split out
+
+| Plasma | LightDM on Mint |
+| --- | --- |
+| The manager picks the return target before the helper starts, so the broker needs an earlier greeter observation. | LightDM picks after the account step from live state. Read logind in that step. No greeter hook is needed. |
+| A launch command marks a fresh attempt. | The helper cannot tell. No candidate means fresh, and the session step on the same PAM process settles it. |
+| The account step refuses a wrong desktop before the manager saves it. | LightDM saves after the account step. The session step refuses and repairs (004). |
+| A return target must be the paired desktop. | Also a session recorded at the transition. |
+
+#### Reproduction for 012 and open points
+
+- Fixture: 004's account lines after `@include common-account`. The hook
+  reads `PAM_USER`, lists the account's sessions with `loginctl` and may
+  wait for a file. Watch `dbus-monitor --system` for `UnlockSession`,
+  `ActivateSession`, `SetLockedHint` and logind's signals, the child's
+  session bus for `org.cinnamon.ScreenSaver`, and LightDM's log.
+- Sequence: sign in, open the draft, root `LockSession`, `dm-tool
+  switch-to-greeter` as the child, then one guarded delivery per case.
+  Cancel with Escape, replace with Up or Down, and end the kept session with
+  `loginctl terminate-session ID`.
+- Driver: X11 Cinnamon's accessibility tree is larger. A reader capped at
+  600 nodes missed the lock prompt. Skipping containers that are not showing
+  found it.
+- For 008: an approval only has to change the broker's answer. An open
+  prompt used the new answer at submission.
+- For 011: the account lines sit in the `lightdm` package's PAM file.
+- For 012: repeat the waiting, cancel and replacement cases under load.
+- For 013: accept the cancel window or hold the grant until logind confirms
+  the unlock. Confirm that a kept X11 desktop stays reachable through both
+  gates under ONPC-CORE-TIME-013.
+- Open: `SwitchToUser` live, a second seat, a broker restart with a recorded
+  session, fingerprint and the installed worker binding.

@@ -1,7 +1,7 @@
 # Can Oh No! Parent Control support Linux Mint 27 Cinnamon?
 
 Task queue: [Ordered task queue](Mint-POC-Task-Queue.md).
-Next task: **003 — [Follow a child from sign-in back to the same work](Mint-POC-Tasks/003.md)**.
+Next task: **004 — [Start the right desktop without asking the child to choose](Mint-POC-Tasks/004.md)**.
 
 Find out whether a child can use their time, leave work open at expiry,
 request more time from the sign-in screen and return safely to that work.
@@ -120,6 +120,16 @@ Use fixture identities. Bind the foreground account, owner, seat, session,
 challenge and focus afresh before sensitive input. Refuse ambiguity or
 uncertain replay. Keep passwords out of commands and notes. Verify results
 independently of command success, screen appearance and writable hints.
+For this investigation, if the protected test worker cannot drive a Mint
+prompt, use temporary passwords for the required fixture accounts in the
+owned disposable guest without asking again. Generate and keep them privately
+inside that guest. Never copy host secrets. Require two fresh checks of the
+same intended account, challenge and focused, empty masked field before
+one delivery. Keep normal authentication and all other input and capture
+guards. Restore the guest afterward. This permission is limited to disposable
+Mint probes. Installed E2E runs still use the prepared credentials and sealed
+worker.
+
 Use [timing rules](Mandates/VM-Mandate.MD#timing-and-slow-vm-resilience)
 and [owned storage](Mandates/Test-Storage-Mandate.md). No private desktop
 patches, disabling security policy or unguarded input to make a probe pass.

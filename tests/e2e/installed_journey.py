@@ -78,11 +78,11 @@ if sys.argv[1]=='static':
 '''
 
 
-def prepare_request_backdrop(transport):
+def prepare_request_backdrop(transport, *, animated=False):
     """Apply the E2E rendering preference before the worker releases desktop input."""
     static = vm_config.read_document(validate_agent=False).get('e2e_static_request_backdrop', False)
     require(type(static) is bool, 'e2e:invalid-request-backdrop-setting')
-    mode = 'static' if static else 'animated'
+    mode = 'static' if static and not animated else 'animated'
     # The setup write can wait on guest filesystem I/O even after SSH is ready.
     with timed_stage('setup-request-backdrop'):
         transport.call(['/usr/bin/python3', '-I', '-c', REQUEST_BACKDROP, mode])
@@ -178,6 +178,7 @@ class JourneyPlan:
     kiosk_request: tuple | None = None
     kiosk_requests: dict = field(default_factory=dict)
     ordinary_daytime: bool = False
+    animated_backdrop: bool = False
 
     def __post_init__(self):
         require(self.greeter_provider in ('gdm', 'sddm', 'plasmalogin'), self.prefix + ':greeter-provider')
@@ -1006,7 +1007,7 @@ class InstalledJourney:
                 boundary = ('product-free-start' if product_free or install_current else
                             'restored-current-snapshot' if resumed else 'current-build-startup')
                 observation.start(transport, boundary, at_boot=not resumed)
-            prepare_request_backdrop(transport)
+            prepare_request_backdrop(transport, animated=plan.animated_backdrop)
             # The snapshot's installed app persists, but its helper payload
             # belongs to the snapshot-creation run. Bootstrap has already bound
             # the guard marker to this attempt's package and selected inputs.

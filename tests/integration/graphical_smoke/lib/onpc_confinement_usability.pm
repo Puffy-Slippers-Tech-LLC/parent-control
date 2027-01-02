@@ -40,17 +40,9 @@ sub leave_parent {
     }
 }
 
-sub run {
-    onpc_progress::operation('Checking passwordless requests, denial, approval and fresh reentry');
-    my ($exchange, $declared, $challenges, $provider) = @_;
-    die 'confinement-usability:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH' && $provider =~ /\A(?:gdm|sddm|plasmalogin)\z/;
-    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'confinement-usability', review => 0);
-    $journey->{provider} = $provider;
-    $journey->declare_invocations($declared);
-    $journey->declare_challenges($challenges);
-    onpc_gdm::reattach_functional();
-    if ($provider eq 'gdm') {
+sub daily_station_setup {
+    my ($journey) = @_;
+    if ($journey->{provider} eq 'gdm') {
         $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
             $journey, 'gdm', 'fresh', 'new', 'child'));
         onpc_request_flow::daily_station_entry($journey);
@@ -61,6 +53,19 @@ sub run {
         onpc_plasma_lifecycle::leave($journey, 'setup-parent');
         onpc_sddm::enter_station($journey->scope('setup'));
     }
+}
+
+sub run {
+    onpc_progress::operation('Checking passwordless requests, denial, approval and fresh reentry');
+    my ($exchange, $declared, $challenges, $provider) = @_;
+    die 'confinement-usability:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH' && $provider =~ /\A(?:gdm|sddm|plasmalogin)\z/;
+    my $journey = onpc_journey->new(exchange => $exchange, prefix => 'confinement-usability', review => 0);
+    $journey->{provider} = $provider;
+    $journey->declare_invocations($declared);
+    $journey->declare_challenges($challenges);
+    onpc_gdm::reattach_functional();
+    daily_station_setup($journey);
     for my $outcome ('rejection', 'cancel') {
         my $request = $journey->scope($outcome);
         if ($outcome eq 'rejection') {
@@ -98,20 +103,23 @@ sub run {
 
 sub optional_artwork {
     onpc_progress::operation('Requesting time with missing optional scenery and restoring it');
-    my ($exchange, $declared, $challenges) = @_;
-    die 'kiosk-optional-artwork:arguments' unless @_ == 3 && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
+    my ($exchange, $declared, $challenges, $provider) = @_;
+    die 'kiosk-optional-artwork:arguments' unless @_ == 4 && ref($exchange) eq 'CODE'
+        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH'
+        && $provider =~ /\A(?:gdm|plasmalogin)\z/;
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'kiosk-optional-artwork', review => 0);
+    $journey->{provider} = $provider;
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
-        $journey, 'gdm', 'fresh', 'new', 'child'));
-    onpc_request_flow::daily_station_entry($journey);
-    onpc_request_flow::prepare($journey, 'new', 'open', 'default', 'fixture-child', 'fixture-parent', 75, 1, 'compact');
-    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
+    daily_station_setup($journey);
+    my $seconds = $provider eq 'gdm' ? 75 : 1200;
+    onpc_request_flow::prepare($journey, 'new', 'open', 'default', 'fixture-child', 'fixture-parent',
+        $seconds, 1, $provider eq 'gdm' ? ('compact') : ());
+    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', $seconds, 1, 'automatic');
     parent_return($journey, 'approved');
-    $journey->seen($_) for qw(approved-balance approved-switch approved-greeter);
+    $journey->seen('approved-balance');
+    leave_parent($journey, 'approved');
     my $reentry = $journey->scope('reentry');
     enter_request_tab($reentry, 'open');
     $reentry->seen($_) for qw(open-estimate exit returned);

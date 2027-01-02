@@ -1566,10 +1566,13 @@ sub run {
             $ready->{child_isolation_select_gdm} ? 1 : 0);
         return;
     }
-    if ($ready->{kiosk_optional_artwork}) {
+    for my $provider (qw(gdm plasmalogin)) {
+        my $mode = $provider eq 'gdm' ? 'kiosk_optional_artwork' : "${provider}_kiosk_optional_artwork";
+        next unless $ready->{$mode};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_confinement_usability::optional_artwork(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_confinement_usability::optional_artwork(
+            \&exchange, $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
     for my $provider (qw(gdm sddm plasmalogin)) {

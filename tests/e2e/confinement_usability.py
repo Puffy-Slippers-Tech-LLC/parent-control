@@ -13,6 +13,21 @@ from request_flow import (CHOICES, continued_request, daily_station_entry, kiosk
 from ui_observations import SettingsObservation
 
 
+def daily_station_setup(provider):
+    """Set the daily allowance in Parent and enter through the active greeter."""
+    setup = daily_station_entry()
+    if provider == 'gdm':
+        return {**fresh_desktop('parent'), **parent_management(), **setup}
+    allowance = {stage: setup[stage] for stage in (
+        'limit-enabled', 'save-enabled', 'allowance-15-select', 'allowance-15-read', 'time-explanation-read')}
+    return {
+        **sddm_desktop('parent', 'parent', 'fresh', provider=provider),
+        **parent_management(), 'parent-command': PARENT_COMMANDS[provider],
+        **allowance, **plasma_leave('parent', 'setup-parent'),
+        **prefixed_stages('setup', sddm_station_entry(provider=provider)),
+    }
+
+
 def plan(provider):
     plasma = provider != 'gdm'
     returned = f'ui:{provider}-station-returned'
@@ -27,17 +42,7 @@ def plan(provider):
         for prefix in parent_returns
     }
     retained = retained_parent_entry(source='same-user', desktop_observation=False)
-    setup = daily_station_entry()
-    if plasma:
-        setup = {stage: setup[stage] for stage in (
-            'limit-enabled', 'save-enabled', 'allowance-15-select', 'allowance-15-read', 'time-explanation-read')}
-        setup.update(plasma_leave('parent', 'setup-parent'))
-        setup.update(prefixed_stages('setup', station))
-    initial = sddm_desktop('parent', 'parent', 'fresh', provider=provider) if plasma else fresh_desktop('parent')
-    management = parent_management()
-    if plasma:
-        management['parent-command'] = PARENT_COMMANDS[provider]
-    screens = {**initial, **management, **setup}
+    screens = daily_station_setup(provider)
 
     def leave_parent(prefix):
         if plasma:

@@ -6603,13 +6603,14 @@ was needed.
 `check_e2e_kiosk_service_route` dispatches
 [`su_service_route.qualify(transport, lease)`](../../tests/e2e/su_service_route.py)
 through `KioskServiceRouteQualification`, then runs the existing normal public
-station entry/form/Cancel/return history. Installed qualification passed on
-`onpc-Ubuntu26.04` and `onpc-Fedora44`, including owned runner/VM cleanup.
+station entry/form/Cancel/return history through GDM on GNOME and Plasma Login
+Manager on Fedora KDE. Installed qualification passed on `onpc-Ubuntu26.04`,
+`onpc-Fedora44` and `onpc-FedoraKDE45-805`, including runner and VM cleanup.
 
 The bound standard child invokes the real setuid `su --login` for the unchanged
 station account with an empty token. Same-invocation native callback entry and
-return establish its account refusal; journal observations identify actual
-`su-l` on both targets. Independent observations find no station session/shell.
+return establish its account refusal. Journal observations identify `su-l` on
+all three targets. Independent observations find no station session or shell.
 The same child successfully logs in as the ordinary `other-child` fixture through
 that service, with guarded single-use private password input and an independent
 effective-UID result. Exact owned tracing resources are removed before the
@@ -6618,7 +6619,7 @@ and native module bytes remain unchanged.
 
 The [design owner](../SystemDesign/Kiosk-Confinement.md#service-and-routing-boundary)
 defines the narrow service refusal. Its engineering witness requires x86_64,
-existing tracefs and readelf on the two named targets. Earlier authentication
+existing tracefs and readelf. Earlier authentication
 refusal remains unqualified and stops this route.
 This supplies no general terminal/SSH protection (cases 278 and 279 cover them
 for a child with limits), graphical execution positive,

@@ -324,8 +324,10 @@ class KioskServiceRouteQualification(KioskEntryQualification):
     """Real child-run su attempt, then public station restoration before verdict."""
 
     def journey(self, context, progress):
+        from kiosk_entry import KioskEntryJourney
         from su_service_route import qualify
-        journey = KioskEntryQualification.journey(context, progress)
+        provider = 'plasmalogin' if context.verified.environment == 'fedora-kde' else 'gdm'
+        journey = KioskEntryJourney(context, progress, provider=provider)
         check_settings = journey.check_settings
 
         def check(stage, observed):

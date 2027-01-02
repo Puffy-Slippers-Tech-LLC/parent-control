@@ -298,6 +298,10 @@ sub enter_kiosk_mate_password {
             my $work_recovery = ($journey->{prefix} // '') eq 'grant-work-recovery'
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) =~ /\Achild,parent,1200,[01]\z/;
+            $work_recovery ||= ($journey->{prefix} // '') eq 'kiosk-service-recovery'
+                && ($journey->{provider} // '') =~ /\A(?:sddm|plasmalogin)\z/
+                && ($journey->{stage_prefix} // '') eq ''
+                && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,1';
             my $expired_restart = ($journey->{prefix} // '') =~ /\A(?:app-restart|sign-out-in|reboot|suspend-wake)-expired\z/
                 && ($journey->{stage_prefix} // '') eq ''
                 && ref($request) eq 'ARRAY' && join(',', @$request) eq 'child,parent,1200,0';

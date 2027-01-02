@@ -2710,13 +2710,18 @@ def observe_kiosk_agent(vm, lease, directory, ledger, fixture_context, fixture_s
 
     require(fixture_context is not None, 'kiosk-agent:fixture-context-required')
     fixture_context['controller'].require_ready(fixture_context['receipt'])
+    manager = vm.call(['systemctl', 'show', '--property=Id', '--value',
+                       'display-manager.service'], timeout=30).strip()
+    require(manager in (*PLASMA_PROVIDERS, b'gdm.service', b'gdm3.service'),
+            'kiosk-agent:unsupported-display-manager')
+    provider = PLASMA_PROVIDERS.get(manager, 'gdm')
     verified = VerifiedInputs(lease=lease, root=ROOT)
     verified.fixture_selection = fixture_selection
     verified.fixture_prepared = fixture_context
     context = SimpleNamespace(lease=lease, verified=verified, fixture_selection=fixture_selection)
     output = directory / 'kiosk-agent'
     output.mkdir(mode=0o700)
-    result = run(output, lease, vm, ledger, expected_inputs=verified.source_files,
+    result = run(output, lease, vm, ledger, provider=provider, expected_inputs=verified.source_files,
         progress=lambda stage, observed: log('stage:kiosk-agent-' + stage), context=context)
     (output / 'result.json').write_bytes(baseline.encode(result))
 

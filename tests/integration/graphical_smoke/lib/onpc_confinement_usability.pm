@@ -119,21 +119,33 @@ sub optional_artwork {
 }
 
 sub service_recovery {
-    my ($exchange, $declared, $challenges, $agent) = @_;
+    my ($exchange, $declared, $challenges, $provider, $agent, $request) = @_;
     onpc_progress::operation($agent ? 'Recovering a child request after the password agent stops'
         : 'Recovering a request after one owned broker outage');
-    die 'kiosk-service-recovery:arguments' unless (@_ == 3 || @_ == 4 && $agent == 1) && ref($exchange) eq 'CODE'
-        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH';
+    die 'kiosk-service-recovery:arguments' unless @_ == 6 && ref($exchange) eq 'CODE'
+        && ref($declared) eq 'ARRAY' && ref($challenges) eq 'HASH' && ref($request) eq 'ARRAY'
+        && $provider =~ /\A(?:gdm|sddm|plasmalogin)\z/;
+    my $plasma = $provider ne 'gdm';
     my $journey = onpc_journey->new(exchange => $exchange, prefix => 'kiosk-service-recovery', review => 0);
+    $journey->{provider} = $provider;
     $journey->declare_invocations($declared);
     $journey->declare_challenges($challenges);
     onpc_gdm::reattach_functional();
-    $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
-        $journey, 'gdm', 'fresh', 'new', 'child'));
-    $journey->seen($_) for qw(limit-enabled save-enabled allowance-15-select
-        allowance-15-read time-explanation-read setup-parent-closed
-        switch-user gdm-switched);
-    onpc_gdm::enter_station($journey, '');
+    if ($plasma) {
+        $journey->seen('parent-entry-guard');
+        onpc_plasma_lifecycle::parent_window($journey, 'child');
+    } else {
+        $journey->consume_observation('parent-selected', onpc_parent::open_for_child(
+            $journey, 'gdm', 'fresh', 'new', 'child'));
+    }
+    $journey->seen($_) for qw(limit-enabled save-enabled allowance-15-select allowance-15-read time-explanation-read);
+    if ($plasma) {
+        onpc_plasma_lifecycle::leave($journey, 'setup-parent');
+        onpc_sddm::enter_station($journey->scope('setup'));
+    } else {
+        $journey->seen($_) for qw(setup-parent-closed switch-user gdm-switched);
+        onpc_gdm::enter_station($journey, '');
+    }
     $journey->seen($_) for qw(request-form child-selected approver-selected selections-read);
     if ($agent) {
         my $request = $journey->scope('fault');
@@ -142,13 +154,25 @@ sub service_recovery {
         $journey->seen('agent-prompt-open');
     }
     $journey->seen($_) for qw(kiosk-diagnostic-error kiosk-diagnostic-exit outage-returned);
-    onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'outage-parent');
-    onpc_parent::named_management($journey, 'outage-supplied', 'child');
-    $journey->seen($_) for qw(outage-balance outage-switch outage-greeter);
-    onpc_gdm::enter_station($journey, 'cancel-');
-    $journey->seen($_) for qw(new-request-tab new-duration new-text-focus new-text-selected
-        new-text-read new-apps new-estimate);
-    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', 75, 1, 'automatic');
+    if ($plasma) {
+        parent_return($journey, 'outage');
+    } else {
+        onpc_desktop_session::enter_desktop($journey, 'gdm', 'parent', 'retained', 'success', 'outage-parent');
+        onpc_parent::named_management($journey, 'outage-supplied', 'child');
+    }
+    $journey->seen('outage-balance');
+    leave_parent($journey, 'outage');
+    enter_request_tab($journey, 'new');
+    my $seconds = 75;
+    if ($plasma) {
+        $seconds = 1200;
+        $journey->{kiosk_request} = $request;
+        onpc_request_flow::prepare($journey, 'new', 'open', 'observed', 'fixture-child', 'fixture-parent',
+            $seconds, 1, 'kiosk');
+    } else {
+        $journey->seen($_) for qw(new-duration new-text-focus new-text-selected new-text-read new-apps new-estimate);
+    }
+    onpc_request_flow::approve($journey, 'fixture-child', 'fixture-parent', $seconds, 1, 'automatic');
     parent_return($journey, 'approved');
     $journey->seen('approved-balance');
     $journey->finish();

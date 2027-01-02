@@ -13692,19 +13692,14 @@ class AccessibleUI:
             observation = self.read_snapshot(protect_text=True)
         nodes, edges, _identities, facts = observation
         agent = self.session_polkit_kind()
-        kind = self.system_prompt_kind(observation=(nodes, edges, facts))
-        require(kind in (None, agent), 'ui:shell-wrong-agent')
-        if kind is None:
+        prompt = self._system_prompt(observation=(nodes, edges, facts))
+        if prompt is None:
             require(challenge is None, 'ui:shell-replacement')
             return None
+        kind, application, dialog = prompt
+        require(kind == agent, 'ui:shell-wrong-agent')
         owner = self.shell_prompt_owner(observation)
-        require(owner.get_process_id() == pid, 'ui:shell-owner')
-        scoped = self.snapshot_scope(nodes, edges, owner)
-        dialogs = [node for node in scoped if facts[node]['showing']
-                   and (facts[node]['role'] in ('dialog', 'alert') or facts[node]['modal']
-                        or agent == 'kde-polkit' and facts[node]['role'] == 'frame')]
-        require(len(dialogs) == 1, 'ui:shell-dialog')
-        dialog = dialogs[0]
+        require(application == owner and owner.get_process_id() == pid, 'ui:shell-owner')
         # KWin activates KDE's new prompt and Qt then focuses its field. Before
         # the first pin a fresh prompt may still be settling; afterwards both
         # are required.
@@ -17334,7 +17329,13 @@ class AccessibleUI:
         return bindings[0] if bindings else None
 
     def system_prompt_kind(self, *, observation=None, nonsecret_surface=None, diagnostics=None):
-        """Read one complete tree and classify a visible authentication modal.
+        """Classify the unique visible authentication modal, if present."""
+        prompt = self._system_prompt(observation=observation, nonsecret_surface=nonsecret_surface,
+                                     diagnostics=diagnostics)
+        return prompt[0] if prompt is not None else None
+
+    def _system_prompt(self, *, observation=None, nonsecret_surface=None, diagnostics=None):
+        """Return the kind, owning application and surface from one complete tree.
 
         This is the provider-specific G02 adapter.  It recognizes only the
         fixed English provider semantics used by the prepared Ubuntu image, or
@@ -17398,7 +17399,7 @@ class AccessibleUI:
                 # external modal is itself an unknown surface and must block.
                 if kind is not None and not (password or prompt_title):
                     continue
-                candidates.append(kind or 'unknown')
+                candidates.append((kind or 'unknown', application, surface))
                 if diagnostics is not None:
                     # Fixed categories only; never retain application names,
                     # dialog text, account names or password content. These

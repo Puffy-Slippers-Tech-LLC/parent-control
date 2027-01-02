@@ -3,20 +3,39 @@ from dataclasses import replace
 import json
 
 from installed_journey import InstalledJourney
+from journey_blocks import (plasma_leave, sddm_challenges, sddm_desktop, sddm_entries,
+                            sddm_station_entry)
+from kiosk_eligible_choices import CHOICE_CHECKS, PARENT_SETUP
 from kiosk_eligible_choices import PLAN as CHOICES_PLAN
 from private_artifacts import require
 import system_runner as system
 
 EXTRA = ('kiosk-reminder-preview', 'kiosk-reminder-preview-cancel')
-PLAN = replace(CHOICES_PLAN, worker_mode='kiosk_notification_wellbeing',
-    screen_tags={**CHOICES_PLAN.screen_tags, **{stage: 'ui:' + stage for stage in EXTRA}},
-    phases={**CHOICES_PLAN.phases, **{stage: 'step-2' for stage in EXTRA}})
+
+
+def plan(provider):
+    extra = {stage: 'ui:' + stage for stage in EXTRA}
+    if provider == 'gdm':
+        return replace(CHOICES_PLAN, worker_mode='kiosk_notification_wellbeing',
+            screen_tags={**CHOICES_PLAN.screen_tags, **extra},
+            phases={**CHOICES_PLAN.phases, **dict.fromkeys(extra, 'step-2')})
+
+    from kubuntu_sddm_sign_in import PARENT_COMMANDS, invoked
+
+    setup = {**sddm_desktop('parent', 'parent', 'fresh', provider=provider),
+             **PARENT_SETUP, 'parent-command': PARENT_COMMANDS[provider]}
+    station = {**plasma_leave('parent', 'parent-leave'), **sddm_station_entry(provider=provider),
+               **CHOICE_CHECKS, **extra}
+    screens = {**setup, **station}
+    return replace(CHOICES_PLAN, worker_mode=f'{provider}_kiosk_notification_wellbeing',
+        greeter_provider=provider, screen_tags=screens,
+        phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(setup, 'step-1'),
+                'parent-entry-guard': 'start', **dict.fromkeys(station, 'step-2')},
+        invocations=invoked(screens), challenges=sddm_challenges(sddm_entries(screens)),
+        stage_actions={'parent-desktop': 'keep-ssh-session'})
 
 
 class KioskNotificationWellbeingJourney(InstalledJourney):
-    def __init__(self, context, progress):
-        super().__init__(context, progress, PLAN)
-
     def check_request(self, stage, observed):
         super().check_request(stage, observed)
         if stage == 'selections-read':

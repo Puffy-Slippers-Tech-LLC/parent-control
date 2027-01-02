@@ -13,16 +13,16 @@ sub run {
     onpc_progress::operation('Qualifying eligible request station account choices');
     my ($exchange, $engineering, $invocations, $challenges, $provider) = @_;
     die 'kiosk-choices:arguments' unless (@_ == 1 || defined($engineering) && (
-        @_ == 2 && $engineering == 2 || @_ == 5 && $engineering == 1
+        @_ == 5 && ($engineering == 1 || $engineering == 2)
         && ref($invocations) eq 'ARRAY' && ref($challenges) eq 'HASH'
         && defined($provider) && $provider =~ /\A(?:gdm|plasmalogin)\z/))
         && ref($exchange) eq 'CODE';
     my $feedback = $engineering && $engineering == 1;
-    my $plasma = $feedback && $provider ne 'gdm';
+    my $plasma = defined($provider) && $provider ne 'gdm';
     my $journey = onpc_journey->new(
         exchange => $exchange,
         prefix => $feedback ? 'kiosk-feedback-confinement' : 'kiosk-eligible-choices', review => 0);
-    if ($feedback) {
+    if ($feedback || $plasma) {
         $journey->{provider} = $provider;
         $journey->declare_invocations($invocations);
         $journey->declare_challenges($challenges);
@@ -42,9 +42,11 @@ sub run {
     }
     if ($plasma) {
         onpc_plasma_lifecycle::leave($journey, 'parent-leave');
-        onpc_plasma_lifecycle::enter($journey, 'child', 'fixture-child');
-        $journey->seen('child-countdown');
-        onpc_plasma_lifecycle::leave($journey, 'child-leave');
+        if ($feedback) {
+            onpc_plasma_lifecycle::enter($journey, 'child', 'fixture-child');
+            $journey->seen('child-countdown');
+            onpc_plasma_lifecycle::leave($journey, 'child-leave');
+        }
         onpc_sddm::enter_station($journey);
     } else {
         $journey->seen($_) for qw(switch-user gdm-switched);

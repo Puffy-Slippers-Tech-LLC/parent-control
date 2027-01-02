@@ -314,11 +314,13 @@ def test_setup_preserves_native_tool_and_retains_owned_private_evidence(
         assert fault.witness.parent.parent == private
         assert fault.artifacts[0][0].read_bytes() == before[-1]
         assert stat.S_IMODE(fault.wrapper[4]) == 0o755
+        fault.resume()
         _, _, commands = faults.fault_command(variant)
         for arguments in commands:
             result = subprocess.run([str(fault.artifacts[1][0]), *arguments],
                                     capture_output=True, timeout=5)
             assert result.returncode == 79
+        fault.verify_ready()
         fault.verify_triggered()
     assert faults.identity(machine) == before
     assert len(operations) == 2
@@ -410,33 +412,30 @@ def test_rendered_removal_and_abort_callbacks_hit_current_faults_then_restore(
     original = tmp_path / 'original-distro-pam'
     original_identity = faults.identity(target)
     target.rename(original)
-    remove_witness, restore_witness = tmp_path / 'remove-hit', tmp_path / 'restore-hit'
-    restore_wrapper = tmp_path / 'restore-wrapper'
-    restore_wrapper.write_text(faults.wrapper_source(original, restore_witness, commands[1]))
-    restore_wrapper.chmod(0o700)
-    target.write_text(faults.wrapper_source(restore_wrapper, remove_witness, commands[0]))
+    remove_witness, verify_witness = tmp_path / 'remove-hit', tmp_path / 'verify-hit'
+    verify_wrapper = tmp_path / 'verify-wrapper'
+    verify_wrapper.write_text(faults.wrapper_source(original, verify_witness, commands[1]))
+    verify_wrapper.chmod(0o700)
+    target.write_text(faults.wrapper_source(verify_wrapper, remove_witness, commands[0]))
     target.chmod(0o700)
     try:
         removal = machine.run('prerm', 'remove')
         assert removal.returncode == 79, removal.stderr
         assert remove_witness.read_bytes() == faults.WITNESS
-        assert not restore_witness.exists()
+        assert not verify_witness.exists()
         mask = tmp_path / 'run/systemd/system/oh-no-parent-control-broker.service'
         guard = tmp_path / 'var/lib/oh-no-parent-control/uninstall-broker-mask'
         assert mask.is_symlink() and guard.exists()
         aborted = machine.run('postinst', 'abort-remove')
         assert aborted.returncode == 79, aborted.stderr
-        assert restore_witness.read_bytes() == faults.WITNESS
+        assert verify_witness.read_bytes() == faults.WITNESS
         assert mask.is_symlink() and guard.exists()
         assert 'uninstall --restore' in machine.commands
-        # verify is deliberately not selected by either fault command.
-        verified = subprocess.run([str(target), '--distribution', distribution, 'verify'],
-                                  capture_output=True, text=True, timeout=5,
-                                  env={**os.environ, 'AUDIT_ROOT': str(tmp_path)},
-                                  pass_fds=scratch_descriptors())
-        assert verified.returncode == 0
+        assert f'distro-pam --distribution {distribution} restore' in machine.commands
+        assert f'distro-pam --distribution {distribution} activate-desktop' in machine.commands
+        assert f'distro-pam --distribution {distribution} verify\n' not in machine.commands
         before = {path: (path.stat().st_ino, path.stat().st_mtime_ns)
-                  for path in (remove_witness, restore_witness)}
+                  for path in (remove_witness, verify_witness)}
         for phase, action in (('prerm', 'remove'), ('postinst', 'abort-remove')):
             repeated = machine.run(phase, action)
             assert repeated.returncode not in (0, 79)

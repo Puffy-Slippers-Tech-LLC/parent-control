@@ -300,6 +300,8 @@ class StationShortcutsQualification(KioskEntryQualification):
 class KioskServiceVariationQualification(KioskEntryQualification):
     """One real automatic-login variation, followed by normal restored entry."""
 
+    requires_gdm = True
+
     @staticmethod
     def journey(context, progress):
         from gdm_service_variation import qualify

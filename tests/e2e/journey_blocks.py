@@ -9,6 +9,11 @@ import re
 from private_artifacts import require
 
 
+# Each Plasma greeter opens Parent under its own login service.
+PARENT_COMMANDS = {'sddm': 'ui:plasma-parent-command-launch',
+                   'plasmalogin': 'ui:plasmalogin-parent-command-launch'}
+
+
 def prefixed_stages(prefix, screens):
     """Name an independent invocation without changing its public operations."""
     import re
@@ -669,6 +674,13 @@ def sddm_entries(screens):
     """(role, name) of every password entry of `sddm_sign_in` and `plasma_locker_unlock` in `screens`."""
     return tuple((match[1], stage.removesuffix('-recipient')) for stage, tag in screens.items()
                  if (match := re.fullmatch(r'ui:(?:sddm|plasmalogin|plasma-locker)-(parent|child|other-child)-recipient', tag)))
+
+
+def plasma_invocations(stage_tags):
+    """Declare the worker's Plasma greeter, lock screen and keyboard draft invocations."""
+    return tuple(stage for stage, tag in stage_tags.items()
+                 if tag.startswith(('ui:sddm-', 'ui:plasmalogin-', 'ui:plasma-locker-', 'ui:native-draft-'))
+                 and not tag.endswith('-station-returned') and tag != PARENT_COMMANDS['plasmalogin'])
 
 
 def sddm_desktop(role, name, entry, *, provider='sddm'):

@@ -632,6 +632,8 @@ class KioskAdmissionContentionQualification(KioskLeaseVariationQualification):
 class KioskIdentityHelperQualification(ConfinementUsabilityQualification):
     """Temporary helper outage, restoration and the short public use history."""
 
+    supports_plasmalogin = True
+
     def journey(self, context, progress):
         import watch_activity
         journey = super().journey(context, progress)

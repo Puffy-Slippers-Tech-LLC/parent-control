@@ -6489,10 +6489,12 @@ The engineering command has a 240-second deadline and supplies no public-entry
 credit. The existing 1800-second public worker checks ordinary graphical login,
 passwordless station entry, denial/Cancel without a grant, genuine approval with
 independently observed time, exit and usable fresh reentry.
-This finite helper-outage and public-use history passed on Ubuntu 26.04 and
-Fedora 44, including collection and owned cleanup. Existing product recovery
-needed no change; unavailable-account diagnosis, native error/timeout mapping,
-fresh retry and same-handle authorization retain their focused host controls.
+On Fedora KDE the public history uses the shared Plasma Login Manager route
+for Parent sign-in, station entry and return.
+This finite helper-outage and public-use history passed on Ubuntu 26.04,
+Fedora Workstation 44 and Fedora KDE 45, including collection and owned cleanup.
+Focused host checks cover unavailable-account diagnosis, native error and timeout
+mapping, fresh retry and same-handle authorization.
 
 ### Interrupted configuration recovery
 

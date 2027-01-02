@@ -8,7 +8,7 @@
 | [x] | 002 | Find the smallest set of packages Mint needs | 001 | Resolve the DEB on Mint and exercise its native dependencies | 27 additions. Mint checks passed. |
 | [x] | 003 | Follow a child from sign-in back to the same work | 001 | Stock sign-in, lock, return, authentication and safe observation | Stock paths observed on VM 91. Worker bindings open. |
 | [x] | 004 | Start the right desktop without asking the child to choose | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | Shown on VM 91. Three stock LightDM limits recorded. |
-| [ ] | 005 | [Check that the lock protects open work](Mint-POC-Tasks/005.md) | 003 | Native lock confirmation, direct authentication and recovery | 4–8 h |
+| [x] | 005 | Check that the lock protects open work | 003 | Native lock confirmation, direct authentication and recovery | Lock, gate and relock shown on VM 91. Two decisions for 013. |
 | [ ] | 006 | [Check who can return through the sign-in screen](Mint-POC-Tasks/006.md) | 004, 005 | Retained session identity, cancellation and changes during entry | 3–6 h |
 | [ ] | 007 | [Measure how much time a child actually uses](Mint-POC-Tasks/007.md) | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | 3–6 h |
 | [ ] | 008 | [Open the request station safely from the sign-in screen](Mint-POC-Tasks/008.md) | 002, 004, 006 | Confined station, parent authentication, display and exit | 4–8 h |
@@ -560,3 +560,219 @@ first three needed one authentication. Every Wayland entry showed logind type
   Wayland entry covered the fallback.
 - Session-step text is dropped by LightDM (source). The hook sent none here.
 - Fingerprint, empty-password and console sign-in stay open from 003.
+
+### 005 — Lock, direct unlock and recovery
+
+Results are live on VM 91, on one boot from the restored baseline, unless
+marked source, fixture, proposed or open. Builds are those of 003, with
+systemd `259.9`, libpam `1.7.0`, dbus-daemon `1.16.2` and `ptrace_scope=1`.
+The installed locker scripts matched upstream 6.8.7 and `/etc/pam.d/cinnamon`
+matched its package. No product code ran. The fixtures were temporary lines
+in `/etc/pam.d/cinnamon` built from stock modules (`pam_exec` with a
+root-owned hook, `pam_access`, `pam_deny`, `pam_nologin`), a fixed decision
+file standing in for the broker, and a temporary system-bus file holding the
+[Plasma rules](../broker/oh_no_parent_control/plasma_policy.py) for one
+child. A GTK sample window with unsaved text logged every key it received.
+A root uinput keyboard sent probe keys, and a 10 ms reader followed logind
+and the locker. Prompts used 003's guarded driver and guest-only passwords.
+Everything was removed. Both PAM files matched their stock checksums,
+`dpkg --verify` was clean, and a wrong and a correct password behaved
+normally under stock rules before stop. This gives no installed worker
+qualification.
+
+**Proposed policy.**
+
+| Step | Choice | Live reason |
+| --- | --- | --- |
+| Lock request | The broker's existing logind `LockSession`, as root. | It locked every time: windowed, fullscreen, blanked and with the child's lock settings turned off. |
+| Confirmation | `org.cinnamon.ScreenSaver.GetActive` answering `true` from the compositor of that logind session. `LockedHint` only wakes the broker. | The hint was wrong in both directions. `GetActive` agreed with the key probe in every case. |
+| Direct unlock gate | PAM service `cinnamon`, authentication phase: the native rules as a substack, then the product check, refusing with `PAM_PERM_DENIED`. A root worker decides, as on Plasma. | The locker ignores the account phase, and its helper runs as the child. |
+| Retry | Repeat the lock request once a second until confirmed. At zero time read `GetActive` once a second and lock again after every loss, as on GNOME and Plasma. Deny the child's logind unlock with the existing bus rules. | A new desktop lost early requests. One kind of loss changed no logind report. |
+
+The lock keeps the work. Through every lock, refusal and recovery the first
+child fixture's session ID, timestamp and leader and the draft's PID, start
+time and text stayed the same.
+
+#### Lock request and confirmation
+
+| Request on the unlocked desktop | `GetActive` | `LockedHint` | Key probe |
+| --- | --- | --- | --- |
+| None (control) | `false` | no | Reached the draft in 1–2 ms. |
+| Root `LockSession`, draft windowed | `true` in 3–31 ms | yes within 85 ms | Shift, F9, Escape and letters never reached the draft. The first key only opens the prompt. |
+| Same, draft fullscreen | `true` in 5–11 ms | yes | Blocked. Unlock restored the fullscreen draft. |
+| Same, after the child set `lock-enabled false`, `lock-delay 600` and lockdown `disable-lock-screen true` | `true` in 3–6 ms | yes | Blocked. A wrong password was refused and the correct one was needed at once. |
+| Session-bus `Lock` with those settings | `false` | no | No lock. The child's own setting refuses this route. |
+| Session-bus `SetActive(true)`, blank only | `false` | no | The first key woke the screen. The second reached the draft. |
+
+- Source: logind's `Lock` signal calls
+  [`lock(true)`](https://github.com/linuxmint/cinnamon/blob/6.8.7/js/ui/screensaver/screenShield.js),
+  which skips the setting and lockdown checks that the session-bus method
+  and the menu apply. `lock()` ignores a request while locked or activating.
+- `IdleHint` follows the screensaver and is written by
+  `cinnamon-session-binary` as the child. The `cinnamon-screensaver` sleep
+  inhibitor disappeared when the child turned locking off. Neither is lock
+  evidence.
+- New desktop: on the second child fixture's fresh sign-in, a lock request
+  went out about every 60 ms from session creation. The first 19 were lost.
+  The locker's bus name first answered at 1.09 s, `GetActive` turned `true`
+  at 1.22 s and the hint at 1.48 s. Source: Cinnamon subscribes to logind
+  only after an asynchronous session lookup. One request at sign-in or
+  expiry is not enough.
+- A root unlock and lock 1 ms apart showed no open state. At 20 ms apart
+  the desktop opened briefly and was locked again 57 ms after the request.
+  Open: the VM ran without animations. Source: with animations the locker
+  keeps its locked state through a 200 ms fade and would ignore a request in
+  that window. The per-second repeat covers it. Check on accelerated graphics.
+- The broker cannot ask as root. The child's session bus closed root's
+  connection. Read as the child's UID through the existing session-bus
+  transport, and bind the answer to the owner of `org.cinnamon.ScreenSaver`.
+  That was `/usr/bin/cinnamon`, a child of the session's
+  `cinnamon-session-binary`. The child's attempt to take the name with
+  replacement returned “exists”.
+
+#### What the child's own programs can do
+
+| Action as the child | Stock policy | With the bus rules for that child |
+| --- | --- | --- |
+| logind `Session.Unlock` or `Manager.UnlockSession` | Accepted. The desktop opened in 9–23 ms with no password, and the next key reached the draft. | `Access denied`. Lock held. |
+| `SetLockedHint` | Accepted both ways while locked. Cleared, it stayed `no` although keys were still blocked. A further lock request did not restore it. | Accepted. The rules do not cover it. |
+| `SetIdleHint` | Cinnamon Session's own writes succeed. | Denied, for Cinnamon Session too. The hint kept its last value. |
+| Session-bus `SetActive(false)` while locked | Ignored. | — |
+| `org.Cinnamon.Eval` | **Executed.** A harmless read returned the lock state. No unlocking expression was run. | Same. |
+| Killing the password helper | Lock held. A new helper started about 250 ms later. | — |
+| Killing the compositor | The session ended (below). | — |
+| Lock requests | Session bus accepted (003). | logind and session bus accepted. |
+
+- Root `UnlockSession` still worked under the rules.
+- Read only: the child can write Cinnamon's extension and applet directories
+  and the settings `enabled-extensions`, `enabled-applets` and lockdown
+  `disable-lock-screen`. Nothing was installed or left changed.
+- The lock is state inside the compositor, which runs as the child and
+  accepts `Eval`. No lock evidence exists outside the child's UID, unlike
+  Plasma's greeter connection. The [threat model](Threat-Model.md#supported-claims-limitations-and-release-blockers)
+  already assumes this for GNOME Shell, which refused `Eval`. On Mint it
+  needs no special access.
+
+#### Direct unlock gate
+
+The hook saw service `cinnamon`, the session owner as user, tty `:0` and the
+child's UID as real and effective user. Its parent was
+`/usr/libexec/cinnamon/cinnamon-screensaver-pam-helper`, and the helper's
+parent was the session's `/usr/bin/cinnamon`. The helper is not setuid. It
+starts when the prompt appears, within 55 ms of a wake key, and loads the
+PAM rules then. A rule change under an open prompt applied only to the next
+prompt. The check itself runs at submission. One helper survived wrong and
+refused entries. It ended on Escape in about 0.1 s, on the 30-second idle
+hide and on success.
+
+Fixture lines followed `@include common-auth` unless noted.
+
+| Case at the lock screen | Lock | Closing text |
+| --- | --- | --- |
+| Stock rules, wrong password | Held | “Incorrect password.” |
+| Stock rules, typed then Escape | Held. The field was empty at the next prompt. | None |
+| Stock rules, correct password | Opened within 1 s | None |
+| Account-phase refusal only, zero time | **Opened** | None |
+| Auth refusal by `pam_exec` with a text on stdout, zero time | Held | The text showed briefly, then “Authentication error: System error”. |
+| Same, policy unavailable | Held | Its own text briefly, then the same error. |
+| Auth refusal by `pam_deny` | Held | “Incorrect password.” |
+| Auth refusal by `pam_access` (`PAM_PERM_DENIED`) | Held | “Not permitted to gain access at this time.” |
+| `pam_nologin` error text after the password | Held | “Incorrect password.” only |
+| Wrong password with the gate in place | Held | “Incorrect password.” The gate did not run. |
+
+- Every refusal kept `GetActive`, the hint, the session and the draft. With
+  the decision changed to allow, the correct password on the same lock
+  opened the same draft, and new text reached it.
+- Source: the [helper](https://github.com/linuxmint/cinnamon/blob/6.8.7/src/screensaver/cinnamon-screensaver-pam-helper.c)
+  ignores the account step's result. The journal showed
+  `pam_unix(cinnamon:account): setuid failed` on each ordinary success.
+- Stock Cinnamon keeps none of the product's wording. The closing message
+  replaced an info text within seconds and dropped an error text, and a text
+  sent before the prompt never appeared. `PAM_PERM_DENIED` gives the only
+  fitting stock sentence.
+  [ONPC-CORE-TIME-008](Specification.md#screen-time-setup-and-enforcement)
+  asks for a time-limit explanation. Open for 013.
+- Early success: a native rule that ends the stack on success, placed before
+  the gate, let the correct password **open the desktop at zero time**. The
+  same rule inside a `substack` returned to the gate, which refused. Wrap the
+  native rules as on [Plasma](SystemDesign/Plasma.md#direct-plasma-unlock).
+- Fingerprint: `pam-auth-update --enable fingwit` put `pam_fingwit` and
+  `[success=2 default=ignore] pam_fprintd.so` ahead of `pam_unix` in
+  `common-auth`. That success jumps to `pam_permit` and continues into the
+  service file, so it reaches a check placed after the include. With the
+  profile on and no reader, the password path was still refused at zero
+  time. The profile was turned off again. A real fingerprint stays open.
+- Source: the locker uses only the `cinnamon` service
+  ([`cs-auth-pam.c`](https://github.com/linuxmint/cinnamon/blob/6.8.7/src/screensaver/cs-auth-pam.c)).
+  Its file is a conffile of the `cinnamon` package. Task 011 owns its
+  replacement and restoration.
+- Proposed, from Plasma and not exercised: a module inside the child's
+  helper cannot decide. It hands the conversation to the root worker. The
+  worker identifies its peer from kernel credentials as the helper of the
+  compositor of the active, natively locked session, runs the native rules
+  and calls `EnterLockedDesktop`.
+
+#### Lock loss and recovery at zero time
+
+| Loss | What the child got | Reports | Recovery |
+| --- | --- | --- | --- |
+| Child's logind unlock, stock policy | The desktop. A key 200 ms later reached the draft. | `GetActive` false, hint no | A root lock one second later held in 13 ms and blocked the next key. The correct password was refused. After allow it opened the same draft. |
+| Helper unable to start (fixture: root made it non-executable) | The first key on the lock screen dropped the lock in 12–48 ms. Later keys reached the draft. | `GetActive` false, **hint still yes** | A root lock held in 11 ms, until the next key. |
+| Child cleared the hint | Nothing | `GetActive` true, hint no | None needed. Waiting for the hint would never finish. |
+| Child killed the helper | Nothing | Unchanged | Cinnamon started a new helper. |
+| Child killed the compositor (second child fixture, locked) | Nothing. The draft was lost. | Session `closing` at once, hint still yes 12 s later | None. Cinnamon Session logged “exited unexpectedly. Terminating the session” and a sign-in screen opened in 0.4 s. Treat a closing session as signed out. |
+
+- Source for the helper case: `showUnlockDialog` logs “PAM initialization
+  failed, deactivating screensaver” and hides the shield without clearing
+  the hint. A trigger the child can reach was not established. Open.
+- Other users: with the first child fixture locked at zero in the
+  background, its own unlock and the root relock took effect there in 24 ms
+  and 5 ms. The second child fixture's desktop stayed active and unlocked,
+  and its draft accepted keys before and after. The kernel refused the
+  second child's signal to the first child's compositor.
+- Bound: a loss stays open for the detection delay plus at most 60 ms. The
+  bus rules close the logind route. The remaining losses show only in
+  `GetActive`, so the per-second read sets the bound, as on
+  [Plasma](SystemDesign/Plasma.md#plasma-68-lock-screen) and
+  [GNOME](SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time).
+- Natural expiry therefore locks and never signs out. Only a compositor
+  exit loses work, and it gains no access. A fresh sign-in then meets 004's
+  gate.
+
+#### Plasma assumptions to split out
+
+| Plasma mechanism | Cinnamon |
+| --- | --- |
+| Native lock read from the greeter process, its private KWin connection and the shared graphics device | No separate locker process exists. Read `GetActive` from the verified compositor. The compositor's session, seat and device checks can stay. Not exercised. |
+| Five locker PAM services, with the greeter or its worker as peer | One service. The peer is the helper, a child of the compositor. |
+| Lock settings forced through `system.kdeglobals` and a live reload | Not needed. The system's lock request ignores the child's lock settings. |
+| Bus rules against unlock and idle writes | Reused unchanged. Cinnamon Session's idle writes stop, which task 007 must account for. |
+| Per-second native check at zero time and a new lock after every loss | Reused with the new native read. |
+| Session bus reached through the child transport | Required. Root's own connection is refused. |
+
+#### Reproduction for 012 and open points
+
+- Lock as root with `busctl call org.freedesktop.login1
+  /org/freedesktop/login1 org.freedesktop.login1.Manager LockSession s ID`,
+  once a second. Stop when, as the session owner, `gdbus call --session
+  --dest org.cinnamon.ScreenSaver --object-path /org/cinnamon/ScreenSaver
+  --method org.cinnamon.ScreenSaver.GetActive` returns true and
+  `GetConnectionUnixProcessID` for that name is the session's compositor.
+- Gate fixture in `/etc/pam.d/cinnamon`, after `@include common-auth`:
+  `auth requisite pam_access.so accessfile=FILE`, holding `-:USER:ALL` at
+  zero time and `+:ALL:ALL` otherwise. Open a new prompt after any rule
+  change: Escape, then one non-printing key.
+- Bus rules: the four deny lines for the child's UID in a `system.d` file,
+  then `ReloadConfig` on the system bus.
+- Confirm each state with a key sent to a focused sample window. Refocus it
+  first. Update Manager took the focus once, as in 003.
+- For 006: return through LightDM again logged `Returning to existing user
+  session` and `Unlocking login1 session`, and opened the desktop with no
+  locker prompt. That route needs its own gate.
+- For 007: count use from `GetActive`, never from the hint. A stale
+  `LockedHint=yes` covered an open desktop. Check idle handling with
+  Cinnamon Session's writes denied.
+- For 013: accept or close the `Eval` and extension exposure, and decide
+  the refusal wording.
+- Open: fingerprint with a reader, an animated unlock, the lock of a kept
+  X11 session, suspend and resume, and the installed worker binding.

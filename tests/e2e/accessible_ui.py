@@ -8419,9 +8419,14 @@ class AccessibleUI:
 
     def parent_search_closed(self):
         """Independent complete window absence on the qualified Parent desktop."""
-        self.standard_shell_desktop(no_prompt=True)
-        _owner, nodes, _snapshot, facts = self.shell_search_snapshot()
         forbidden = {'parent-window', 'parent-access-denied-window', 'startup-error-window'}
+        if plasma_active():
+            require_active_launch_session(unlocked=True)
+            nodes, snapshot, _identities, facts = self.read_snapshot()
+            self.handle_system_prompt(observation=(nodes, snapshot, facts))
+        else:
+            self.standard_shell_desktop(no_prompt=True)
+            _owner, nodes, _snapshot, facts = self.shell_search_snapshot()
         return not any(facts[node]['showing'] and facts[node]['identity'] in forbidden
                        for node in nodes)
 

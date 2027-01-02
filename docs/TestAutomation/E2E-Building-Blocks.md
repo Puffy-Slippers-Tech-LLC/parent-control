@@ -6551,16 +6551,18 @@ It reuses the attempt-owned runtime mask/stop/restore in
 [`system_kiosk_feedback`](../../tests/integration/system_kiosk_feedback.py).
 One submission from the ready form must show sanitized Request unavailable
 feedback, retain the error-report choice and leave the child's grant empty while
-the broker is stopped. The normal result action returns safely to GDM without
-sending a report. Owned service restoration precedes an independent public Parent
-zero-grant read, fresh station entry and one genuine 75-second approval. The setup
-Parent window is closed before the fault and reopened for the time read; its
-background polling and error dialogs are not part of this request-only history.
+the broker is stopped. The normal result action returns safely to sign-in without
+sending a report. The check uses GDM on GNOME and Plasma Login Manager on Fedora
+KDE. Owned service restoration precedes an independent public Parent zero-grant
+read, fresh station entry and one genuine approval. The request is 75 seconds on
+GNOME and 20 minutes on Plasma to allow time for independent grant readback after
+the retained desktop returns. The setup Parent window closes before the fault and
+reopens for the time read, keeping its background polling out of the outage.
 The shared approval oracle checks the resulting time against the requested
 extension and elapsed time, rejecting a duplicate grant. Failure restoration and
 the outer VM cleanup retain their existing owners; no approval is replayed.
-This finite outage/recovery history passed on Ubuntu 26.04 and Fedora 44,
-including owned cleanup. No product change was needed; this closes only usability U07.
+This finite outage/recovery history passed on Ubuntu 26.04, Fedora 44 and
+Fedora 45 KDE, including owned cleanup. It covers usability U07.
 
 ### Requests with missing optional scenery
 

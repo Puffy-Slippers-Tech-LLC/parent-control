@@ -10,7 +10,7 @@
 | [x] | 004 | Start the right desktop without asking the child to choose | 002, 003 | Automatic Cinnamon Wayland selection, enforcement and recovery in LightDM | Shown on VM 91. Three stock LightDM limits recorded. |
 | [x] | 005 | Check that the lock protects open work | 003 | Native lock confirmation, direct authentication and recovery | Lock, gate and relock shown on VM 91. Two decisions for 013. |
 | [x] | 006 | Check who can return through the sign-in screen | 004, 005 | Retained session identity, cancellation and changes during entry | Return gate, cancel and kept X11 shown on VM 91. Two decisions for 013. |
-| [ ] | 007 | [Measure how much time a child actually uses](Mint-POC-Tasks/007.md) | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | 3–6 h |
+| [x] | 007 | Measure how much time a child actually uses | 002, 005, 006 | Accounting, expiry, sleep, switching and interruption | Stock Mint counts nothing. Recorder route measured on VM 91. Three decisions for 013. |
 | [ ] | 008 | [Open the request station safely from the sign-in screen](Mint-POC-Tasks/008.md) | 002, 004, 006 | Confined station, parent authentication, display and exit | 4–8 h |
 | [ ] | 009 | [Check which apps Mint can block and close](Mint-POC-Tasks/009.md) | 002, 003 | Native and Flatpak identity, policy and other-user isolation | 3–5 h |
 | [ ] | 010 | [Try reminders and requests on the child’s desktop](Mint-POC-Tasks/010.md) | 003, 008 | Cinnamon panel, notifications, shared GTK form and accessibility | 2–5 h |
@@ -1022,3 +1022,295 @@ session ID, leader and draft were unchanged.
   gates under ONPC-CORE-TIME-013.
 - Open: `SwitchToUser` live, a second seat, a broker restart with a recorded
   session, fingerprint and the installed worker binding.
+
+### 007 — Counting a child's time
+
+Results are live on VM 91 unless marked source, fixture, proposed or open.
+They come from one boot of the restored baseline and, after a reboot made
+for the restart check, a second boot. The builds matched 003–006, with
+002's 27 packages installed (Malcontent 0.14.0, systemd 259.9). No product
+code ran. Limits were native AccountsService values written by root. The
+recorder was a probe that does what
+[Plasma's recorder](SystemDesign/Plasma.md#usage-expiry-and-recovery) does:
+root `SetIdleHint`, one `RecordUsage` sent as the child, and a logind sleep
+and shutdown delay. Other fixtures: the product's four bus deny rules for a
+child's UID, one line in `/etc/pam.d/common-account` (below), a root logind
+reader, a reader on each child's session bus, a two-second sampler of
+`GetEstimatedTimes` and `QueryUsage` as the child, `timerfd` deadlines on
+three clocks, a root uinput keyboard and 003's guarded driver with
+guest-only passwords. Everything was removed. The PAM file matched its
+stock checksum, both children's limits were cleared, no probe unit or
+inhibitor was left and `stop` passed the restoration audit. This gives no
+installed worker qualification.
+
+**Proposed policy.** Stock Mint counts nothing, so the broker counts, as on
+Plasma.
+
+| Question | Choice | Live reason |
+| --- | --- | --- |
+| Sole writer | The broker. Root sets the idle hint under the bus rules. The existing usage helper sends each finished stretch as the child. | Stock Cinnamon recorded nothing in a 358 s session. No Cinnamon program searched contains the timer interface. Under the rules Cinnamon Session's hint writes were refused. |
+| When a stretch is open | While logind reports the session active and `GetActive` is false (005, 006). | An idle lock and a suspend lock never changed the hint under the rules. The stock hint trailed a switch away by 0.39 s and led the return by 0.38 s. |
+| Trusted inputs | Read by root from logind: session class, type, state, `Active`, the hint and its monotonic stamp. `GetActive` from the verified compositor (005). Malcontent's records. AccountsService limits and grant. | The child could only add use to their own records. Another child could not read or change them. |
+| Not trusted | The native estimate, the native session cap, `LockedHint`, Cinnamon's idle state and the child's lock settings. | The estimate ignored the open stretch and cut a grant at midnight. The cap logged a child out. |
+| Daily deadline | The broker's own arithmetic on the monotonic clock. | After 110 s asleep a monotonic timer fired at 100.001 s of awake time. |
+| Grant deadline | The fixed wall-clock end, checked again at resume. | Wall-clock and boot-time timers fired at resume, 41 s late. The monotonic one fired 110 s late. |
+| Expiry action | Root `LockSession`, confirmed as in 005. The record does not gate the lock. | Locked in 8–30 ms on Wayland and 24 ms on X11, also while the timer service was stalled. |
+| Failed or slow read | Keep the last verified deadline, lock on it and retry. | A stalled service held the read for 8 s and then answered `Busy`. |
+| Native cap | Remove it in PAM before the session opens. | A cap on a live session could not be changed. |
+
+#### Clocks and sampling error
+
+- Every probe event carried the wall, monotonic and boot clocks. Awake they
+  advanced together. Across the sleep the boot clock gained 109.966 s on the
+  monotonic clock and the wall clock followed the boot clock.
+- A timer call as the child took 1–8 ms, 45 ms on first activation, and
+  10–32 ms for `RecordUsage`. Through a helper process a record took
+  0.10–0.16 s. A command from the host took 3–4 s, so all times were taken
+  inside the guest.
+- Records hold whole seconds. The probe cut both ends down to the second.
+  Measured and recorded: 50.75 and 51, 83.89 and 84, 22.24 and 22, 45.00
+  and 45, 9.95 and 9. **Tolerance: under one second per stretch**, plus
+  the lock delivery time at expiry.
+
+#### Stock Mint counts nothing
+
+First child fixture, Wayland, native daily limit of 7200 s with 60 s
+already recorded, no recorder and no bus rules. Lengths are monotonic.
+
+| Phase | Length | Desktop open | Stock hint “not idle” | Charged |
+| --- | --- | --- | --- | --- |
+| Sign-in and settling | 25.5 s | 25.2 s | 25.5 s | 0 |
+| Active, 12 key bursts | 61.8 s | 61.8 s | 61.8 s | 0 |
+| Active, no input | 58.2 s | 58.2 s | 58.2 s | 0 |
+| Locked by root | 60.0 s | 0 | 0 | 0 |
+| Unlocked | 20.1 s | 20.1 s | 20.1 s | 0 |
+| Sign-in screen in front | 70.3 s | 0 | 0.8 s | 0 |
+| Back through the sign-in screen | 62.6 s | 62.6 s | 62.6 s | 0 |
+| **Total** | 358.4 s | 227.9 s | 228.9 s | **0 s** |
+
+- Samples two seconds apart through the whole run showed the same four
+  fixture records and 7140 s left. The estimate's end moved forward with
+  the clock. No `UsageChanged` came from another writer.
+- Cinnamon Session wrote the hint within 2 ms of `ActiveChanged` at each
+  lock and unlock. The 0.8 s is the hint trailing the switch away and
+  leading the return. No input for 11 minutes changed nothing (idle delay
+  900 s).
+- Under stock policy the child's own `SetIdleHint true` was accepted and
+  stayed for 8 s on an open desktop. With the rules it was refused, and so
+  were Cinnamon Session's writes (six refusals logged in one run, no
+  failure). Root's writes worked and stamped `IdleSinceHintMonotonic`.
+  Writing the value it already had kept the stamp.
+- Idle with the rules, idle delay set to 15 s: the screensaver locked
+  14.1 s after the last key. `ActiveChanged(true)` and `LockedHint` followed
+  within 1 ms of each other and the hint stayed “not idle”. A key left it
+  locked. With the child's `lock-enabled` off nothing locked in 90 s and the
+  desktop stayed open. So the hint is the broker's alone, and the lock is
+  seen from `GetActive`.
+
+#### One native record
+
+First child fixture, no session, one call at a time as the child.
+
+| Record sent | Result | Charged today |
+| --- | --- | --- |
+| A closed 60 s stretch | Stored | 60 s |
+| Start equal to end | Accepted, not stored | 0 |
+| 50 s overlapping the first by 30 s | Merged | 20 s |
+| The first again | Merged | 0 |
+| 40 s touching the end | Merged | 40 s |
+| 10 s inside | Merged | 0 |
+| Two separate 10 s stretches in one call | Stored | 20 s |
+| End before start | `InvalidRecord: Times out of order` | 0 |
+| End in the future, fully or partly | `InvalidRecord: End time in the future` | 0 |
+| 300 s on the previous day | Stored | 0 |
+| The second child or a parent fixture, as themselves | Stored for that account | 0 for the first child |
+| Root | `IdentifyingUser: Invalid or unknown user` | 0 |
+
+| Read of the first child's usage | Result |
+| --- | --- |
+| The child | Allowed |
+| A parent fixture and the provisioning administrator | Allowed, no prompt |
+| The second child, in both directions | `PermissionDenied` |
+| Root | `IdentifyingUser`, for records and the estimate too |
+
+- The store is one file per account under `/var/lib/malcontent-timerd`,
+  mode 600 and owned by the service. The child could not list it or read
+  the AccountsService file.
+- Overlapping sessions cannot double count: spans merge, and each account
+  has its own file. A child had one desktop session plus a `manager`
+  session with no seat, which must not be counted. LightDM returned to the
+  kept desktop instead of opening a second one (006). A console login by the
+  child was not exercised.
+- Source: the [usage helper](../broker/oh-no-parent-control-query-usage)
+  already reads and records as a user, never as root, and retries `Busy`.
+
+#### Native session cap and stock sign-in
+
+| Case | Result |
+| --- | --- |
+| Stock PAM profile, limits off | Signed in. `RuntimeMaxUSec=infinity`. |
+| Stock profile, limits on, time left | **Sign-in failed.** `pam_systemd(systemd-user:session): Failed to create session: Device or resource busy`, the user manager failed and Cinnamon Session lost its bus name. The sign-in screen returned in 0.6 s with no text. Repeated after a reboot. |
+| Fixture line skipping Malcontent for `systemd-user`, limits on | Signed in. The desktop session got a cap. |
+| Cap with a 7200 s limit and 60 s used | `2h`. The PAM module counts no earlier use. |
+| Cap with a grant ending 420 s after midnight | `10min 59s`, the time to midnight. At midnight systemd stopped the session (`Scope reached runtime time limit`): apps got SIGHUP, the session was removed 2.2 s later and the sign-in screen returned. The desktop had been active and unlocked, with no lock first. |
+| Changing a live cap | Refused both ways: `systemctl set-property` and the broker's exact `SetUnitProperties` call answered `Cannot set property RuntimeMaxUSec`. |
+| Limits turned on during a session opened without them | Cap stayed `infinity`, on Wayland and X11. |
+| Root `su` account check at a reached limit | Passed. |
+
+- The fixture line was `account [success=1 default=ignore]
+  pam_succeed_if.so quiet service = systemd-user`, before the
+  `pam_malcontent.so` line that `libpam-malcontent` enables by itself.
+- Source: the product's [PAM profile](../data/pam-configs/oh-no-parent-control-session-limits)
+  already skips Malcontent for `systemd-user` and replaces the cap with
+  `infinity` before the session opens. That is the only working point.
+  The broker's later [cap clearing](../broker/oh_no_parent_control/adapters.py)
+  cannot work on systemd 259.9. Not exercised with the product's module.
+
+#### Recorder timeline
+
+First child fixture, Wayland, bus rules loaded, recorder probe, limit
+7200 s. “Left” is Malcontent's estimate after the record.
+
+| Stretch | Measured open | Recorded | Left |
+| --- | --- | --- | --- |
+| Sign-in to the sleep request | 50.75 s | 51 s | 7000 → 6949 |
+| Asleep 109.97 s, then locked 10.8 s | 0 | 0 | 6949 |
+| Unlock to a close, recorder killed for 20 s inside | 83.89 s | 84 s | 6865 |
+| Reopen to the expiry lock, timer service stalled | 22.24 s | 22 s | 6843 |
+| **Total** | 156.88 s | **157 s** | |
+
+- Sleep: `PrepareForSleep(true)` arrived with the request. The record took
+  0.11 s, the hint followed and the delay was released 0.114 s after the
+  signal. The kernel began to suspend 0.15 s after the request. Cinnamon had
+  already locked (`lock-on-suspend`, its default). An RTC alarm woke the
+  guest on time. The desktop came back locked, the hint unchanged.
+- A 100 s deadline armed 30 s before the sleep:
+
+  | Clock | Fired after | Awake time used |
+  | --- | --- | --- |
+  | Wall clock, absolute | 141.0 s, at resume | 31.0 s |
+  | Boot clock | 141.0 s, at resume | 31.0 s |
+  | Monotonic | 210.0 s | 100.001 s |
+
+  The monotonic clock suits the daily allowance: time asleep costs nothing.
+  A grant's fixed end needs a fresh check at `PrepareForSleep(false)`.
+- The child's `lock-on-suspend` off, recorder locking only at resume: sleep
+  began 5.0 s after the request, logind's maximum delay. Which delay holder
+  waited was not identified. The stretch was already closed, so **up to
+  5 s of open desktop before each sleep is uncounted.** At resume the
+  desktop was open. Root's lock was confirmed 51 ms after the resume
+  signal.
+- Same setting, recorder locking before it releases its delay: locked 9 ms
+  after the request, delay released 0.16 s after the signal, sleep began
+  within 0.7 s and the desktop was locked at resume. These two sleeps
+  ended at once (see the reproduction notes), so they show the order, not
+  a long sleep.
+- Recorder killed with a stretch open: its delay left logind's list at
+  once. The hint and its stamp stayed. A new recorder 20 s later found the
+  same start, and one record covered the whole 84 s. Nothing was free and
+  nothing counted twice.
+- Timer service stalled 2 s before a deadline: the lock was confirmed in
+  30 ms. The record waited 7.9 s and then stored the right 22 s, because
+  its end was fixed before the call. The hint followed the record. The
+  read waited 8.0 s and then failed with `Busy`, as the record held the
+  child's file.
+- Restart: at `PrepareForShutdown(true)` the record took 0.10 s. After the
+  reboot it was in the store. The limits, the saved desktop choice, the
+  bus rules and the grant `(issued, 1800)` were unchanged, and the
+  estimate still ended at issue plus 1800 s. logind's sessions, hints and
+  stamps were gone. A fresh session starts a new stretch at its own start.
+- An unclean stop loses the open stretch, as on Plasma. Sending the open
+  stretch again later is safe, because records merge.
+- At that shutdown `malcontent-timerd` ignored the stop request and systemd
+  killed it after 10 s. Not separated from the earlier stall on that boot.
+
+#### Limits turned on during X11 use
+
+Second child fixture, stock X11, no limits at sign-in, 90 s recorded earlier
+that day. The first child's locked Wayland desktop stayed in the background.
+
+| Step | Result |
+| --- | --- |
+| 39.5 s of use before the change | Not charged. No estimate exists without limits. |
+| The change: rules, root hint set and cleared, limit of 135 s, limits on, saved desktop set to Wayland | 0.23 s in all. The hint's stamp became the stretch start. Same session, leader and `infinity` cap. |
+| Half-way | The estimate still said 45 s left. It never counts an open stretch. |
+| 45.001 s after the stamp | Root lock confirmed in 24 ms. Record of 45 s. The estimate turned to “reached”. Used today: 135 s. |
+| Keys on the lock | Still locked. |
+| The child's unlock and hint calls | `Access denied`. |
+| The child against the first child's session | Lock and terminate: authentication required. Unlock and hint: `Access denied`. |
+| The first child's session and records | Unchanged throughout: in the background, locked, 376 s used. |
+| The session | Same ID and leader, no logout, apps running. |
+
+- This protects a kept X11 desktop through 006's transition without a
+  logout. Use before the change is free, and the charge starts at the stamp.
+- Lock delivery needs no applet: logind's `Lock` reached Cinnamon's own
+  lock screen each time.
+
+#### Day boundary and grants
+
+No clock was changed. Both children had a 600 s limit and records placed
+before midnight. Samples ran every two seconds across 00:00.
+
+- Measured: at the first sample of the new day both estimates showed the
+  full 600 s, also for the child whose limit had been reached 478 s
+  earlier. A record from 60 s before midnight to 60 s after charged 60 s
+  to the new day. `QueryUsage` returned it uncut.
+- Measured, the native estimate:
+
+  | State | Estimate |
+  | --- | --- |
+  | Limit 0, no grant, or a grant that ended | Reached |
+  | Limit 0, grant of 300 s | 300 s left |
+  | 510 s left, grant of 300 s | 510 s left |
+  | 510 s left or limit reached, grant of 900 s | 899 s left |
+  | Limit 0 or 600 s, grant ending 420 s after midnight | Ends at midnight |
+
+- Broker calculation, unchanged for Mint: [daily arithmetic](SystemDesign/Screen-Time.md#grant-arithmetic-and-usage-identities)
+  cuts records at local midnight, merges them and adds the open stretch.
+  Usable time is the larger of daily time and the running grant. Both match
+  the measurements. A fixed grant carries past midnight, which the native
+  estimate and cap do not allow. That is one more reason to use neither.
+- Grant-only mode is a limit of 0: natively “reached” unless a grant runs.
+  A saved balance is broker state (source), and the OS holds no part of
+  it. Soft-app time runs on the wall clock like the grant (source), so it
+  needs the same check at resume.
+- In-flight grants: the stored grant kept its issue time and length across
+  sleep and reboot. Nothing on Mint changes the existing grant transaction.
+  No grant was running when limits were turned on.
+
+#### Reproduction for 012 and open points
+
+- Limits: as root, `busctl set-property org.freedesktop.Accounts
+  /org/freedesktop/Accounts/UserUID
+  com.endlessm.ParentalControls.SessionLimits`, then `DailyLimit u N`,
+  `LimitType u 2` or `ActiveExtension '(tu)' ISSUED SECONDS`.
+- Timer calls as the child with `setpriv --reuid UID --regid GID
+  --init-groups`: `RecordUsage a(ttss)` with type `login-session` and an
+  empty identifier, `QueryUsage uss` and `GetEstimatedTimes s` on
+  `org.freedesktop.MalcontentTimer1`.
+- Recorder: root `SetIdleHint` on the session, start taken from
+  `IdleSinceHintMonotonic` or the session's `TimestampMonotonic`, and a
+  `sleep:shutdown` delay from logind's `Inhibit`.
+- Sleep: `rtcwake -m no -s N`, then `systemctl --no-block suspend`, from a
+  detached unit. Only the first sleep of a boot held. Two later ones
+  entered S3 and woke in the same millisecond. Cause not found. Plan one
+  sleep per boot or use the maintained host wake.
+- Stall: `SIGSTOP` and `SIGCONT` to `malcontent-timerd`.
+- For 008: while the sign-in screen had the seat the child's session was
+  inactive. So no stretch should be open while a parent approves at the
+  station. Confirm it there.
+- For 011: the product's PAM profile must take effect before LightDM opens
+  the session, and `systemd-user` must skip Malcontent. Check the order in
+  Mint's `common-account`. Check whether `malcontent-timerd` delays a
+  normal shutdown by 10 s.
+- For 012: confirm `RuntimeMaxUSec=infinity` on a limited child's fresh
+  session with the product installed. Repeat expiry, sleep across a grant's
+  end and the midnight logout case.
+- For 013: lock a limited child's desktop before the recorder releases its
+  sleep delay (recommended, it closes both windows and ignores the child's
+  setting), or accept up to 5 s before sleep and about 50 ms after resume
+  as on Plasma. Accept the loss of an open stretch at power loss, or record
+  it at intervals. Drop or keep the cap clearing that cannot work.
+- Open: a real sleep with `lock-on-suspend` off, a console login by the
+  child, a logind restart with a stretch open, a wall-clock change and the
+  installed worker binding.

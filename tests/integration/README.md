@@ -1525,7 +1525,10 @@ The `extension` area (system ID 295) owns the standalone native GNOME monitor
 history in `system_extension_monitor.verify`. It uses guarded password entry
 with saved controls initially off, then stages saved-enabled policy through the
 installed preference store so startup and explicit recovery cannot satisfy the
-monitor checks. A temporary, exactly restored AccountsService desktop-language
+monitor checks. On Fedora KDE with GNOME and GDM installed, the runner selects
+GDM before the history's existing reboot. The outer snapshot restoration also
+restores the original display manager selection. A temporary, exactly restored
+AccountsService desktop-language
 change supplies the initial discovery hint for the never-loaded instance;
 subsequent disablement uses GNOME's public settings and extension interfaces.
 Before staging saved-enabled policy, the test removes write permission from

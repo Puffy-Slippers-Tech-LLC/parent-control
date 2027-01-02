@@ -4,7 +4,9 @@ import json
 
 from calendar_fixture import preset_ordinary_daytime
 from installed_journey import InstalledJourney
-from journey_blocks import desktop_entry, fresh_desktop, prefixed_stages
+from journey_blocks import (desktop_entry, fresh_desktop, plasma_leave, prefixed_stages,
+                            sddm_challenges, sddm_desktop, sddm_entries, sddm_station_entry,
+                            station_entry)
 from kiosk_eligible_choices import PLAN as CHOICES_PLAN
 from private_artifacts import require
 from request_flow import daily_station_entry
@@ -12,33 +14,55 @@ import system_runner as system
 
 EXTRA = ('kiosk-diagnostic-error', 'kiosk-diagnostic-report', 'kiosk-diagnostic-editor',
          'kiosk-diagnostic-privacy')
-CHILD_ENTRY = prefixed_stages('fixture-child', desktop_entry('child', source='gdm', entry='fresh'))
-DAILY_SETUP = daily_station_entry()
-SCREENS = {}
-for stage, operation in CHOICES_PLAN.screen_tags.items():
-    if stage == 'switch-user':
-        SCREENS.update({key: DAILY_SETUP[key] for key in (
-            'allowance-15-select', 'allowance-15-read', 'time-explanation-read')})
-    if stage == 'station-list':
-        SCREENS.update(CHILD_ENTRY)
-        SCREENS.update({'child-countdown': 'ui:child-countdown-present',
-                        'child-switch': 'system:child-switch-user',
-                        'child-greeter': 'ui:gdm-returned'})
-    SCREENS[stage] = operation
-SCREENS.update({stage: 'ui:' + stage for stage in EXTRA})
-PLAN = replace(CHOICES_PLAN, prefix='kiosk-feedback-confinement',
-    worker_mode='kiosk_feedback_confinement',
-    screen_tags=SCREENS,
-    phases={**CHOICES_PLAN.phases, **{stage: (
-        'step-1' if stage in ('allowance-15-select', 'allowance-15-read', 'time-explanation-read')
-        else 'step-2') for stage in SCREENS if stage not in CHOICES_PLAN.phases}},
-    advance_after={'time-explanation-read': 'step-2'},
-    stage_actions={'setup-detached': 'daytime-window'},
-    invocations=(*fresh_desktop('parent'),
-                 *(stage for stage, tag in CHILD_ENTRY.items() if tag.startswith('ui:'))),
-    challenges={'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked'),
-                'fixture-child': ('child', 'fixture-child-child-recipient-qualified',
-                                  'fixture-child-child-recipient-rechecked')})
+
+
+def feedback_plan(provider):
+    from kubuntu_sddm_sign_in import PARENT_COMMANDS, invoked
+
+    plasma = provider != 'gdm'
+    choices = CHOICES_PLAN.screen_tags
+    daily = daily_station_entry()
+    if plasma:
+        parent = sddm_desktop('parent', 'parent', 'fresh', provider=provider)
+        child = sddm_desktop('child', 'fixture-child', 'fresh', provider=provider)
+        parent_leave = plasma_leave('parent', 'parent-leave')
+        child_leave = plasma_leave('child', 'child-leave')
+        station = sddm_station_entry(provider=provider)
+    else:
+        parent = fresh_desktop('parent')
+        child = prefixed_stages('fixture-child', desktop_entry('child', source='gdm', entry='fresh'))
+        parent_leave = {stage: daily[stage] for stage in ('switch-user', 'gdm-switched')}
+        child_leave = {'child-switch': 'system:child-switch-user', 'child-greeter': 'ui:gdm-returned'}
+        station = station_entry()
+
+    setup = {
+        **parent,
+        'parent-command': PARENT_COMMANDS[provider] if plasma else choices['parent-command'],
+        **{stage: choices[stage] for stage in ('parent-window', 'child-picker-opened',
+            'child-choice-highlighted', 'parent-selected', 'wrong-entry', 'limit-enabled', 'save-enabled')},
+        **{stage: daily[stage] for stage in ('allowance-15-select', 'allowance-15-read', 'time-explanation-read')},
+    }
+    feedback = {
+        **parent_leave, **child, 'child-countdown': 'ui:child-countdown-present', **child_leave, **station,
+        **{stage: choices[stage] for stage in ('request-form', 'wrong-choices', 'child-selected',
+                                              'approver-selected', 'selections-read')},
+        **{stage: 'ui:' + stage for stage in EXTRA},
+    }
+    screens = {**setup, **feedback}
+    return replace(CHOICES_PLAN, prefix='kiosk-feedback-confinement',
+        worker_mode=f'{provider}_kiosk_feedback_confinement' if plasma else 'kiosk_feedback_confinement',
+        greeter_provider=provider, screen_tags=screens,
+        phases={'ready': 'setup', 'setup-detached': 'setup', **dict.fromkeys(setup, 'step-1'),
+                next(iter(setup)): 'start', **dict.fromkeys(feedback, 'step-2')},
+        advance_after={'time-explanation-read': 'step-2'},
+        stage_actions={'setup-detached': 'daytime-window',
+                       **({'parent-desktop': 'keep-ssh-session'} if plasma else {})},
+        invocations=invoked(screens) if plasma else (
+            *parent, *(stage for stage, tag in child.items() if tag.startswith('ui:'))),
+        challenges=sddm_challenges(sddm_entries(screens)) if plasma else {
+            'parent-login': ('parent', 'recipient-qualified', 'recipient-rechecked'),
+            'fixture-child': ('child', 'fixture-child-child-recipient-qualified',
+                              'fixture-child-child-recipient-rechecked')})
 
 
 class BrokerOutage:
@@ -83,16 +107,16 @@ class KioskFeedbackConfinementJourney(BrokerOutage, InstalledJourney):
     outage_roles = ('parent', 'kiosk')
     qualify_broker_signals = True
 
-    def __init__(self, context, progress):
-        super().__init__(context, progress, PLAN,
-                         actions={'daytime-window': preset_ordinary_daytime})
+    def __init__(self, context, progress, plan, *, actions=None):
+        super().__init__(context, progress, plan,
+                         actions={'daytime-window': preset_ordinary_daytime, **(actions or {})})
         self.fault_pending = False
         self.healthy_start = None
         self.outage_start = None
 
     def check_request(self, stage, observed):
         super().check_request(stage, observed)
-        if stage == 'installed-greeter':
+        if stage in ('installed-greeter', 'parent-greeter'):
             value = self.engineering('signal-start')
             require(value['settlement_exercised'] is True, 'kiosk-feedback:journal-settlement')
             self.healthy_start = value['boundary']

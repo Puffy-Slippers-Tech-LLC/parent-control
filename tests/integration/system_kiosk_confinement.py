@@ -205,7 +205,7 @@ def census():
     """
     guest.guard()
     account = pwd.getpwnam(ACCOUNT)
-    guest.require(account.pw_uid > 0 and account.pw_shell == '/usr/sbin/nologin',
+    guest.require(account.pw_uid > 0 and account.pw_shell == guest.station_shell(),
                   'kiosk-session:account')
     session = graphical_session(account)
     unit = f'user@{account.pw_uid}.service'
@@ -279,8 +279,8 @@ def verify_session_composition(record):
     suffix = guest.package_path().suffix
     guest.require(suffix in ('.deb', '.rpm'), 'kiosk-session:unsupported-package')
     distribution, backend = ('fedora', 'selinux') if suffix == '.rpm' else ('ubuntu', 'apparmor')
-    from system_kiosk_admission import DEDICATED, routing, station_shell
-    guest.require(account.pw_uid > 0 and account.pw_shell == station_shell(),
+    from system_kiosk_admission import DEDICATED, routing
+    guest.require(account.pw_uid > 0 and account.pw_shell == guest.station_shell(),
                   'kiosk-session:account')
     guest.require(routing(account.pw_uid) == DEDICATED, 'kiosk-session:dedicated-routing')
     guest.run(['/usr/libexec/oh-no-parent-control-distro-pam',

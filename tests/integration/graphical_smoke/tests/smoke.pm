@@ -1668,11 +1668,13 @@ sub run {
         onpc_kiosk_valid_duration::run(\&exchange);
         return;
     }
-    if ($ready->{kiosk_feedback_confinement}) {
+    for my $provider (qw(gdm plasmalogin)) {
+        my $mode = $provider eq 'gdm' ? 'kiosk_feedback_confinement' : "${provider}_kiosk_feedback_confinement";
+        next unless $ready->{$mode};
         console('sut')->disable();
         exchange('setup-detached', undef);
         onpc_kiosk_eligible_choices::run(\&exchange, 1,
-            $ready->{invocations}, $ready->{challenge_bindings});
+            $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
     if ($ready->{kiosk_notification_wellbeing}) {

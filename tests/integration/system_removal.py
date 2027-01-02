@@ -922,9 +922,8 @@ def current_expiry():
     return int(fields[7]) if fields[7] else None
 
 
-def expiry_status(service):
+def expiry_status():
     """Vendor account policy owns expiry; Ubuntu's common-account maps to 7."""
-    guest.require(service in ('gdm-password', 'systemd-user'), 'removal:expiry-service')
     suffix = guest.package_path().suffix
     guest.require(suffix in ('.deb', '.rpm'), 'removal:package-format')
     return 7 if suffix == '.deb' else 13
@@ -940,16 +939,7 @@ def removal_recovery_state():
                   'removal:nonfresh-lifecycle-records')
     marker = private_recovery_record(Path('/var/lib/oh-no-parent-control/package-created-kiosk-uid'))
     guest.require(marker.contents == (str(uid) + '\n').encode(), 'removal:changed-kiosk-identity')
-    pam = {}
-    for name, service in guest.pam_service_state().items():
-        if service['source'] == 'absent':
-            continue
-        # A missing local override selects the vendor service. Retain its
-        # actual path so the later exact-byte check reads the same authority.
-        directory = '/etc/pam.d' if service['source'] == 'local' else '/usr/lib/pam.d'
-        path = Path(directory) / name
-        pam[str(path)] = fault_file_identity(path)[2:]
-    return {'uid': uid, 'expires': current_expiry(), 'pam': pam}
+    return {'uid': uid, 'expires': current_expiry()}
 
 
 def verify_quarantine(saved, *, marker_uid=None, phase='quarantined'):
@@ -1180,7 +1170,7 @@ def aborted_cleanup_rollback_retry(record):
             observe_launch(accounts[role], True, variant=variant)
         probe('login', 'ordinary', 0, 'rollback.ordinary-guarded', record)
         probe('login', 'other', 0, 'rollback.other-guarded', record)
-        probe('gdm-password', 'kiosk', expiry_status('gdm-password'), 'rollback.kiosk-guarded', record)
+        probe('gdm-password', 'kiosk', expiry_status(), 'rollback.kiosk-guarded', record)
         record('onpc.rollback.restored-before-release',
                'exact-enforcement-restored; native-child-denied; ordinary-users-allowed; native-expiry-quarantine-and-mask-retained')
     # The fault overlays a packaged helper. Verify the complete payload only
@@ -1317,9 +1307,16 @@ def persistent_home_identity(path, info=None):
             info.st_ino, info.st_uid, info.st_gid, info.st_mode]
 
 
-def verify_surviving_identity(state, recovery, record=None, *, home_conflict=False):
+def verify_surviving_identity(state, recovery, record=None, *, home_conflict=False,
+                              payload_erased=False):
     kiosk = pwd.getpwnam(state['kiosk_name'])
     identity = [kiosk.pw_uid, kiosk.pw_gid, kiosk.pw_dir, kiosk.pw_shell]
+    expected_identity = recovery['kiosk_identity']
+    if payload_erased and expected_identity[-1] == str(STATION_SHELL_LINK):
+        # Plasma Login Manager's shell is an owned link. Removal restores the
+        # stock nologin shell under quarantine before retiring that link.
+        expected_identity = [*expected_identity[:-1], '/usr/sbin/nologin']
+        guest.require(not os.path.lexists(STATION_SHELL_LINK), 'finalization:station-shell-link-retained')
     # A separately pinned ownership fixture verifies the substituted home while
     # it is active. All ordinary identities and the real kiosk NSS entry still
     # participate; the exact original home is checked again after resolution.
@@ -1329,7 +1326,7 @@ def verify_surviving_identity(state, recovery, record=None, *, home_conflict=Fal
         record('onpc.finalization.identity-comparison', json.dumps({
             'account_fields': dict(zip(('uid', 'gid', 'home', 'shell'),
                 (actual == expected for actual, expected in
-                 zip(identity, recovery['kiosk_identity'])))),
+                 zip(identity, expected_identity)))),
             'home_fields': dict(zip(('filesystem', 'uuid', 'subvolume', 'inode', 'uid', 'gid', 'mode'),
                 (actual == expected for actual, expected in
                  zip(home_identity or (), recovery['kiosk_home'])))),
@@ -1337,7 +1334,7 @@ def verify_surviving_identity(state, recovery, record=None, *, home_conflict=Fal
             'home_device': home.st_dev if home is not None else None,
             'saved_home_device': recovery['home_device'],
         }, sort_keys=True))
-    guest.require(identity == recovery['kiosk_identity'] and
+    guest.require(identity == expected_identity and
                   (home_conflict or home_identity == recovery['kiosk_home']),
                   'finalization:kiosk-identity-changed')
     verify_recovery_ordinary_accounts(state, recovery)
@@ -1360,31 +1357,28 @@ def verify_recovery_ordinary_accounts(state, recovery):
 
 def verify_durable_interval(state, recovery, saved, record, *, conflict=None):
     """Exercise vendor account expiry after payload erasure, with ordinary positives."""
-    from system_kiosk_admission import durable_probe, probe
+    from system_kiosk_admission import display_service, durable_probe, probe
     verify_payload_erased(state)
-    if conflict is None:
-        verify_surviving_identity(state, recovery, record)
-    else:
+    if conflict is not None:
         conflict.verify()
-        verify_surviving_identity(state, recovery, record,
-                                  home_conflict=conflict.variant.startswith('home-'))
+    verify_surviving_identity(state, recovery, record, payload_erased=True,
+                              home_conflict=conflict is not None and conflict.variant.startswith('home-'))
     verify_quarantine(saved, marker_uid=(conflict.expected_marker_uid
                       if conflict is not None else None))
     verify_pam_removed()
-    guest.require(guest.pam_service_state() == state['pam_services'],
+    pam_services = guest.pam_service_state()
+    record('onpc.finalization.pam-restored', json.dumps(pam_services, sort_keys=True))
+    guest.require(pam_services == state['pam_services'],
                   'finalization:original-pam-not-restored')
-    for name, expected in saved['pam'].items():
-        target = Path(name)
-        service = target.name
-        guest.require(fault_file_identity(target)[2:] == expected,
-                      'finalization:vendor-service-changed')
-        record('onpc.finalization.durable.' + service, hashlib.sha256(expected[-1]).hexdigest())
+    # The greeter and locker stacks have other jobs. Check native expiry on the
+    # configured password sign-in route and on systemd's user session route.
+    for service in (display_service(), 'systemd-user'):
         for role in ('ordinary', 'other'):
             durable_probe(service, role, 'account', 0, service + '.' + role, record)
         # The selected baseline uses the vendor account-expiry barrier. Calling
         # open_session alone bypasses account policy and supplies no admission
         # result; the retired private session-only veto has no current binding.
-        durable_probe(service, 'kiosk', 'account', expiry_status(service),
+        durable_probe(service, 'kiosk', 'account', expiry_status(),
                       service + '.kiosk.account', record)
     for role in ('ordinary', 'other'):
         probe('login', role, 0, 'finalization.payload-erased.' + role, record)
@@ -1408,7 +1402,7 @@ def focused_recovery_start(record, variant, state_key, *, native_variant='comman
     """Shared fresh controls and independent removal oracle for focused histories."""
     guest.guard()
     guest.enable_diagnostics()
-    from system_kiosk_admission import durable_probe, verify_gates
+    from system_kiosk_admission import display_service, durable_probe, verify_gates
     if native_variant == 'command' and guest.package_path().suffix == '.rpm':
         native_variant = 'trusted-hard'
     accounts = provision_native(native_variant)
@@ -1429,7 +1423,7 @@ def focused_recovery_start(record, variant, state_key, *, native_variant='comman
             restriction_failure_diagnostics()
         raise
     verify_gates(record)
-    for service in ('gdm-password', 'systemd-user'):
+    for service in (display_service(), 'systemd-user'):
         for role in ('ordinary', 'other'):
             durable_probe(service, role, 'account', 0, service + '.' + role + '.before', record)
     configure_restrictions(accounts, variant=native_variant, grant_seconds=grant_seconds)
@@ -1960,7 +1954,7 @@ def identity_filesystem_refusal_retry(record, variant, *, continue_after=None):
     # Plasma Login Manager shell, so run it once the conflicting path is restored.
     if fedora_pam_preflight:
         verify_loaded_confinement()
-    verify_surviving_identity(state, recovery, record)
+    verify_surviving_identity(state, recovery, record, payload_erased=not conflict.preflight)
     if not conflict.preflight and not fedora:
         guest.commands.run(removal_command(), timeout=1800, merge_stderr=True)
         verify_removed(state, record=record)

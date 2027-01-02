@@ -12098,10 +12098,12 @@ class AccessibleUI:
         self.activate_id('reminder-add')
         self.wait(lambda: self.snapshot_owned_target('reminder-editor-dialog'),
                   'kiosk-reminder-editor')
+        preview_seconds = 15
         self.set_value('reminder-unit', 'second')
-        self.set_text('reminder-value', '15')
+        self.set_text('reminder-value', str(preview_seconds))
         literal = TEXT_VALUES['installed-reminder-text'][1]
         self.set_text('reminder-text', literal)
+        preview_requested = time.monotonic()
         self.activate_id('reminder-editor-preview')
 
         def rendered():
@@ -12117,7 +12119,11 @@ class AccessibleUI:
                 return None
             require(message.getText() == literal and message.getValue() == 'critical',
                     'ui:kiosk-reminder-content')
-            require(re.fullmatch(r'(?:[1-9]|1[0-5])s', countdown.getText()),
+            # The provider keeps sub-minute previews open at zero. Bound the
+            # reading by the elapsed time since the earliest possible start.
+            displayed = re.fullmatch(r'(0|[1-9][0-9]?)s', countdown.getText())
+            earliest_remaining = max(0, math.ceil(preview_seconds - (time.monotonic() - preview_requested)))
+            require(displayed is not None and earliest_remaining <= int(displayed[1]) <= preview_seconds,
                     'ui:kiosk-reminder-countdown')
             return True
         self.wait(rendered, 'kiosk-reminder-rendered')
@@ -12130,6 +12136,8 @@ class AccessibleUI:
         source = self.kiosk_reminder_source()
         require(source == getattr(self, 'expected_kiosk_reminder_source', None) or
                 source == getattr(self, 'kiosk_reminder_identity', None), 'ui:kiosk-reminder-owner')
+        require(self.snapshot_owned_target('kiosk-system-notification') is not None,
+                'ui:kiosk-reminder-banner-missing-before-cancel')
         self.activate_id('reminder-editor-cancel')
         def closed():
             observation = self.read_snapshot()

@@ -3392,20 +3392,23 @@ role. Actual public error-report/recovery results still require matching
 qualification at their fault/recovery consumer, separately from baseline use.
 
 The separate engineering selector `check_e2e_kiosk_notification_wellbeing`
-composes the same installed eligible-account entry with the public reminder
-editor's Preview and Cancel actions. `kiosk_notification_wellbeing.PLAN`,
+composes the installed eligible-account check with the public reminder editor's
+Preview and Cancel actions. `kiosk_notification_wellbeing.plan` uses the shared
+guarded Plasma Login Manager path on Fedora KDE and the GDM path on GNOME.
 `UiObservations` and `AccessibleUI.kiosk_reminder_*` require the actual provider's
-visible banner surface, literal body, critical urgency and displayed countdown;
-process readiness cannot satisfy those checks. Cancel closes the banner and
-discards the unsaved editor/preferences draft, with owner and original draft
-bound across observations. The guarded ordinary-user helper starts only the
-idle Jordan fixture's user manager, runs the public `SetWindow` client to observe
+visible banner surface, literal body, critical urgency and displayed countdown.
+The [short preview stays open at zero](../Specification.md#child-app). The
+check bounds the reading with elapsed time and observes the banner before
+Cancel. It verifies banner closure and draft discard with the original owner
+and draft contents bound across observations.
+The guarded ordinary-user helper starts only the idle Jordan fixture's user
+manager, runs the public `SetWindow` client to observe
 real settings backup, suppression and restoration, checks the service's settings
 environment, and stops only its recorded manager invocation. The exact finite
 client also runs against the component suite's private bus and keyfile backend.
-Live installed qualification remains pending; this preview/service engineering
-route supplies no natural reminder or fullscreen-delivery qualification and
-does not claim native compositor visibility from process state.
+The Fedora 45 KDE installed qualification passed for preview, cancellation and
+the ordinary-user Wellbeing service. Natural reminder and fullscreen delivery
+have separate installed checks.
 
 The installed request-report entry branches of FEED15 need shared API projections
 for their actual surface and terminal result. Successful requests may be repeated

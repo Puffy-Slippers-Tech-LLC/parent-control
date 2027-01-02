@@ -1684,10 +1684,13 @@ sub run {
             $ready->{invocations}, $ready->{challenge_bindings}, $provider);
         return;
     }
-    if ($ready->{kiosk_notification_wellbeing}) {
+    for my $provider (qw(gdm plasmalogin)) {
+        my $mode = $provider eq 'gdm' ? 'kiosk_notification_wellbeing' : "${provider}_kiosk_notification_wellbeing";
+        next unless $ready->{$mode};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_kiosk_eligible_choices::run(\&exchange, 2);
+        onpc_kiosk_eligible_choices::run(\&exchange, 2,
+            $provider eq 'gdm' ? ([], {}) : ($ready->{invocations}, $ready->{challenge_bindings}), $provider);
         return;
     }
     if ($ready->{kiosk_eligible_choices}) {

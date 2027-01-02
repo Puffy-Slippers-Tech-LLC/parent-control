@@ -407,10 +407,18 @@ class UnexpectedProductReportQualification(KioskFeedbackConfinementQualification
 
 
 class KioskNotificationWellbeingQualification(KioskEntryQualification):
-    @staticmethod
-    def journey(context, progress):
-        from kiosk_notification_wellbeing import KioskNotificationWellbeingJourney
-        return KioskNotificationWellbeingJourney(context, progress)
+    def execute(self, lease, guestfs):
+        with ExitStack() as self.connection:
+            super().execute(lease, guestfs)
+
+    def journey(self, context, progress):
+        from kiosk_notification_wellbeing import KioskNotificationWellbeingJourney, plan
+        from kubuntu_sddm_sign_in import sddm_actions
+
+        provider = 'plasmalogin' if context.verified.environment == 'fedora-kde' else 'gdm'
+        history = plan(provider)
+        return KioskNotificationWellbeingJourney(
+            context, progress, history, actions=sddm_actions(history, self.connection))
 
 
 class KioskServiceRecoveryQualification(KioskFeedbackConfinementQualification):

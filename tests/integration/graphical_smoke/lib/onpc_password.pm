@@ -434,7 +434,10 @@ sub enter_kiosk_mate_password {
         my $profile = !$reject && !$chinese && ($profile_request || $long_request || !defined($wrong))
             && (($journey->{prefix} // '') eq 'grant-only-profile'
                 && ($journey->{stage_prefix} // '') eq '' && !defined($wrong)
-                || $usability && ($journey->{provider} // '') =~ /\A(?:sddm|plasmalogin)\z/
+                || ($usability && ($journey->{provider} // '') =~ /\A(?:sddm|plasmalogin)\z/
+                    || ($journey->{prefix} // '') eq 'kiosk-optional-artwork'
+                    && ($journey->{provider} // '') eq 'plasmalogin'
+                    && ($journey->{stage_prefix} // '') eq '')
                 && $profile_request && $wrong eq 'request-1200'
                 || (($journey->{prefix} // '') eq 'grant-only-profile-profile-request'
                     || ($journey->{prefix} // '') eq 'switch-user-expiry-parent-profile-request'

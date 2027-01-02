@@ -520,15 +520,20 @@ class KioskOptionalArtworkQualification(KioskEntryQualification):
     fault = None
 
     def journey(self, context, progress):
-        from kiosk_optional_artwork import KioskOptionalArtworkJourney
+        from kiosk_optional_artwork import KioskOptionalArtworkJourney, plan
+        from kubuntu_sddm_sign_in import sddm_actions
         from optional_artwork_fault import OptionalArtworkFault
-        journey = KioskOptionalArtworkJourney(context, progress)
+        provider = 'plasmalogin' if context.verified.environment == 'fedora-kde' else 'gdm'
+        history = plan(provider)
+        journey = KioskOptionalArtworkJourney(
+            context, progress, history, actions=sddm_actions(history, self.connection))
         self.fault = OptionalArtworkFault(journey, context.lease)
         check_settings = journey.check_settings
+        before_station_entry = 'gdm-switched' if provider == 'gdm' else 'setup-parent-return'
 
         def check(stage, observed):
             check_settings(stage, observed)
-            if stage == 'gdm-switched':
+            if stage == before_station_entry:
                 observed['optional_artwork'] = self.fault.install()
             elif stage == 'new-estimate':
                 observed['optional_artwork'] = self.fault.call('observe')
@@ -542,7 +547,8 @@ class KioskOptionalArtworkQualification(KioskEntryQualification):
 
     def execute(self, lease, guestfs):
         try:
-            super().execute(lease, guestfs)
+            with ExitStack() as self.connection:
+                super().execute(lease, guestfs)
             smoke.require(self.fault is not None and self.fault.restored,
                           'optional-artwork:history-incomplete')
         finally:

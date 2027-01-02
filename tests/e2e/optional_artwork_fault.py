@@ -35,7 +35,7 @@ def guest_operation(action, token, receipt):
     require(action in ('install', 'observe', 'restore'), 'action')
     require(len(token) == 32 and all(c in '0123456789abcdef' for c in token), 'token')
     account = pwd.getpwnam(ACCOUNT)
-    require(account.pw_uid > 0 and account.pw_shell == '/usr/sbin/nologin', 'account')
+    require(account.pw_uid > 0 and account.pw_shell == guest.station_shell(), 'account')
     boot = Path('/proc/sys/kernel/random/boot_id').read_text()
     hidden = '.onpc-u08-' + token + '-' + ARTWORK.name
     directory = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

@@ -3715,9 +3715,9 @@ inventory or qualify unrelated extension failures.
 
 The [missing-scenery history](E2E-Building-Blocks.md#requests-with-missing-optional-scenery)
 owns the representative optional-artwork fault, genuine approval with independent
-time readback, exact image restoration and usable fresh reentry. It is installed
-engineering coverage on both declared targets, without adding a customer scenario
-or presentation acceptance matrix.
+time readback, exact image restoration and usable fresh reentry. The installed
+engineering check uses the target's normal sign-in route to exercise the same
+request flow on GNOME and Fedora KDE.
 
 No pixel/layout/scale/style pass gate, generic GDM password test, website
 filtering, unrelated networking test, remote device management or unsupported

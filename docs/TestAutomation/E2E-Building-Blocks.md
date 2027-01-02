@@ -6562,14 +6562,15 @@ including owned cleanup. No product change was needed; this closes only usabilit
 `check_e2e_kiosk_optional_artwork` dispatches
 [`KioskOptionalArtworkJourney`](../../tests/e2e/kiosk_optional_artwork.py) through
 `KioskOptionalArtworkQualification` and
-`onpc_confinement_usability::optional_artwork`. Qualified on
-`onpc-Ubuntu26.04` and `onpc-Fedora44`, it temporarily hides only the installed
-clear-scenery image while the station is inactive. The existing loader and static
-background fallback leave fresh passwordless entry and the complete request usable.
-One genuine 75-second approval is independently checked in Parent against the
-975-second estimate and elapsed time. The
-[owned fault helper](../../tests/e2e/optional_artwork_fault.py) restores the exact
-image before fresh usable reentry and normal exit; the runner completes VM cleanup.
+`onpc_confinement_usability::optional_artwork`. The history uses GDM on GNOME
+and Plasma Login Manager on Fedora KDE. It enables the animated backdrop
+and temporarily hides only the optional clear-scenery image while the station is
+inactive. The loader's static fallback leaves fresh passwordless entry and the
+complete request usable. Parent independently checks one genuine approval against
+the request estimate and elapsed time. The request is 75 seconds on GNOME and
+20 minutes on Plasma, where the timer starts at approval.
+The [owned fault helper](../../tests/e2e/optional_artwork_fault.py) restores the exact
+image before fresh usable reentry and normal exit, and the runner completes VM cleanup.
 On fresh reentry, the remaining allowance opens Approved time. The journey opens
 Request time and independently reads the remembered choices and current estimate.
 The earlier approval check owns the comparison with the pre-approval balance.

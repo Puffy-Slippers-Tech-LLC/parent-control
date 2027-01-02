@@ -3641,7 +3641,8 @@ def installed_run(vm, lease, directory, selection, ledger=None, *, already_insta
                     log('stage:extension-login-installed-reboot')
                     with ledger.measure('reboot', operation='extension-login-installed'):
                         reboot()
-                prepare_reboot('system_extension_login.py', 'extension-login', ordinary_daytime=True)
+                prepare_reboot('system_extension_login.py', 'extension-login', ordinary_daytime=True,
+                               requires_gdm=True)
                 with ledger.measure('test', operation='extension-login'):
                     observe_extension_login(vm, lease, directory, ledger,
                                             fixture_context, fixture_selection)

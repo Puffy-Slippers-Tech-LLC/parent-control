@@ -60,13 +60,24 @@ def test_postrm_embedded_finalizer_runs_after_payload_erasure(distribution, tmp_
 
 
 @pytest.fixture
-def census_model(monkeypatch):
+def gdm_guest(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(ROOT / 'tests/integration'))
+    import system_guest
+
+    def display_manager(unit, *names):
+        assert unit == system_guest.DISPLAY and names == ('Id',)
+        return {'Id': 'gdm.service'}
+
+    monkeypatch.setattr(system_guest, 'PLASMA_LOGIN_INTEGRATION', tmp_path / 'plasma-login-integration')
+    monkeypatch.setattr(system_guest, 'unit_properties', display_manager)
+
+
+@pytest.fixture
+def census_model(gdm_guest):
     return module(ROOT / 'tests/integration/system_kiosk_confinement.py')
 
 @pytest.fixture
-def admission_model(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / 'tests/integration'))
+def admission_model(gdm_guest):
     return module(ROOT / 'tests/integration/system_kiosk_admission.py')
 
 

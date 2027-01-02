@@ -6407,9 +6407,13 @@ while keeping it out of the desktop menu.
 `check_e2e_kiosk_routing_variation` dispatches
 [`gdm_service_variation.qualify_routing(transport, lease)`](../../tests/e2e/gdm_service_variation.py)
 through `KioskRoutingVariationQualification`, then reuses REQUEST01/03 public
-entry/form/Cancel/return after restoration. GDM peer `SelectSession` independently
-chooses dedicated Wayland with a stale alternate session, empty saved fields or
-stale saved `SessionType=x11`, each from the valid baseline. The current binding
+entry/form/Cancel/return after restoration. On Fedora KDE with GDM installed,
+the test selects GDM and verifies a fresh boot before provisioning fixtures.
+The outer snapshot restoration restores Plasma Login Manager. The station keeps
+its packaged noninteractive shell link throughout the test. GDM peer
+`SelectSession` independently chooses dedicated Wayland with a stale alternate
+session, empty saved fields or stale saved `SessionType=x11`, each from the valid
+baseline. The current binding
 explicitly uses `expectation='execution'` and requires actual dedicated Wayland
 logind, selected-session process and running app observations for every variation.
 An attempt-bound identity diagnostic witnesses the reached account callback.
@@ -6421,6 +6425,8 @@ One real AccountsService discovery outage requires successful installed native a
 an observed usable public greeter baseline, exact owned service/mask restoration
 and ordinary-account routing isolation. The same public greeter readiness check
 also separates each restored variation from the next attempt's restart.
+The fault observer allows broker operation errors only during the verified
+outage and restoration.
 The [design owner](../SystemDesign/Kiosk-Confinement.md#service-and-routing-boundary)
 records the finite mechanism and limits. The qualified scope is normal and
 three varied executions, discovery-independent admission, exact restoration and

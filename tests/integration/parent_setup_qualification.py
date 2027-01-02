@@ -332,6 +332,21 @@ class KioskServiceRouteQualification(KioskEntryQualification):
 class KioskRoutingVariationQualification(KioskEntryQualification):
     """Finite saved-routing controls, then normal restored public entry."""
 
+    def prepare_context(self, context):
+        super().prepare_context(context)
+        if context.verified.environment == 'fedora-kde':
+            def select_gdm(stage, fixture):
+                if stage == 'before':
+                    from sign_in_routes import observe
+
+                    # Keep the boot-bound fixture receipt on the GDM boot.
+                    # Snapshot cleanup restores the original manager.
+                    transport = fixture['vm']
+                    self.result['display_manager'] = observe(transport, 'display-manager-gdm')
+                    transport.reboot()
+
+            context.fixture_observer = select_gdm
+
     def journey(self, context, progress):
         from gdm_service_variation import qualify_routing
         journey = KioskEntryQualification.journey(context, progress)

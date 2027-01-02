@@ -30,6 +30,8 @@ POLICY = 'fapolicyd.service'
 FEDORA_POLICY_READY = 'oh-no-parent-control-execution-policy-ready.service'
 PLASMA_LOGIN = 'plasmalogin.service'
 PLASMA_LOGIN_PAM = ('plasmalogin', 'plasmalogin-autologin', 'plasmalogin-greeter')
+PLASMA_LOGIN_INTEGRATION = Path('/etc/xdg/plasma-workspace/env/zz-oh-no-parent-control-plasmalogin.sh')
+STATION_SHELL_LINK = Path('/usr/libexec/oh-no-parent-control-nologin')
 EXPIRY_DIAGNOSTICS = Path('/var/lib/onpc-test-graphical-expiry')
 KIOSK_CONFINEMENT_STATE = Path('/var/lib/oh-no-parent-control/kiosk-confinement.json')
 commands = Commands()
@@ -576,9 +578,16 @@ def display_pam_services():
 
 
 def station_shell():
-    """Plasma Login Manager hides accounts whose shell is the usual nologin path."""
-    return ('/usr/libexec/oh-no-parent-control-nologin'
-            if display_pam_services()[0] == 'plasmalogin' else '/usr/sbin/nologin')
+    """The installed Plasma Login Manager integration retains its link under GDM."""
+    native = '/usr/sbin/nologin'
+    if not (os.path.lexists(PLASMA_LOGIN_INTEGRATION) or display_pam_services()[0] == 'plasmalogin'):
+        return native
+    require(os.path.lexists(STATION_SHELL_LINK), 'kiosk-shell:missing-link')
+    info = STATION_SHELL_LINK.lstat()
+    require(stat.S_ISLNK(info.st_mode) and info.st_uid == info.st_gid == 0
+            and info.st_nlink == 1 and os.readlink(STATION_SHELL_LINK) == native,
+            'kiosk-shell:unsafe-link')
+    return str(STATION_SHELL_LINK)
 
 
 def pam_service_state():

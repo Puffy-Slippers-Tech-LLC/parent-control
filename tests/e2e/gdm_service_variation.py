@@ -483,7 +483,7 @@ def attempt(token, *, routing_variation=None):
     require(routing_variation is None or routing_variation in ROUTING_VARIATIONS, 'routing-variation')
     guest, marker, receipt = guest_context(token, routing=routing_variation is not None)
     account = pwd.getpwnam(ACCOUNT)
-    require(account.pw_uid > 0 and account.pw_shell == '/usr/sbin/nologin', 'station-account')
+    require(account.pw_uid > 0 and account.pw_shell == guest.station_shell(), 'station-account')
     require(not station_sessions(guest, account.pw_uid), 'station-already-active')
     api = accounts()
     user = '/org/freedesktop/Accounts/User' + str(account.pw_uid)
@@ -495,6 +495,7 @@ def attempt(token, *, routing_variation=None):
     require(WARNING not in base64.b64decode(original_pam['bytes']), 'observation-collision')
     require(Path(WORKER).is_file() and Path(WORKER).stat().st_uid == 0, 'worker-executable')
     state = {'run': marker['run'], 'token': token, 'uid': account.pw_uid, 'user': user,
+        'shell': account.pw_shell,
         'boot': Path('/proc/sys/kernel/random/boot_id').read_text(), 'config': str(config),
         'config_original': original_config, 'config_expected': original_config,
         'pam_original': original_pam, 'pam_expected': original_pam,
@@ -571,7 +572,8 @@ def routing_attempt(token, variation):
     state = load(receipt, marker, token)
     account = pwd.getpwnam(ACCOUNT)
     require(account.pw_uid == state['uid'] and account.pw_uid > 0
-            and account.pw_shell == '/usr/sbin/nologin', 'station-replaced')
+            and account.pw_shell == state['shell'] == guest.station_shell(),
+            'station-replaced')
     require(state.get('routing_variation') == variation and not state['restored']
             and not state.get('selection_attempted')
             and state['service'] == 'gdm-password', 'routing-attempt-state')
@@ -709,7 +711,9 @@ def restore(token, *, routing=False):
             and snapshot(pam) == state['pam_expected']
             and api.automatic() == state['automatic_expected']
             and api.routing(state['user']) == state['routing_expected'], 'restore-state-changed')
-    require(pwd.getpwnam(ACCOUNT).pw_uid == state['uid'], 'station-replaced')
+    account = pwd.getpwnam(ACCOUNT)
+    require(account.pw_uid == state['uid'] and account.pw_shell == state['shell'] == guest.station_shell(),
+            'station-replaced')
     if routing:
         require(pwd.getpwnam('onpc-parent-jamie').pw_uid == state['ordinary']
                 and api.routing('/org/freedesktop/Accounts/User' + str(state['ordinary']))
@@ -930,6 +934,8 @@ def qualify_routing(transport, lease, *, expectation='execution'):
     ui.boot_guard = hashlib.sha256(transport.call(
         ['cat', '/proc/sys/kernel/random/boot_id'], timeout=15)).hexdigest()
     baseline = ui.observe('gdm-station-returned')
+    faults = transport.product_failures
+    outage_start = faults.boundary() if faults is not None else None
     try:
         with watch_activity.operation('Qualifying actual installed routing-discovery loss'):
             discovery = remote('routing-outage-positive' if expectation == 'execution' else
@@ -938,6 +944,9 @@ def qualify_routing(transport, lease, *, expectation='execution'):
         with watch_activity.operation('Restoring the owned AccountsService routing discovery'):
             restored = remote('routing-outage-restore', token)
         require(restored.get('restored') is True, 'restoration-failed')
+    if faults is not None:
+        # The deliberate outage makes broker lookups of AccountsService fail.
+        faults.add_allowance('broker', 'operation', outage_start, faults.boundary())
     discovery['restoration'] = restored
     discovery['public_baseline'] = baseline
     normal, *variations = results

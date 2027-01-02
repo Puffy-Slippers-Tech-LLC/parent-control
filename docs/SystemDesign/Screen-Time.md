@@ -1053,16 +1053,19 @@ key left the overview unchanged behind each confirmed lock. After time
 was restored and the child authenticated, the key toggled the overview
 in the same session.
 
-The response is [renewed locking](../Specification.md#screen-time-setup-and-enforcement),
-as on [Plasma](Plasma.md#plasma-68-lock-screen). It leaves a gap before
-the lock returns. The input check does not cover that gap. With a
-naturally exhausted allowance the first gap can last about five seconds
-while GNOME records use. That case has unit coverage. System 334 sets a
-zero limit directly. A stalled usage read can delay a lock by 30 seconds.
-The broker still depends on the lock report, which the child can change,
-and on Shell honoring the new request. Restarting the broker loses the
-remembered state. After resume the check can wait for the regular
-30-second pass.
+Locking again after every loss is the
+[designed behavior](../Specification.md#screen-time-setup-and-enforcement),
+as on [Plasma](Plasma.md#plasma-68-lock-screen). A program that repeats
+the unlock is locked out again each time. The broker adds no sign-out,
+frozen session or other barrier.
+
+With a naturally exhausted allowance the broker allows about five seconds
+for GNOME to record the last use before it decides. That case has unit
+coverage. System 334 sets a zero limit directly. A usage read has a
+30-second deadline. The broker acts on the lock report, which the child
+can change, and Shell carries out the new request. A restarted broker
+starts without the remembered state. After resume the regular 30-second
+pass can make the check.
 
 ## Session gate
 

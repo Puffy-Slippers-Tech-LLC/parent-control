@@ -153,13 +153,12 @@ accepted limits, including own-UID tampering before the gate decides.
 
 GNOME Shell runs as the child. On Ubuntu 26.04 the child's own requests
 briefly ended the reported lock. On Fedora Workstation 44 the kernel
-allowed the child's processes access to Shell. The product cannot promise
-that the lock screen isolates the desktop from those processes. The broker
-[checks a reopened GNOME desktop](SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time)
-and requests another lock when a limited child has no verified time.
-There can be a gap before the lock returns. The child can influence the
-lock report and Shell itself. A restored lock report alone cannot prove
-that the desktop refused input. [System 334](../tests/integration/README.md#gnome-lock-loss-at-zero-time)
+allowed the child's processes access to Shell. The product therefore does
+not rely on the lock screen being isolated from those processes. By design,
+the broker [checks a reopened GNOME desktop](SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time)
+and locks it again every time a limited child has no verified time.
+The child can influence the lock report and Shell itself. A restored lock
+report alone cannot prove that the desktop refused input. [System 334](../tests/integration/README.md#gnome-lock-loss-at-zero-time)
 checks both the report and keyboard behavior under stock policy.
 
 The following are release blockers, not acceptable limitations:

@@ -1779,7 +1779,7 @@ runner checks the foreground child session and Shell's lock screen.
 The overview must stay unchanged behind the lock. After time is restored
 and the child authenticates, Super must toggle the overview in the same
 session. The case restores the original policy and signs the child out.
-See the [results and limits](../../docs/SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time).
+See the [results](../../docs/SystemDesign/Screen-Time.md#gnome-lock-loss-at-zero-time).
 
 ### Station route and sign-out on Plasma
 

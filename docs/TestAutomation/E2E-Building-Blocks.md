@@ -5402,14 +5402,17 @@ Obligation **144**'s actual kiosk authentication-agent residual is owned by
 registered as `authorization::test_kiosk_agent_failure_recovery` (system **316**).
 The real parent password prompt opens before the owned agent stops, with no
 password delivered. Independent observations require denial, enabled request
-controls and safe exit; authoritative checks require no grant or control changes
+controls and safe exit. Authoritative checks require no grant or control changes
 and unchanged other accounts. After restoring that exact agent route, one fresh
-75-second request succeeds and Parent independently reads the child's balance.
-Installed qualification passed on `onpc-Ubuntu26.04-1`, including collection, worker closure, owned cleanup
-and baseline restoration; the VM was independently confirmed off. Existing
-component authentication outcomes and bounded startup refusal remain reused.
-This supplies Ubuntu engineering qualification only, with no Fedora or customer
-E2E acceptance credit.
+request succeeds and Parent independently reads the child's balance. The history
+uses the active login manager for Parent and station entry and return. The
+injected failure uses a 75-second request. The Plasma station starts the
+successful grant on approval, so that request uses 20 minutes to leave time
+for Parent to return and read the grant on a slow guest.
+Installed engineering qualification passed on Ubuntu 26.04 and Fedora KDE 45,
+including collection, worker closure, owned cleanup and baseline restoration.
+Existing component authentication outcomes and bounded startup refusal remain
+reused. Customer E2E acceptance is tracked separately.
 Obligation **145**'s installed broker-save residual is owned by
 `system_enforcement.broker_save_failure_recovery`, registered as
 `enforcement::test_broker_save_failure_recovery` (system **317**). An owned

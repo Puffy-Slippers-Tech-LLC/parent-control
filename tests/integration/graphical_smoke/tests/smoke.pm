@@ -1568,16 +1568,14 @@ sub run {
         onpc_confinement_usability::optional_artwork(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
         return;
     }
-    if ($ready->{kiosk_agent_recovery}) {
+    for my $provider (qw(gdm sddm plasmalogin)) {
+        my $prefix = $provider eq 'gdm' ? '' : "${provider}_";
+        my $agent = $ready->{$prefix . 'kiosk_agent_recovery'};
+        next unless $agent || $ready->{$prefix . 'kiosk_service_recovery'};
         console('sut')->disable();
         exchange('setup-detached', undef);
-        onpc_confinement_usability::service_recovery(\&exchange, $ready->{invocations}, $ready->{challenge_bindings}, 1);
-        return;
-    }
-    if ($ready->{kiosk_service_recovery}) {
-        console('sut')->disable();
-        exchange('setup-detached', undef);
-        onpc_confinement_usability::service_recovery(\&exchange, $ready->{invocations}, $ready->{challenge_bindings});
+        onpc_confinement_usability::service_recovery(\&exchange, $ready->{invocations},
+            $ready->{challenge_bindings}, $provider, $agent, $ready->{kiosk_request});
         return;
     }
     for my $provider (qw(gdm sddm plasmalogin)) {

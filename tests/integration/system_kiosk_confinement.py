@@ -165,8 +165,9 @@ def graphical_session(account):
             sessions.append((fields[0], value))
     guest.require(len(sessions) == 1, 'kiosk-session:ambiguous-or-missing-session')
     session, value = sessions[0]
+    service = guest.plasma_login_service() if guest.plasma_active() else 'gdm-password'
     guest.require(value == {'User': str(account.pw_uid), 'Type': 'wayland',
-                  'Class': 'user', 'Service': 'gdm-password', 'State': 'active'},
+                  'Class': 'user', 'Service': service, 'State': 'active'},
                   'kiosk-session:unexpected-session')
     return session, value
 

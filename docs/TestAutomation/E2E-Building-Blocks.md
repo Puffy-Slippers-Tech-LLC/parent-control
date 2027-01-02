@@ -6435,6 +6435,11 @@ station admission succeeds after release. No lease or removal marker is deleted.
 The qualified `expectation='recovery'` scope on Ubuntu 26.04 and Fedora 44
 covers writer recovery, retained read-only handles, writer exclusion and fresh
 use after release, followed by the complete short public history.
+On Fedora KDE the public history uses Plasma Login Manager for Parent sign-in,
+station entry and return, and the Plasma session controls to retain Parent
+between visits. The rejection and Cancel requests still use 75 seconds. The
+successful request uses 20 minutes so the running grant can be read in Parent
+and revoked after a fresh station visit even on a slow guest.
 Engineering callbacks are separate from public-use acceptance and supply no
 desktop-defense claim.
 

@@ -620,11 +620,8 @@ def pam_service_state():
     return services
 
 
-def fedora_kde_packages(phase, *, clean):
-    """Save the transaction's two RPM inventories alongside normal diagnostics.
-
-    `gnome` names the installed GNOME packages; a clean computer has none.
-    """
+def fedora_kde_packages(phase):
+    """Save the RPM inventory and verify the Plasma installation and manager."""
     enable_diagnostics()
     release = os_release()
     require((release.get('ID'), release.get('VARIANT_ID')) == ('fedora', 'kde'),
@@ -638,8 +635,7 @@ def fedora_kde_packages(phase, *, clean):
     with path.open('x') as stream:
         os.fchmod(stream.fileno(), 0o600)
         json.dump(observation, stream, indent=2)
-    require({'plasma-login-manager', 'plasma-workspace'} <= names
-            and not (clean and observation['gnome']), f'fedora-kde:package-set-{phase}')
+    require({'plasma-login-manager', 'plasma-workspace'} <= names, f'fedora-kde:package-set-{phase}')
     require(manager['Id'] == PLASMA_LOGIN and Path(manager['FragmentPath']).name == PLASMA_LOGIN,
             f'fedora-kde:display-manager-{phase}')
     return observation
@@ -715,9 +711,9 @@ def verify_fedora_kde_install(before, *, reboot_required):
     require(not audit['denials'], 'fedora-kde:related-selinux-denial')
 
 
-def before_install(*, fedora_kde=False, clean=False):
+def before_install(*, fedora_kde=False):
     marker = guard()
-    kde = fedora_kde_packages('before', clean=clean) if fedora_kde else None
+    kde = fedora_kde_packages('before') if fedora_kde else None
     status = (kde['packages'] if kde is not None else
               run(['rpm', '-qa', '--queryformat', '%{NAME}\n'] if package_path().suffix == '.rpm'
                   else ['dpkg-query', '-W', '-f=${Package}\t${db:Status-Abbrev}\n']).splitlines())
@@ -739,11 +735,11 @@ def before_install(*, fedora_kde=False, clean=False):
     return kde
 
 
-def install(*, kiosk_examples=False, fedora_kde=False, clean=False):
-    before = before_install(fedora_kde=fedora_kde, clean=clean)
+def install(*, kiosk_examples=False, fedora_kde=False):
+    before = before_install(fedora_kde=fedora_kde)
     transaction = install_package(recommends=kiosk_examples)
     if fedora_kde:
-        after = fedora_kde_packages('after', clean=clean)
+        after = fedora_kde_packages('after')
         require(after['gnome'] == before['gnome'], 'fedora-kde:gnome-packages-changed')
         require('oh-no-parent-control' in {row.split('\t')[0] for row in after['packages']},
                 'fedora-kde:product-missing-after-install')
@@ -1686,8 +1682,8 @@ def main(argv=None):
             install_setup(kiosk_examples=True)
         elif argv == ['install', '--kiosk-examples']:
             install(kiosk_examples=True)
-        elif argv in (['install', '--fedora-kde'], ['install', '--clean-fedora-kde']):
-            install(fedora_kde=True, clean=argv[1] == '--clean-fedora-kde')
+        elif argv == ['install', '--fedora-kde']:
+            install(fedora_kde=True)
         else:
             require(argv in (['guard'], ['before-install'], ['install'],
                              ['install-previous'], ['upgrade'], ['install-setup'],
